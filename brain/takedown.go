@@ -59,6 +59,7 @@ type downView struct {
 	Attackers int               `json:"attackers"`
 	Traps     []string          `json:"traps"`
 	Run       bool              `json:"run"`
+	Idle      string            `json:"idle,omitempty"` // why it is no download, when the script says so
 	Hidden    bool              `json:"hidden"`
 	Cmd       string            `json:"cmd"`
 	Layers    []downLayer       `json:"layers"`
@@ -116,6 +117,9 @@ func (n *urlNote) reported() string {
 	}
 	return at
 }
+
+// idle: the script downloads nothing from it, and URLhaus does not say otherwise.
+func (n *urlNote) idle() bool { return n.Idle != "" && n.Listed == "" }
 
 // fresh tells whether an attacker used it lately enough to be sent.
 func (n *urlNote) fresh(now time.Time) bool {
@@ -273,7 +277,7 @@ func (b *brain) downViews(now time.Time) ([]downView, downStats) {
 	out := []downView{}
 	for u, n := range b.S.URLInfo {
 		rep := n.reported()
-		if !shareable(u) && rep == "" {
+		if (!shareable(u) || n.idle()) && rep == "" {
 			continue
 		}
 		v := b.downView(u, n, who[u], now)
@@ -339,7 +343,7 @@ func (b *brain) downView(u string, n *urlNote, attackers int, now time.Time) dow
 		n.layers, n.peeled = downLayers(n.Cmd, u), true
 	}
 	v := downView{URL: u, State: n.state(now), Kind: downKind(u), Attackers: max(attackers, len(n.IPs), 1), Traps: append([]string{}, n.Traps...),
-		Run: n.Run, Hidden: n.Hidden, Cmd: n.Cmd, Layers: append([]downLayer{}, n.layers...), First: n.First, Used: n.Used,
+		Run: n.Run, Idle: urlIdleWhy[n.Idle], Hidden: n.Hidden, Cmd: n.Cmd, Layers: append([]downLayer{}, n.layers...), First: n.First, Used: n.Used,
 		Checked: n.Checked, Listed: n.Listed, Malware: n.Malware, Larted: n.Larted, Sent: n.Sent, Told: n.Told, Reported: n.reported(), Nudge: n.Nudge, Host: n.Host}
 	if v.First == "" {
 		v.First = n.Seen
@@ -361,7 +365,7 @@ func (b *brain) downView(u string, n *urlNote, attackers int, now time.Time) dow
 
 // canSend: a public download nobody listed, not sent, and used lately.
 func (n *urlNote) canSend(u string, now time.Time) bool {
-	return shareable(u) && n.Listed == "" && n.Sent == "" && n.fresh(now)
+	return shareable(u) && !n.idle() && n.Listed == "" && n.Sent == "" && n.fresh(now)
 }
 
 // downOne is the answer to every click: the address as it is now.
