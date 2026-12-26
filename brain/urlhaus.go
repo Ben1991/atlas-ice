@@ -35,6 +35,7 @@ type urlNote struct {
 	Seen    string `json:"seen"`
 	Hidden  bool   `json:"hidden,omitempty"`  // found under encoding
 	Run     bool   `json:"run,omitempty"`     // a script runs what it downloads
+	Idle    string `json:"idle,omitempty"`    // no download, see urlidle.go; empty when it may be one
 	Checked string `json:"checked,omitempty"` // when URLhaus last answered
 	Listed  string `json:"listed,omitempty"`  // online, offline or unknown, when URLhaus lists it
 	Malware string `json:"malware,omitempty"` // its name for it
@@ -172,18 +173,25 @@ func runsFile(cmd, name string) bool {
 	return false
 }
 
+func newURLNote(n urlNote, text, u string) urlNote {
+	if !n.Run {
+		n.Idle = urlIdle(text, u)
+	}
+	return n
+}
+
 // urlsUnder finds the URLs of a text and of what is encoded in it.
 func urlsUnder(text string) map[string]urlNote {
 	out := map[string]urlNote{}
 	for _, u := range publicURLs(text) {
-		out[u] = urlNote{Run: urlRuns(text, u)}
+		out[u] = newURLNote(urlNote{Run: urlRuns(text, u)}, text, u)
 	}
 	if len(text) <= labPeelMax && labEncoded(text) {
 		under := strings.TrimPrefix(labPeelAuto(text), text)
 		for _, u := range publicURLs(under) {
 			if _, plain := out[u]; !plain {
 				// piped to a shell twice: the second one runs what was downloaded
-				out[u] = urlNote{Hidden: true, Run: urlRuns(under, u) || reURLTwice.MatchString(text)}
+				out[u] = newURLNote(urlNote{Hidden: true, Run: urlRuns(under, u) || reURLTwice.MatchString(text)}, under, u)
 			}
 		}
 	}
@@ -231,7 +239,7 @@ func (b *brain) keepURLs(at time.Time, trap, ip, text string, found map[string]u
 				}
 				delete(b.S.URLInfo, old)
 			}
-			k = &urlNote{Hidden: n.Hidden}
+			k = &urlNote{Hidden: n.Hidden, Idle: n.Idle}
 			b.S.URLInfo[u] = k
 		}
 		if k.Cmd == "" || n.Run && !k.Run {
@@ -242,6 +250,9 @@ func (b *brain) keepURLs(at time.Time, trap, ip, text string, found map[string]u
 		if k.First == "" || now < k.First {
 			k.First = now
 		}
+		if n.Idle == "" {
+			k.Idle = "" // a download once is a download
+		}
 		k.Traps, k.IPs = addUnique(k.Traps, trap, 12), addUnique(k.IPs, ip, 1000)
 		k.Seen, k.Used, k.Run = max(k.Seen, now), max(k.Used, now), k.Run || n.Run
 	}
@@ -251,7 +262,7 @@ func (b *brain) keepURLs(at time.Time, trap, ip, text string, found map[string]u
 	for _, u := range p.URLs { // downloaded before, started now
 		if k := b.S.URLInfo[u]; k != nil && !k.Run && !strings.Contains(text, "://") {
 			if pu, err := url.Parse(u); err == nil && slices.ContainsFunc(reURLSplit.Split(text, -1), func(s string) bool { return runsFile(s, path.Base(pu.Path)) }) {
-				k.Run = true
+				k.Run, k.Idle = true, ""
 			}
 		}
 	}
@@ -276,9 +287,31 @@ func (b *brain) oldURLs() {
 	})
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	first, idle := map[string]time.Time{}, map[string]string{}
 	for _, s := range all {
-		if !b.allowed(s.ip) {
-			b.keepURLs(s.at, s.trap, s.ip, s.text, s.found)
+		if b.allowed(s.ip) {
+			continue
+		}
+		b.keepURLs(s.at, s.trap, s.ip, s.text, s.found)
+		for u, n := range s.found {
+			if at, ok := first[u]; !ok {
+				first[u], idle[u] = s.at, n.Idle
+			} else {
+				if s.at.Before(at) {
+					first[u] = s.at
+				}
+				if n.Idle == "" {
+					idle[u] = ""
+				}
+			}
+		}
+	}
+	// what an older version took for a download, when the logs still hold every use of it
+	for u, why := range idle {
+		if k := b.S.URLInfo[u]; k != nil && why != "" && !k.Run && len(all) < 5000 {
+			if t, err := time.Parse(time.RFC3339, k.First); err == nil && first[u].Before(t.Add(time.Minute)) {
+				k.Idle = why
+			}
 		}
 	}
 	b.bestiaryDirty = true
@@ -315,6 +348,8 @@ func (b *brain) urlViews(p *Profile) []urlView {
 				v.Why += " as " + n.Malware
 			}
 			v.Why += map[string]string{"online": ", still active", "offline": ", no longer active"}[n.Listed] + "."
+		case n.Idle != "":
+			v.Why = urlIdleWhy[n.Idle]
 		case urlKnownSite(host):
 			v.Why = "A well-known site, with good and bad files: look at it first."
 		case n.Run:

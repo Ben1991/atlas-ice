@@ -331,8 +331,9 @@ const command=c=>{ // what they typed, with the address marked
 const reasons=c=>{const lk=locked(c),x=[];
   if(c.run)x.push(['','The script ',b_('runs the file'),' as soon as it lands.']);
   x.push([c.attackers>1?'':'no','Used by ',b_(plural(c.attackers,'different attacker')),c.traps.length?` on ${c.traps.map(trap).join(', ')}.`:'.']);
-  if(c.hidden)x.push(['','The address was ',b_(c.layers.length?`hidden under ${plural(c.layers.length,'layer')} of ${[...new Set(c.layers.map(l=>l.how))].join(' and ')}`:'hidden under encoding'),'. A harmless download has no reason to hide.']);
-  if(!c.run)x.push(['no','Only a download: we never saw it run. Look twice before reporting.']);
+  if(c.hidden)x.push(['','The address was ',b_(c.layers.length?`hidden under ${plural(c.layers.length,'layer')} of ${[...new Set(c.layers.map(l=>l.how))].join(' and ')}`:'hidden under encoding'),'. That hides the whole script: it says nothing about this file.']);
+  if(c.idle&&!c.malware)x.push(['no',b_('Probably not malware. '),c.idle]);
+  else if(!c.run)x.push(['no','Only a download: we never saw it run. Look twice before reporting.']);
   if(c.malware)x.push(['','URLhaus lists it as ',b_(vis(c.malware)),'.']);
   if(!lk&&c.kind==='site')x.push(['ok','The folder looks like one of a normal website. If so, its owner is a ',b_('victim'),'.']);
   if(!lk&&c.kind==='shared')x.push(['no','A site everybody uses, with good and bad files: report it only if you are sure of the file.']);

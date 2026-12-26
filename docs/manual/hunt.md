@@ -76,7 +76,7 @@ Linked attackers form a **family** with a generated name, such as *Rusty Hydra*.
 
 ![The lab: the addresses to report, the one you are looking at with the command it came in, and how long each reported address stayed online](../images/lab.png)
 
-1. **To report.** One row for each address, not for each attacker. The ones [URLhaus](https://urlhaus.abuse.ch) does not know come first. *Left out* holds what needs nothing from you: too old, already offline, already told to the provider, or set aside by you.
+1. **To report.** One row for each address, not for each attacker. The ones [URLhaus](https://urlhaus.abuse.ch) does not know come first. *Left out* holds what needs nothing from you: too old, already offline, already told to the provider, or set aside by you. An address is not offered at all when the script only reads words from it, or when its line is switched off: the attacker's dossier still shows it, and says why. If URLhaus lists it, it comes back.
 2. **Target.** The command with the address marked, why it matters, what URLhaus knows, and who to tell: the three services of the **triple shot**, the hosting provider or, when it looks like a hacked website, its owner. When attackers hid the address under Base64, Hex, URL encoding or Gzip, **Decrypt** takes the layers off one by one.
 3. **Takedowns.** What you reported, from the day it was found to the day URLhaus saw it offline. With five reports or more it becomes a chart. After a week still online, it suggests a reminder.
 4. **Known attacks.** The attacks you named in earlier versions, still counted when they come back.
