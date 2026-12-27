@@ -130,6 +130,7 @@ func (b *brain) onLure(line string) {
 	b.labSee(time.Now(), e.Trap, ip, labLure(e.Trap, e.Action, e.Detail))
 	b.seeURLs(e.Trap, ip, labLure(e.Trap, e.Action, e.Detail))
 	b.wk.hit(e.Trap, ip, 0)
+	b.cityKnock(ip, e.Trap)
 	b.weekLure(e.Trap+"/"+e.Action, e.Detail)
 	b.keysIn(ip, e.Detail)
 	b.rollDay(time.Now())

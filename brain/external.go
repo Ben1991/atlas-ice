@@ -85,6 +85,7 @@ func (b *brain) onGalah(line string) {
 	defer b.mu.Unlock()
 	defer b.muteWeek(ip)()
 	b.wk.hit("galah", ip, 0)
+	b.cityKnock(ip, "galah")
 	b.weekLure("galah/req", target)
 	b.rollDay(time.Now())
 	p := b.profile(ip)
@@ -155,6 +156,7 @@ func (b *brain) onGoPot(line string) {
 	defer b.mu.Unlock()
 	defer b.muteWeek(ip)()
 	b.wk.hit("gopot", ip, 0)
+	b.cityKnock(ip, "gopot")
 	b.rollDay(time.Now())
 	p := b.profile(ip)
 	big := false
