@@ -30,3 +30,35 @@ func TestCommunityCountIsResetOnStartup(t *testing.T) {
 		t.Fatalf("community after restart = %d, want 6", b.S.Community)
 	}
 }
+
+// CrowdSec sends the whole community list again as new every time it renews it: an address
+// already known must not count twice, and one that is dropped twice must not count twice less.
+func TestCommunityCountsEachAddressOnce(t *testing.T) {
+	item := func(ip string) string {
+		return fmt.Sprintf(`{"value":"%s","scope":"Ip","origin":"CAPI","scenario":"ssh-bf"}`, ip)
+	}
+	a, b2, c := item("203.0.113.1"), item("203.0.113.2"), item("203.0.113.3")
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	b := testBrain(t)
+	b.cfg.CSURL, b.cfg.CSBouncerKey = srv.URL, "test"
+	for i, step := range []struct {
+		added, gone string
+		want        int
+	}{
+		{a + "," + b2, "", 2},
+		{a + "," + b2, "", 2},      // renewed
+		{a + "," + c, a, 3},        // the old entry of a expired as the new one came
+		{"", b2 + "," + b2, 2},     // dropped once, listed twice
+		{"", item("192.0.2.9"), 2}, // never known
+	} {
+		body = `{"new":[` + step.added + `],"deleted":[` + step.gone + `]}`
+		b.pollDecisions()
+		if b.S.Community != step.want {
+			t.Errorf("step %d: %d addresses, want %d", i, b.S.Community, step.want)
+		}
+	}
+}
