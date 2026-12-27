@@ -232,7 +232,7 @@ func TestCityPublicHidesTheAddress(t *testing.T) {
 	}
 	raw, v := read("/public/api/city")
 	row := v["homes"].([]any)[0].([]any)
-	if len(row) != 9 || strings.Contains(raw, "198.51") || strings.Contains(raw, "#") || int64(row[6].(float64))%60 != 0 {
+	if len(row) != 10 || strings.Contains(raw, "198.51") || strings.Contains(raw, "#") || int64(row[6].(float64))%60 != 0 {
 		t.Errorf("the public city says too much: %s", raw)
 	}
 	raw, _ = read("/api/city")

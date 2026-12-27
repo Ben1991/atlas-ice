@@ -50,6 +50,7 @@ type cityHome struct {
 	First   int64  `json:"f"`
 	Last    int64  `json:"l"`
 	Hits    int    `json:"h"`
+	Banned  int64  `json:"b,omitempty"` // when the ban that holds now began
 }
 
 type city struct {
@@ -357,14 +358,14 @@ func (b *brain) citySave(force bool) {
 // ---------- what the page gets ----------
 
 // cityRow is one building: block x and y, lot, country, door, type, first and last hit,
-// hits; then, on the private page only, the address and the name on its card. The public
+// hits, start of the ban or 0; then, on the private page only, the address and the name on its card. The public
 // row has times to the minute and nothing made from the address.
 func cityRow(ip string, h *cityHome, public bool) []any {
-	first, last := h.First, h.Last
+	first, last, banned := h.First, h.Last, h.Banned
 	if public {
-		first, last = first/60*60, last/60*60
+		first, last, banned = first/60*60, last/60*60, banned/60*60
 	}
-	row := []any{h.X, h.Y, h.Lot, h.CC, h.Door, cityType(h.Species), first, last, h.Hits}
+	row := []any{h.X, h.Y, h.Lot, h.CC, h.Door, cityType(h.Species), first, last, h.Hits, banned}
 	if public {
 		return row
 	}
@@ -419,7 +420,7 @@ func (b *brain) cityView(public bool) map[string]any {
 		types = append(types, []any{s.Name, cityGroup[s.ID]})
 	}
 	return map[string]any{"now": now, "since": since / 60 * 60, "public": public, "doors": cityDoors,
-		"groups": cityGroups, "types": types, "homes": rows}
+		"groups": cityGroups, "types": types, "homes": rows, "ice": b.iceView(public, time.Now())}
 }
 
 func (b *brain) cityAPI(public bool) http.HandlerFunc {
