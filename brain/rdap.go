@@ -493,7 +493,7 @@ func (b *brain) netForBan(ip string) *NetInfo {
 // that scan the whole internet and publish or sell what they find to network
 // owners. Banning or reporting them helps nobody.
 var researchDomains = []string{"shadowserver.org", "censys.com", "censys.io", "modat.io", "onyphe.io",
-	"internet-census.org", "abuseradar.com", "netutils.io", "infrawat.ch"}
+	"internet-census.org", "abuseradar.com", "netutils.io", "infrawat.ch", "driftnet.io"}
 
 // researchNet answers the research scanner that owns n, or "".
 func researchNet(n *NetInfo) string {

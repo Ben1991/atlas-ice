@@ -76,7 +76,7 @@ func smtpConn(c net.Conn) {
 	var from, tos []string
 	mailLine(c, "220 "+MachineFQDN+" ESMTP Postfix (Ubuntu)")
 	for {
-		line, err := r.ReadString('\n')
+		line, err := readLine(r)
 		if err != nil {
 			return
 		}
@@ -98,14 +98,14 @@ func smtpConn(c net.Conn) {
 				u := rest // AUTH LOGIN may carry the b64 user inline
 				if u == "" {
 					mailLine(c, "334 VXNlcm5hbWU6")
-					l, err := r.ReadString('\n')
+					l, err := readLine(r)
 					if err != nil {
 						return
 					}
 					u = l
 				}
 				mailLine(c, "334 UGFzc3dvcmQ6")
-				pw, err := r.ReadString('\n')
+				pw, err := readLine(r)
 				if err != nil {
 					return
 				}
@@ -114,7 +114,7 @@ func smtpConn(c net.Conn) {
 				b64 := rest
 				if b64 == "" {
 					mailLine(c, "334 ")
-					l, err := r.ReadString('\n')
+					l, err := readLine(r)
 					if err != nil {
 						return
 					}
@@ -205,24 +205,22 @@ func smtpConn(c net.Conn) {
 	}
 }
 
-// readSMTPData consumes the DATA block up to the terminating dot line.
+// readSMTPData consumes the DATA block up to the terminating dot line and keeps its
+// first maxMail bytes. Mail may have very long lines, so it reads them in pieces.
 func readSMTPData(r *bufio.Reader) (string, error) {
 	var b strings.Builder
-	for b.Len() < 256<<10 {
-		line, err := r.ReadString('\n')
-		if err != nil {
+	for start := true; ; {
+		p, err := r.ReadSlice('\n')
+		if err != nil && err != bufio.ErrBufferFull {
 			return b.String(), err
 		}
-		if line == ".\r\n" || line == ".\n" {
+		if start && (string(p) == ".\r\n" || string(p) == ".\n") {
 			return b.String(), nil
 		}
-		b.WriteString(line)
-	}
-	for { // overlong mail: keep draining until the dot anyway
-		line, err := r.ReadString('\n')
-		if err != nil || line == ".\r\n" || line == ".\n" {
-			return b.String(), err
+		if b.Len() < maxMail {
+			b.Write(p)
 		}
+		start = err == nil
 	}
 }
 
@@ -264,7 +262,7 @@ func pop3Conn(c net.Conn) {
 	authed := false
 	user := "?"
 	for {
-		line, err := r.ReadString('\n')
+		line, err := readLine(r)
 		if !firstLogged {
 			firstLogged = true
 			logFirst("pop3", ip, hc)
@@ -357,11 +355,11 @@ func imapConn(c net.Conn) {
 	}
 	ask := func(prompt string) (string, error) {
 		mailLine(c, "+ "+prompt)
-		l, err := r.ReadString('\n')
+		l, err := readLine(r)
 		return strings.TrimSpace(l), err
 	}
 	for {
-		line, err := r.ReadString('\n')
+		line, err := readLine(r)
 		if !firstLogged {
 			firstLogged = true
 			logFirst("imap", ip, hc)
@@ -456,7 +454,7 @@ func imapConn(c net.Conn) {
 		case "IDLE":
 			mailLine(c, "+ idling")
 			for {
-				l, err := r.ReadString('\n')
+				l, err := readLine(r)
 				if err != nil {
 					return
 				}

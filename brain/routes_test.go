@@ -63,7 +63,11 @@ func TestTokenScope(t *testing.T) {
 	if w := do(h, "GET", "/api/weekly", "Bearer nope"); w.Code != 401 {
 		t.Fatalf("wrong token: %d", w.Code)
 	}
-	if w := do(h, "POST", "/api/weekly/now", basicPW); w.Code != 200 || !strings.Contains(w.Body.String(), "weekly report") {
+	now := httptest.NewRequest("POST", "/api/weekly/now", nil)
+	now.Header.Set("Authorization", basicPW)
+	now.Header.Set("X-Atlas", "1")
+	w := httptest.NewRecorder()
+	if h.ServeHTTP(w, now); w.Code != 200 || !strings.Contains(w.Body.String(), "weekly report") {
 		t.Fatalf("now with password: %d", w.Code)
 	}
 	if w := do(h, "GET", "/api/weekly/now", basicPW); w.Code != 405 {

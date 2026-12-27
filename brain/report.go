@@ -431,7 +431,7 @@ func (b *brain) weeklyRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) htt
 		w.Write(j)
 	}))
 	mux.HandleFunc("/api/weekly/now", auth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
+		if r.Method != http.MethodPost || r.Header.Get("X-Atlas") != "1" { // as in banRoutes
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}

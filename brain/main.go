@@ -8,7 +8,6 @@ import (
 	"context"
 	crand "crypto/rand"
 	_ "embed"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -265,6 +264,7 @@ type brain struct {
 	cfg         config
 	hist        *history // the full event log (history.go)
 	mu          sync.Mutex
+	logins      logins // wrong dashboard passwords (login.go)
 	S           State
 	geo         map[string]Geo
 
@@ -1140,31 +1140,12 @@ func (b *brain) pollDecisions() {
 
 // ---------- HTTP ----------
 
-func (b *brain) authOK(r *http.Request) bool {
-	if b.cfg.DashPass == "" {
-		return true
-	}
-	h := strings.TrimPrefix(r.Header.Get("authorization"), "Basic ")
-	raw, _ := base64.StdEncoding.DecodeString(h)
-	u, p, _ := strings.Cut(string(raw), ":")
-	return u == b.cfg.DashUser && p == b.cfg.DashPass
-}
-
 func (b *brain) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "ok %s\n", version)
 	})
-	auth := func(h http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			if !b.authOK(r) {
-				w.Header().Set("WWW-Authenticate", `Basic realm="ATLAS ICE"`)
-				http.Error(w, "Access denied", http.StatusUnauthorized)
-				return
-			}
-			h(w, r)
-		}
-	}
+	auth := b.auth
 	state := func(public bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			b.mu.Lock()
@@ -1348,6 +1329,7 @@ func main() {
 		return
 	}
 	log.SetFlags(0)
+	hideFromOthers()
 	cfg := loadConfig()
 	b := newBrain(cfg)
 

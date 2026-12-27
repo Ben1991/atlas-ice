@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh 
 |------|----------|
 | `/opt/atlas-ice/current` | the running release (`previous` points to the one before) |
 | `/etc/atlas-ice/atlas-ice.env` | settings |
-| `/etc/atlas-ice/secrets.env` | API key, dashboard password, CrowdSec credentials (root only) |
+| `/etc/atlas-ice/secrets.env` | API key, dashboard password, CrowdSec credentials (root only; the decoys and the fake shell do not get the dashboard password or the reporting keys) |
 | `/etc/atlas-ice/beelzebub/ssh-ai.yaml` | the AI fake shell and its prompt: edit freely, upgrades keep it, except two managed spots they refresh: the block between `BEGIN/END ATLAS-ICE RECON` (fixed, instant answers to scanners' first questions — `uname`, `ps`, `top`, `nvidia-smi`, `/proc/cpuinfo`, network and the first MySQL checks — so the LLM is not spent on them and cannot contradict itself) and the prompt lines between "The current user is root" and `NOTES_FOR_AUTOMATION.md` (the machine profile it must stay consistent with). The prompt also describes a fake `billing` database, with fixed tables and rows so every connection sees the same bait |
 | `/etc/atlas-ice/beelzebub/ssh-static.yaml` | the canned-answers shell used with `AI_PROVIDER=none` |
 | `/var/log/atlas-ice/` | trap logs (14 days) |

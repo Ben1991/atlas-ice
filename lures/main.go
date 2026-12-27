@@ -848,7 +848,7 @@ func serveRedis(addr string) {
 }
 
 func readRESP(br *bufio.Reader) ([]string, error) {
-	line, err := br.ReadString('\n')
+	line, err := readLine(br)
 	if err != nil {
 		return nil, err
 	}
@@ -860,9 +860,9 @@ func readRESP(br *bufio.Reader) ([]string, error) {
 	if err != nil || n < 0 || n > 64 {
 		return nil, fmt.Errorf("bad array")
 	}
-	args := make([]string, 0, n)
+	args, total := make([]string, 0, n), 0
 	for i := 0; i < n; i++ {
-		h, err := br.ReadString('\n')
+		h, err := readLine(br)
 		if err != nil {
 			return nil, err
 		}
@@ -873,6 +873,9 @@ func readRESP(br *bufio.Reader) ([]string, error) {
 		size, err := strconv.Atoi(h[1:])
 		if err != nil || size < 0 || size > 64<<10 {
 			return nil, fmt.Errorf("bad size")
+		}
+		if total += size; total > maxRedis {
+			return nil, fmt.Errorf("request too big")
 		}
 		buf := make([]byte, size+2)
 		if _, err := io.ReadFull(br, buf); err != nil {
@@ -987,6 +990,9 @@ func redisConn(c net.Conn) {
 		inline := len(first) == 1 && first[0] != '*'
 		args, err := readRESP(br)
 		if err != nil {
+			if err == errLongLine { // word for word what Redis says before it hangs up
+				io.WriteString(c, "-ERR Protocol error: too big inline request\r\n")
+			}
 			return
 		}
 		if len(args) == 0 {

@@ -1834,7 +1834,7 @@ const drawReports=async()=>{
   if(REPS.length)repFetch(REPS[0].id,'api/weekly/'+encodeURIComponent(REPS[0].id)+'.md');
   else{repCur=null;$('repView').textContent='No report yet: the first one is written on Monday. Press "This week so far" to see the week in progress.'}
 };
-$('repNow').onclick=()=>repFetch('now','api/weekly/now',{method:'POST'});
+$('repNow').onclick=()=>repFetch('now','api/weekly/now',{method:'POST',headers:{'X-Atlas':'1'}});
 $('repDl').onclick=()=>{if(!repCur)return;const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([repCur.text],{type:'text/markdown'}));a.download=`atlas-ice-${repCur.id==='now'?'this-week':repCur.id}.md`;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};

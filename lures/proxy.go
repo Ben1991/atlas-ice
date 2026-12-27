@@ -19,7 +19,7 @@ func proxySource(br *bufio.Reader, peer string) string {
 	if err != nil || string(head) != "PROXY " {
 		return peer
 	}
-	line, err := br.ReadString('\n')
+	line, err := readLine(br)
 	if err != nil {
 		return peer
 	}
