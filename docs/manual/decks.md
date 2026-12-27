@@ -46,19 +46,22 @@ It refreshes every 15 seconds and wears the color theme you picked on the dashbo
 
 **ICE City** at the top of the dashboard opens `/atlas-ice/city`: a 3D city where every building is an address that hit a trap, and every hit makes it taller. In the middle stands the ATLAS//ICE megabuilding, the one they are all after, with the running count of the hits on its front.
 
-![ICE City: a wireframe skyline of attackers around the ATLAS//ICE tower, one district per country](../images/ice-city.jpg)
+![ICE City: a wireframe skyline of attackers around the ATLAS//ICE tower, one district per country, inside the red wall of the Black ICE](../images/ice-city.jpg)
 
 - **Districts are countries.** An address gets its lot the first time it shows up and keeps it, so the city looks the same tomorrow, with more in it.
 - **Colors.** **Door** is the trap it came through first: mail, databases, remote shell, web and AI, files, wallets. **Type** is what the bestiary made of it. Click an entry of the legend to light up only those.
 - **Lights.** A building is lit while its owner is around, and fades to a dark outline in the days after its last hit.
 - **Live.** Each hit flies from the building to the tower, and the building grows. A new address breaks ground in its district.
-- **Replay.** The page opens by growing the city from the first day in 16 seconds. Drag the timeline to any day, or press **Live** to come back to now. A replay grows each building evenly between its first and its last hit.
+- **The Black ICE.** A red wall stands around the city. Who gets banned falls to pieces, flies through it and stands outside as a hollow red shape until the ban ends; then the building comes back. Tap one to see since when it is banned. The red dots further out are the addresses the CrowdSec community list keeps away, one dot each, up to 50,000.
+- **What the firewall stops.** The wall ripples at the pace of the packets the CrowdSec rules drop. `atlas-ice-sync` reads their counters every 5 minutes and leaves only the total in `/run/atlas-ice-wall/stopped`. The firewall does not say whose packets they were, so the ripples come from anywhere, at most 40 a minute. With a bouncer that does not use iptables this part stays off.
+- **Something is looking back.** When a visitor in the fake shell looks like an AI (a clue, not a proof), an eye opens in the wall. If it is still there after 5 minutes, the wall cracks; when it leaves or is banned, the wall closes. Only on the private page: on the public one the visitor would learn it was recognised.
+- **Replay.** The page opens by growing the city from the first day in 16 seconds. Drag the timeline to any day, or press **Live** to come back to now. A replay grows each building evenly between its first and its last hit, and shows only the bans that hold now.
 
 Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay and nothing flies.
 
 Bans and reports are not hits, and neither are the addresses you allowed. The first time it starts, the brain builds the city from the events of the last 90 days; from then on it keeps it in `/var/lib/atlas-ice/city.json`. At 8,000 buildings it pulls down the 400 least worth keeping, small ones not seen for long, and their lots go to the next arrivals.
 
-With the public page on, an anonymized city is at `/atlas-ice/public/city`: the same skyline, with made-up names, times to the minute, and no addresses. The browser needs WebGL, and three.js comes from the same CDN as the globe.
+With the public page on, an anonymized city is at `/atlas-ice/public/city`: the same skyline, with made-up names, times to the minute, the wall with the banned outside it, no eye, and no addresses. The browser needs WebGL, and three.js comes from the same CDN as the globe.
 
 ## Machine deck
 

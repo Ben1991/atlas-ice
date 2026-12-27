@@ -81,6 +81,7 @@ type config struct {
 	URLhausDaily                                  int
 	ReportToken                                   string
 	PerimeterFile                                 string // summary of the real systems (perimeter.go)
+	StoppedFile                                   string // packets the firewall stopped (blackice.go)
 	PerimeterOff                                  bool
 }
 
@@ -142,6 +143,7 @@ func loadConfig() config {
 		LuresLog:        env("LURES_LOG", "/var/log/atlas-ice/lures/lures.log"),
 		GalahLog:        env("GALAH_LOG", "/var/log/atlas-ice/galah/events.jsonl"),
 		PerimeterFile:   env("PERIMETER_FILE", "/var/lib/atlas-ice-perimeter/perimeter.json"),
+		StoppedFile:     env("STOPPED_FILE", "/run/atlas-ice-wall/stopped"),
 		PerimeterOff:    env("PERIMETER", "true") == "false",
 		GoPotLog:        env("GOPOT_LOG", "/var/log/atlas-ice/gopot/access.log"),
 		Lures:           luresEnv(),
@@ -327,8 +329,9 @@ type brain struct {
 	coverDirty    bool
 	canary        canaryState // stolen canary keys (canary.go), in canary.json
 	canaryDirty   bool
-	city          *city // one building per attacker (city.go), in city.json
-	labBroken     bool  // lab.json could not be read and was set aside
+	city          *city    // one building per attacker (city.go), in city.json
+	ice           blackIce // the wall around the city (blackice.go)
+	labBroken     bool     // lab.json could not be read and was set aside
 	wk            *Week
 	prevWk        *Week
 	seen          Seen
@@ -346,6 +349,7 @@ func newBrain(cfg config) *brain {
 		banCache: map[string]*banStat{},
 	}
 	b.pubLiveEvery = time.Second
+	b.ice.rate = -1
 	b.netLookup, b.research = b.netForBan, map[string]bool{}
 	b.selfIPs = localIPs
 	b.pubKey = make([]byte, 32)
@@ -1379,6 +1383,7 @@ func main() {
 			b.wallDirty = false
 			b.broadcast("wall", b.wallsView(false), b.wallsView(true))
 		}
+		b.iceTick(time.Now())
 		b.mu.Unlock()
 	})
 	every(4500*time.Millisecond, b.geoTick)

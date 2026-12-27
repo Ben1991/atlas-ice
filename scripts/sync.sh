@@ -50,4 +50,10 @@ if systemctl is-active --quiet atlas-ice-redirect; then
     systemctl restart atlas-ice-redirect
   fi
 fi
+# The Black ICE around ICE City ripples with what the firewall stops: leave the total where
+# the brain can read it. Numbers only, no addresses.
+if n=$({ iptables -nvxL; ip6tables -nvxL; } 2>/dev/null | awk '/crowdsec/ && $3 == "DROP" { n += $1; ok = 1 } END { if (!ok) exit 1; printf "%d", n }'); then
+  D="${WALL_DIR:-/run/atlas-ice-wall}"
+  install -d -m 0755 "$D" && echo "$(date +%s) $n" > "$D/.stopped" && chmod 0644 "$D/.stopped" && mv "$D/.stopped" "$D/stopped"
+fi
 exit 0

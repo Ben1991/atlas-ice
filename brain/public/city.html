@@ -89,6 +89,13 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
  body.sel #views,body.sel header small,body.mv header small{display:none}
 }
 @media (max-height:560px){header small,#feed{display:none}}
+#wl{margin-top:2px;color:#ff6d8d}
+#alert{position:fixed;left:0;right:0;top:57%;padding:12px 16px 14px;text-align:center;pointer-events:none;background:#0b0307e8;border-block:1px solid var(--red)}
+#alert b{display:block;font-weight:700;font-size:clamp(26px,4.6vw,52px);line-height:1.05;color:#ff4a72}#alert span{font-size:16px}
+body.sel #alert{display:none}
+@keyframes tear{0%,100%{transform:none;filter:none}15%{transform:translateX(-9px) skewX(1.2deg);filter:saturate(1.8) hue-rotate(-14deg)}40%{transform:translateX(7px)}65%{transform:translateX(-3px) skewX(-.6deg)}}
+body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
+@media (max-width:720px){#far{display:none}#alert{top:50%}}
 </style>
 </head>
 <body>
@@ -97,7 +104,8 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
 <header>
  <h1>ICE City</h1>
  <p><span class="num" id="nb">0</span> buildings, <span class="num" id="nh">0</span> hits</p>
- <small>One building per attacker. More hits, more floors.</small>
+ <p id="wl" hidden><span class="num" id="no">0</span> banned, beyond the Black ICE</p>
+ <small>One building per attacker. More hits, more floors.<span id="far"></span></small>
 </header>
 <div id="views">
  <div class="seg" role="group" aria-label="Color the city by"><button data-mode="0" aria-pressed="true">Door</button><button data-mode="1" aria-pressed="false">Type</button></div>
@@ -109,6 +117,7 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
  <dl id="cd"></dl>
  <button class="next" id="next">Fly to the next tallest</button>
 </section>
+<div id="alert" role="status" hidden><b>Something is looking back</b><span>A visitor in the fake shell looks like an AI</span></div>
 <div id="dock">
  <p id="feed"></p>
  <div id="legend" role="group" aria-label="Show only"></div>
@@ -141,13 +150,13 @@ const W1='Rusty Silent Neon Crooked Hollow Static Broken Copper Midnight Restles
 const PITCH=5.4,LOT=1.08,MAX=9000,B=[],byLot=new Map(),land={},blocks=[],byBlock=new Map();
 const rnd=n=>{n=Math.imul(n^n>>>15,0x2c1b3c6d);n=Math.imul(n^n>>>12,0x297a2d39);return((n^n>>>15)>>>0)/4294967296};
 /* one row of the server: a new building, or an old one with more hits. Returns its index */
-function take(w){const[x,y,l,cc,door,sp,first,last,hits,ip,name]=w,k=x+','+y+','+l,f=(first-SINCE)/86400,old=byLot.get(k);
+function take(w){const[x,y,l,cc,door,sp,first,last,hits,bn,ip,name]=w,k=x+','+y+','+l,f=(first-SINCE)/86400,old=byLot.get(k);
  let b=B[old];const fresh=!b||Math.abs(b.first-f)>1e-6;
  if(fresh){if(!b&&B.length>=MAX)return-1;const s=((x+99)*211+y+99)*16+l,q=n=>rnd(s*7+n);b={x:x*PITCH+(l%4-1.5)*LOT,z:y*PITCH+((l>>2)-1.5)*LOT,seed:q(1),w0:.5+q(2)*.14,d0:.5+q(3)*.14,cc,first:f,hits:0,pulse:-99,
   name:name||W1[q(4)*16|0]+' '+W2[q(5)*16|0],ip};
   if(old==null)byLot.set(k,B.push(b)-1);else B[old]=b;
   const bk=x+','+y;let bl=byBlock.get(bk);if(!bl){bl={x,y,cc,first:f};byBlock.set(bk,bl);blocks.push(bl);(land[cc]=land[cc]||{bl:[]}).bl.push(bl)}else bl.first=Math.min(bl.first,f)}
- b.prev=b.hits;b.hits=hits;b.last=(last-SINCE)/86400;b.door=door;b.sp=sp;b.type=D.types[sp][1];if(name)b.name=name;
+ b.prev=b.hits;b.hits=hits;b.ban=bn?Math.max(1e-4,Math.min(today(),(bn-SINCE)/86400)):0;b.last=(last-SINCE)/86400;b.door=door;b.sp=sp;b.type=D.types[sp][1];if(name)b.name=name;
  const big=Math.min(.3,Math.log2(hits)*.045);b.w=b.w0+big;b.d=b.d0+big;return byLot.get(k)}
 D.homes.sort((a,b)=>a[6]-b[6]).forEach(w=>{const i=take(w);if(i>=0)B[i].prev=B[i].hits});
 
@@ -161,7 +170,7 @@ let gl;try{gl=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,powerPrefere
 say(B.length?'':'No buildings yet. The first attacker to hit a trap will build the first one.');
 let dpr=Math.min(devicePixelRatio||1,2);gl.setPixelRatio(dpr);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(42,1,.5,900),col=h=>new THREE.Color(h);
-const U={uDay:{value:0},uLive:{value:0},uTime:{value:0},uMode:{value:0},uOnly:{value:-1},uSel:{value:-1},uFar:{value:100},uR:{value:20},uPx:{value:1},uCore:{value:0},
+const U={uWall:{value:30},uDay:{value:0},uLive:{value:0},uTime:{value:0},uMode:{value:0},uOnly:{value:-1},uSel:{value:-1},uFar:{value:100},uR:{value:20},uPx:{value:1},uCore:{value:0},
  uDoor:{value:DOORS.map(d=>col(d[1]))},uType:{value:GROUPS.map(d=>col(d[1]))}};
 const TEAL='vec3(.13,.42,.5)';
 const SKY=`vec3 sky(float y){return mix(vec3(.03,.045,.07),vec3(.02,.019,.034),smoothstep(0.,.25,y))+vec3(.05,.5,.56)*exp(-max(y,0.)*60.)*.16;}`;
@@ -179,14 +188,14 @@ scene.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(500,32,24),mat({
 const quad=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
 {const g=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),mat({
  vertexShader:`varying vec3 w;varying float d;void main(){w=position;vec4 m=viewMatrix*vec4(position,1.);d=-m.z;gl_Position=projectionMatrix*m;}`,
- fragmentShader:`varying vec3 w;varying float d;uniform float uR,uTime,uCore;${FOG}
+ fragmentShader:`varying vec3 w;varying float d;uniform float uR,uTime,uCore,uWall;${FOG}
  void main(){float r=length(w.xz);vec2 g=w.xz/${LOT},k=floor(g+.5),a=abs(g-k),fw=max(fwidth(g),vec2(1e-5));float cell=1./max(fw.x,fw.y);
  vec2 ln=1.-smoothstep(vec2(.35),vec2(1.15),a/fw);vec2 m=mod(k+50.,5.);vec2 st=step(1.5,m)*step(m,vec2(3.5));   /* the two kerbs of a street */
  float city=1.-smoothstep(uR-1.,uR+4.,r),near=smoothstep(4.,16.,cell);
  float minor=max(ln.x,ln.y)*.1*near,major=max(ln.x*st.x,ln.y*st.y)*.34*smoothstep(1.2,6.,cell);
  float q=length((g-k)/max(fw.x,fw.y)),dot1=(1.-smoothstep(.5,1.5,q))*smoothstep(3.,9.,cell)+.05*(1.-smoothstep(3.,9.,cell));
- vec3 c=vec3(.02,.021,.034)+${TEAL}*(city*max(minor,major)+dot1*mix(.5,.75,city)*exp(-max(0.,r-uR)*.012));
- float wave=smoothstep(.35,.0,abs(r-mod(uTime*7.,60.)))*exp(-r*.05);c+=vec3(.09,.94,1.)*(wave*(.05+.4*dot1)+exp(-r*.3)*.1*(1.+uCore*2.));
+ float beyond=smoothstep(uWall-.3,uWall+.3,r);vec3 c=mix(vec3(.02,.021,.034),vec3(.026,.012,.018),beyond)+mix(${TEAL},vec3(.42,.05,.09),beyond)*(city*max(minor,major)+dot1*mix(.5,.75,city)*exp(-max(0.,r-uR)*.012));
+ float wave=smoothstep(.35,.0,abs(r-mod(uTime*7.,60.)))*exp(-r*.05);c+=vec3(1.,.1,.2)*exp(-abs(r-uWall)*.55)*.2+vec3(.09,.94,1.)*(1.-beyond)*(wave*(.05+.4*dot1)+exp(-r*.3)*.1*(1.+uCore*2.));
  gl_FragColor=vec4(haze(c,d,0.),1.);}`}));g.material.extensions={derivatives:true};scene.add(g)}
 
 /* pads under each block */
@@ -204,16 +213,17 @@ const box=new THREE.BoxGeometry(1,1,1).translate(0,.5,0),geo=new THREE.Instanced
 geo.index=box.index;geo.attributes.position=box.attributes.position;geo.attributes.normal=box.attributes.normal;
 const at=(n,s)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(MAX*3*s),s);a.setUsage(THREE.DynamicDrawUsage);geo.setAttribute(n,a);return a};
 const aP=at('iP',4),aD=at('iD',3),aT=at('iT',4),aM=at('iM',4);
-function put(i){const b=B[i];for(let k=0;k<3;k++){const j=i*3+k;aP.setXYZW(j,b.x,b.z,k,i);aD.setXYZ(j,b.w,b.d,0);aT.setXYZW(j,b.first,b.last,b.hits,b.prev);aM.setXYZW(j,b.seed,b.door,b.type,b.pulse)}}
+function put(i){const b=B[i];for(let k=0;k<3;k++){const j=i*3+k;aP.setXYZW(j,b.x,b.z,k,i);aD.setXYZ(j,b.w,b.d,b.kick?1e5+b.kick:b.ban);aT.setXYZW(j,b.first,b.last,b.hits,b.prev);aM.setXYZW(j,b.seed,b.door,b.type,b.pulse)}}
 function push(i){put(i);for(const a of[aP,aD,aT,aM]){a.updateRange={offset:i*3*a.itemSize,count:3*a.itemSize};a.needsUpdate=true}}
 B.forEach((b,i)=>put(i));geo.instanceCount=B.length*3;
 scene.add(Object.assign(new THREE.Mesh(geo,mat({extensions:{derivatives:true},
  vertexShader:`attribute vec4 iP,iT,iM;attribute vec3 iD;uniform float uDay,uLive,uTime,uMode,uOnly,uSel,uCore;uniform vec3 uDoor[6],uType[8];
- varying vec3 vN,vC;varying vec2 vF,vS;varying float vD,vY,vLit,vSeed,vHot,vOff,vTop,vIce;
+ varying vec3 vN,vC;varying vec2 vF,vS;varying float vD,vY,vLit,vSeed,vHot,vOff,vTop,vIce,vGo;
  float tall(float h){return min(h,1.)*(.32+.16*pow(max(0.,log2(max(h,1.))),1.9));}
  void main(){float first=iT.x,last=iT.y,age=uDay-first;
  float n=age<0.?0.:1.+(iT.z-1.)*clamp(age/max(last-first,.04),0.,1.);n=mix(n*smoothstep(0.,.12,age),iT.z,uLive);
- float k=clamp((uTime-iM.w)/1.1,0.,1.);k=1.-pow(1.-k,3.);if(iM.w>0.)n=min(n,mix(iT.w,iT.z,k));
+ vGo=iD.z>=1e5?clamp((uTime-(iD.z-1e5))/1.9,0.,1.):iD.z>0.?max(clamp((uDay-iD.z)/.45,0.,1.),step(.5,uLive)):0.;if(vGo>=1.)n=0.;   /* banned: it falls to pieces */
+   float k=clamp((uTime-iM.w)/1.1,0.,1.);k=1.-pow(1.-k,3.);if(iM.w>0.&&vGo<1.)n=min(n,mix(iT.w,iT.z,k));
  float h=tall(n),a=smoothstep(2.4,3.6,h),b=smoothstep(6.,8.,h),W=1.,H=h;
  if(iP.z<.5)H=h*(1.-.36*a);else if(iP.z<1.5){W=.7;H=h*(1.-.16*b)*step(.01,a);}else{W=.34;H=h*step(.01,b);}
  vIce=exp(-length(iP.xy)*.11)*(.35+.65*max(0.,dot(normal.xz,-normalize(iP.xy))))*(.8+uCore);vec3 s=vec3(iD.x*W,H,iD.y*W);if(H<=0.)s=vec3(0.);
@@ -225,13 +235,13 @@ scene.add(Object.assign(new THREE.Mesh(geo,mat({extensions:{derivatives:true},
  vC=uMode<.5?uDoor[int(iM.y+.5)]:uType[int(iM.z+.5)];
  float g=uMode<.5?iM.y:iM.z;vOff=uOnly>-.5&&abs(g-uOnly)>.5?1.:0.;if(abs(uSel-iP.w)<.5){vHot+=.9;vLit=1.;vOff=0.;}
  vec4 m=viewMatrix*vec4(p,1.);vD=-m.z;gl_Position=projectionMatrix*m;}`,
- fragmentShader:`varying vec3 vN,vC;varying vec2 vF,vS;varying float vD,vY,vLit,vSeed,vHot,vOff,vTop,vIce;${FOG}
+ fragmentShader:`varying vec3 vN,vC;varying vec2 vF,vS;varying float vD,vY,vLit,vSeed,vHot,vOff,vTop,vIce,vGo;${FOG}
  float h2(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
  float hair(float d,float w){return 1.-smoothstep(.3,1.15,d/w);}
  float lamps(float lv,vec2 fw,float px,vec2 e,float k){vec2 cell=vec2(.1,.14)*exp2(lv),g=vec2(vF.x/cell.x+.5,vF.y/cell.y+.3),i=floor(g),q=(fract(g)-.5)*cell/fw;
   float on=step(1.-(.3+.6*k),h2(i+floor(vSeed*900.)+vN.xz*17.))*step(px*2.,e.x)*step(px*2.,vS.y-vF.y),rad=max(.62,.02/px);
   return on*(1.-smoothstep(rad-.45,rad+.55,length(q)));}
- void main(){float k=smoothstep(.2,.8,vLit)*(1.-vOff);vec3 tint=mix(vC,${TEAL}*.5,vOff),ink=mix(${TEAL}*(1.-.5*vOff)*1.05,tint,max(k,min(1.,vHot)*(1.-vOff)));
+ void main(){if(vGo>0.&&h2(floor(vF*7.)+vSeed*50.)<vGo*1.15-.1+(vY/max(vTop,.1)-.5)*.25*vGo)discard;float k=smoothstep(.2,.8,vLit)*(1.-vOff);vec3 tint=mix(vC,${TEAL}*.5,vOff),ink=mix(${TEAL}*(1.-.5*vOff)*1.05,tint,max(k,min(1.,vHot)*(1.-vOff)));
  vec2 fw=max(fwidth(vF),vec2(1e-5)),e=vS*.5-abs(vF);
  vec3 c=vec3(.022,.026,.042)*(vN.y>.5?1.9:vN.x>.5?1.55:vN.x<-.5?.8:vN.z>.5?1.2:.9)+vec3(.03,.32,.36)*vIce*.28;
  float wide=vS.x/fw.x,l;
@@ -241,7 +251,7 @@ scene.add(Object.assign(new THREE.Mesh(geo,mat({extensions:{derivatives:true},
   float lv=max(0.,log2(px*5.2/.1)),f0=floor(lv),t=smoothstep(.55,1.,lv-f0);
   c+=ink*(lamps(f0,fw,px,e,k)*(1.-t)+lamps(f0+1.,fw,px,e,k)*t)*(.62+.75*k);}
  c+=ink*l*mix(.85,1.,k)*mix(.35,1.,smoothstep(3.,16.,wide));
- c+=ink*vHot*(.12+.5*l);
+ c+=ink*vHot*(.12+.5*l);c=mix(c,vec3(1.,.1,.2)*(.25+l+.4*k),smoothstep(0.,.25,vGo));
  gl_FragColor=vec4(haze(c,vD,vY),1.);}`})),{frustumCulled:false}));
 
 /* a hologram of ice, turning over the roof */
@@ -377,22 +387,22 @@ cv.addEventListener('keydown',e=>{const k={ArrowLeft:()=>G.th+=.15,ArrowRight:()
 /* ---------- picking and card ---------- */
 let ranked=[];const ray=new THREE.Raycaster();
 function tap(x,y){ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);const o=ray.ray.origin,d=ray.ray.direction;let best=1e9,hit=-1,mega=false;{const q=new THREE.Vector3();if(ray.ray.intersectBox(new THREE.Box3(new THREE.Vector3(-6,0,-6),new THREE.Vector3(6,MH,6)),q)){best=q.distanceTo(o);mega=true}}
- for(let i=0;i<B.length;i++){const b=B[i],n=hitsAt(b,day);if(!n)continue;const h=tall(n),g=.12;let t0=0,t1=1e9;
+ for(let i=0;i<B.length;i++){const o1=B[i],n=hitsAt(o1,day);if(!n)continue;const b=spot(o1),h=Math.max(b==o1?0:1.6,tall(n)),g=.12;let t0=0,t1=1e9;
   for(const[p,v,a,c]of[[o.x,d.x,b.x-b.w/2-g,b.x+b.w/2+g],[o.y,d.y,0,h+g],[o.z,d.z,b.z-b.d/2-g,b.z+b.d/2+g]]){let u=(a-p)/v,w=(c-p)/v;if(u>w)[u,w]=[w,u];t0=Math.max(t0,u);t1=Math.min(t1,w)}
   if(t0<=t1&&t0<best){best=t0;hit=i}}
  if(hit<0&&mega){choose(-1);touch();Object.assign(G,{x:0,z:0,y:14,r:innerWidth<innerHeight?62:46,ph:1.38});return}
  choose(hit)}
 const at_=d=>new Date((SINCE+d*86400)*1000),dayName=d=>at_(d).toLocaleDateString('en-GB',{day:'numeric',month:'short'}),date=d=>dayName(d)+' '+at_(d).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 function card(){const b=B[sel];if(!b)return;const n=hitsAt(b,day);$('cn').textContent=b.name;$('ci').textContent=b.ip||'';$('ci').hidden=!b.ip;
- $('cd').replaceChildren(...[['From',cname(b.cc)],['Door',DOORS[b.door][0]],['Type',D.types[b.sp][0]],['Hits',fmt(n)],['Floors',fmt(Math.max(1,tall(n)/.21))],['First',date(b.first)],['Last',date(Math.max(b.first,Math.min(day,b.last)))]].flatMap(([k,v])=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=k;d.textContent=v;return[t,d]}))}
+ $('cd').replaceChildren(...[...(gone(b,day)?[['Banned',date(b.ban)]]:[]),['From',cname(b.cc)],['Door',DOORS[b.door][0]],['Type',D.types[b.sp][0]],['Hits',fmt(n)],['Floors',fmt(Math.max(1,tall(n)/.21))],['First',date(b.first)],['Last',date(Math.max(b.first,Math.min(day,b.last)))]].flatMap(([k,v])=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=k;d.textContent=v;return[t,d]}))}
 function choose(i,fly){sel=i;U.uSel.value=i;$('card').hidden=i<0;document.body.classList.toggle('sel',i>=0);pin.visible=i>=0;fit();if(i<0)return;card();
- if(fly){touch();const b=B[i],h=tall(hitsAt(b,day));Object.assign(G,{x:b.x,z:b.z,y:h*.5,r:Math.max(13,h*2.4),ph:1.22,th:Math.atan2(b.x,b.z)+.5})}}
+ if(fly){touch();const b=spot(B[i]),h=tall(hitsAt(B[i],day));Object.assign(G,{x:b.x,z:b.z,y:h*.5,r:Math.max(13,h*2.4),ph:1.22,th:Math.atan2(b.x,b.z)+.5})}}
 $('close').onclick=()=>{choose(-1);G.y=9;G.r=Math.max(G.r,40)};
-$('next').onclick=()=>{if(!B.length)return;ranked=B.map((b,i)=>[hitsAt(b,day),i]).filter(a=>a[0]).sort((a,b)=>b[0]-a[0]).slice(0,25).map(a=>a[1]);choose(ranked[(ranked.indexOf(sel)+1)%ranked.length],true)};
+$('next').onclick=()=>{if(!B.length)return;ranked=B.map((b,i)=>[hitsAt(b,day),i]).filter(a=>a[0]&&!gone(B[a[1]],day)).sort((a,b)=>b[0]-a[0]).slice(0,25).map(a=>a[1]);choose(ranked[(ranked.indexOf(sel)+1)%ranked.length],true)};
 
 /* ---------- controls ---------- */
 let mode=0,day=0,playing=false;
-function legend(){const L=mode?GROUPS:DOORS,n=L.map(()=>0);for(const b of B)if(day>=b.first)n[mode?b.type:b.door]++;const on=U.uOnly.value;$('legend').className=on<0?'':'on';
+function legend(){const L=mode?GROUPS:DOORS,n=L.map(()=>0);for(const b of B)if(day>=b.first&&!gone(b,day))n[mode?b.type:b.door]++;const on=U.uOnly.value;$('legend').className=on<0?'':'on';
  $('legend').replaceChildren(...L.map((l,i)=>{const b=document.createElement('button');b.style.setProperty('--c',l[1]);b.setAttribute('aria-pressed',on==i);b.dataset.i=i;
   b.append(document.createElement('i'),l[0]);const s=document.createElement('span');s.className='num';s.textContent=fmt(n[i]);b.append(s);return b}))}
 $('legend').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;U.uOnly.value=U.uOnly.value==i?-1:i;legend();$('legend').querySelector(`[data-i="${i}"]`).focus()};
@@ -409,24 +419,25 @@ const N=110;function timeline(){$('scrub').max=END;$('d0').textContent=dayName(0
  $('bars').innerHTML=n.map(v=>`<i style="height:${v?6+v/m*94:2}%"></i>`).join('');bars=[...$('bars').children]}
 let bars=[];timeline();setInterval(timeline,6e4);
 /* ---------- live hits: one row from the server for each ---------- */
-function attack(w){const known=B.length,had=byLot.get(w[0]+','+w[1]+','+w[2]),was=B[had]&&B[had].first,nb=blocks.length,i=take(w);if(i<0)return;const b=B[i],fresh=B.length>known||was!=b.first;
- say('');END=today();if(live)day=END;b.pulse=calm?-99:U.uTime.value;push(i);geo.instanceCount=B.length*3;for(let k=nb;k<blocks.length;k++)pad(blocks[k],k);
+function attack(w){const known=B.length,had=byLot.get(w[0]+','+w[1]+','+w[2]),o=B[had]||{},was=o.first,out=o.ban>0,hits=o.hits,nb=blocks.length,i=take(w);if(i<0)return;const b=B[i],fresh=B.length>known||was!=b.first;
+ say('');END=today();if(live)day=END;if(!fresh&&b.ban>0!=out){b.ban?banned(i):backHome(i);if(i==sel)card();return}if(!fresh&&b.hits==hits){push(i);return}
+ b.pulse=calm?-99:U.uTime.value;push(i);if(out)ghosts();geo.instanceCount=B.length*3;for(let k=nb;k<blocks.length;k++)pad(blocks[k],k);
  if(!calm&&!document.hidden&&live)shoot(b,tall(b.hits)+.1);
- const f=$('feed'),s=document.createElement('b');s.textContent=b.name;f.replaceChildren(s,(fresh?' just moved in':' is building higher')+(b.cc=='??'?'':', from '+cname(b.cc))+(fresh?', through '+DOORS[b.door][0].toLowerCase():''));if(i==sel)card()}
-{const es=new EventSource('api/events');let lost=false;es.addEventListener('city',m=>attack(JSON.parse(m.data)));es.onerror=()=>{lost=true};
- es.onopen=async()=>{if(!lost)return;lost=false;try{const n=await load();for(const w of n.homes){const i=take(w);if(i>=0){B[i].prev=B[i].hits;put(i)}}for(const a of[aP,aD,aT,aM]){a.updateRange={offset:0,count:-1};a.needsUpdate=true}geo.instanceCount=B.length*3;blocks.forEach(pad)}catch{lost=true}}}
+ if(i==sel)card();if(performance.now()-newsAt<4500)return;const f=$('feed'),s=document.createElement('b');s.textContent=b.name;f.replaceChildren(s,(fresh?' just moved in':' is building higher')+(b.cc=='??'?'':', from '+cname(b.cc))+(fresh?', through '+DOORS[b.door][0].toLowerCase():''))}
+{const es=new EventSource('api/events');let lost=false;es.addEventListener('city',m=>attack(JSON.parse(m.data)));es.addEventListener('ice',m=>setIce(JSON.parse(m.data)));es.onerror=()=>{lost=true};
+ es.onopen=async()=>{if(!lost)return;lost=false;try{const n=await load();for(const w of n.homes){const i=take(w);if(i>=0){B[i].prev=B[i].hits;B[i].kick=0;put(i)}}ghosts();setIce(n.ice);for(const a of[aP,aD,aT,aM]){a.updateRange={offset:0,count:-1};a.needsUpdate=true}geo.instanceCount=B.length*3;blocks.forEach(pad)}catch{lost=true}}}
 
 /* ---------- labels ---------- */
 const tags={};const core3=new THREE.Vector3();
 function tag(k,cls){if(!tags[k]){const s=document.createElement('span');s.className=cls||'';if(cls)s.textContent='ATLAS//ICE';else{s.append(cname(k),document.createElement('b'))}$('labels').append(s);tags[k]={el:s,w:0,o:1}}return tags[k]}
 tag('ICE','core');let order=[];
-function stats(){let n=0,h=0,far=9;const by={};for(const b of B){const k=hitsAt(b,day);if(k){n++;h+=k;by[b.cc]=(by[b.cc]||0)+1}}
+function stats(){let n=0,h=0,far=9,out=0;const by={};for(const b of B){const k=hitsAt(b,day);if(k){h+=k;if(gone(b,day))out++;else{n++;by[b.cc]=(by[b.cc]||0)+1}}}outside=out;
  for(const b of blocks)if(b.first<=day)far=Math.max(far,Math.hypot(b.x,b.y)*PITCH+3);rT=far;
- $('nb').textContent=fmt(n);$('nh').textContent=fmt(h);if(shown!=fmt(h)){shown=fmt(h);count.forEach(q=>q.paint())}$('now').textContent=live?'':dayName(day);if(document.activeElement!=$('scrub')||playing||live)$('scrub').value=day;
+ $('nb').textContent=fmt(n);$('nh').textContent=fmt(h);$('no').textContent=fmt(out);$('wl').hidden=!out&&!ICE.community;if(shown!=fmt(h)){shown=fmt(h);count.forEach(q=>q.paint())}$('now').textContent=live?'':dayName(day);if(document.activeElement!=$('scrub')||playing||live)$('scrub').value=day;
  bars.forEach((b,i)=>b.className=i<=day/END*N?'on':'');order=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,innerWidth<720?6:12);
  for(const k in tags)if(k!='ICE'&&!order.some(o=>o[0]==k))tags[k].el.style.opacity=0;
  for(const[k,c]of order){const t=tag(k),s=fmt(c);if(t.n!=s){t.n=s;t.el.lastChild.textContent=s;t.w=0}}legendSoft();if(sel>=0){if(hitsAt(B[sel],day))card();else choose(-1)}}
-let rT=20,legN=0;const legendSoft=()=>{const s=$('legend').children;if(!s.length)return legend();const L=mode?GROUPS:DOORS,n=L.map(()=>0);for(const b of B)if(day>=b.first)n[mode?b.type:b.door]++;n.forEach((v,i)=>s[i].lastChild.textContent=fmt(v))};
+let rT=20,legN=0;const legendSoft=()=>{const s=$('legend').children;if(!s.length)return legend();const L=mode?GROUPS:DOORS,n=L.map(()=>0);for(const b of B)if(day>=b.first&&!gone(b,day))n[mode?b.type:b.door]++;n.forEach((v,i)=>s[i].lastChild.textContent=fmt(v))};
 const bx=new THREE.Box3(new THREE.Vector3(-7,0,-7),new THREE.Vector3(7,MH,7)),lr=new THREE.Ray(),lq=new THREE.Vector3();
 const behind=p=>{lr.origin.copy(cam.position);lr.direction.copy(p).sub(cam.position);const L=lr.direction.length();lr.direction.divideScalar(L);return lr.intersectBox(bx,lq)&&lq.distanceTo(cam.position)<L};
 function place(){const done=[],W=innerWidth,H=innerHeight;for(const k of['ICE',...order.map(o=>o[0])]){const t=tags[k];if(!t.w){t.w=t.el.offsetWidth;t.h=t.el.offsetHeight}
@@ -436,6 +447,133 @@ function place(){const done=[],W=innerWidth,H=innerHeight;for(const k of['ICE',.
  const ok=!back&&core3.z<1&&x>4&&x+t.w<W-4&&y>(x<330?118:70)&&y<H-190&&!done.some(d=>x<d[0]+d[2]+8&&x+t.w+8>d[0]&&y<d[1]+d[3]+3&&y+t.h+3>d[1]);
  t.el.style.opacity=ok?1:0;if(ok){done.push([x,y,t.w,t.h]);t.el.style.transform=`translate(${x|0}px,${y|0}px)`}}}
 
+/* ---------- Black ICE: the wall. The banned stand outside, the community list is the crowd behind them ---------- */
+const WALL_GAP=9,CROWD=50000;let wallR=30,outside=0;
+Object.assign(U,{uH:{value:13},uHits:{value:Array.from({length:8},()=>new THREE.Vector4(0,0,-99,0))},uEye:{value:new THREE.Vector4(0,7,0,0)},uCrack:{value:0},uWt:{value:0},uCx:{value:47},uCam:{value:new THREE.Vector3()}});
+{const g=new THREE.CylinderGeometry(1,1,1,256,1,true).translate(0,.5,0);
+ const m=mat({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,extensions:{derivatives:true},
+ vertexShader:`uniform float uWall,uH;varying vec3 w;varying vec2 q;void main(){w=vec3(position.x*uWall,position.y*uH*1.25,position.z*uWall);q=vec2(uv.x,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+ fragmentShader:`varying vec3 w;varying vec2 q;uniform float uWall,uH,uTime,uWt,uCrack,uCx;uniform vec4 uHits[8],uEye;uniform vec3 uCam;
+ float h1(float n){return fract(sin(n*127.1)*43758.5453);}
+ float h2(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+ float vn(float x){float i=floor(x),f=fract(x);return mix(h1(i),h1(i+1.),f*f*(3.-2.*f));}
+ float turn(float a){return (fract(a+.5)-.5)*6.28318*uWall;}
+ /* one curtain of falling data: n columns round the wall */
+ float rain(float a,float y,float n,float c,float sp){float x=fract(a)*n,i=floor(x),r=h1(i+n),px=max(fwidth(q.x)*n,1e-4);
+  float s=floor(y*c-uWt*sp*(.4+r)*c),on=step(.5+.3*r,h2(vec2(i,s)));
+  float line=1.-smoothstep(.16,.16+min(px,1.),abs(fract(x)-.5));
+  float top=uH*(.5+.62*h1(i*3.7+floor(uWt*.35+r*9.)));float cut=1.-smoothstep(top-.8,top,y);
+  return mix(on*line,.13,smoothstep(.45,1.4,px))*cut;}
+ void main(){float a=q.x,y=q.y,t=uWt,push=0.,ring=0.;
+  for(int i=0;i<8;i++){vec4 k=uHits[i];float age=uTime-k.z;if(age<0.||age>4.)continue;float d=length(vec2(turn(a-k.x),y-k.y)),r=exp(-pow((d-age*13.)*.55,2.))*exp(-age*1.3)*k.w;ring+=r+exp(-d*.9)*exp(-age*2.6)*k.w*1.4;push+=r;}
+  /* bands that slip sideways */
+  float j=floor(y*1.3),slip=step(.87,h2(vec2(j,floor(t*2.3))))*(h2(vec2(j,floor(t*5.)))-.5)*.012;a+=slip+push*.004;
+  /* what presses from the other side bends the wall around it */
+  vec2 e=vec2(turn(a-uEye.x)/14.5,(y-uEye.y)/9.5);float el=length(e),near=uEye.z*(1.-smoothstep(.5,1.5,el));
+  a+=near*e.x*.012;
+  float v=rain(a,y,420.,.9,1.6)*.8+rain(a+.37,y,980.,1.7,3.)*.55+rain(a+.11,y,150.,.35,.8)*.6;
+  float fade=pow(max(0.,1.-y/(uH*1.2)),1.15),foot=exp(-y*1.5);
+  vec3 red=vec3(1.,.07,.15),c=red*v*(.22+.95*fade)+red*foot*.75+vec3(1.,.45,.5)*exp(-y*14.)*.8;
+  c+=red*(1.-smoothstep(.0,.06,abs(fract(y*.5-t*.05)-.5)))*.05*fade;
+  c+=mix(red,vec3(1.,.75,.8),.45)*ring*(.35+v*1.3);
+  /* the presence: a void with a slit of light that turns to the viewer */
+  if(uEye.z>.001){c*=1.-uEye.z*.94*(1.-smoothstep(.62,1.05,el));
+   float scan=smoothstep(.2,.5,abs(fract(y*3.2-t*.3)-.5)*2.),row=floor(y*3.2-t*.3),tear=(h2(vec2(row,floor(t*7.)))-.5)*.09;
+   vec2 s=vec2(e.x+tear,e.y);float open=.33*(.6+.4*uEye.z)*(1.-pow(min(1.,abs(s.x)/.8),2.));
+   float lid=(1.-smoothstep(open-.05,open+.02,abs(s.y)))*step(abs(s.x),.8);
+   float ax=atan(uCam.z,uCam.x),wx=atan(w.z,w.x);float look=clamp(sin(ax-wx)*.5,-.36,.36);
+   float ir=length(vec2(s.x-look,s.y*1.15)),pup=1.-smoothstep(.05,.075,abs(s.x-look)+abs(s.y)*.16);
+   vec3 eye=red*lid*(.38+1.7*exp(-ir*4.5))*scan+vec3(1.,.75,.78)*lid*exp(-ir*9.)*1.5+vec3(1.,.4,.5)*(1.-smoothstep(.0,.05,abs(abs(s.y)-open)))*step(abs(s.x),.8)*.9;eye*=1.-pup*lid*.95;
+   float halo=(1.-smoothstep(.0,.05,abs(fract(el*4.-t*.25)-.5)*.5))*smoothstep(.75,1.,el)*(1.-smoothstep(1.,1.75,el));
+   c+=uEye.z*(eye+red*halo*.55*scan);}
+  /* the breach */
+  if(uCrack>.001){float x=turn(q.x-uEye.x)+uCx,jag=(vn(y*.8+3.)-.5)*4.4+(vn(y*3.1)-.5)*1.5+(vn(y*9.)-.5)*.5,W=uCrack*(.35+1.7*vn(y*1.7+9.))*(1.-smoothstep(uH*.55,uH*.95,y)),d=abs(x-jag)-W;
+   float in_=1.-smoothstep(-.06,.04,d);c*=1.-in_*.95;c+=vec3(1.,.55,.6)*(exp(-abs(d)*7.)*1.3+exp(-max(d,0.)*1.1)*.5)*step(.01,W)*uCrack+vec3(1.,.9,.92)*in_*uCrack*.55*step(.45,h2(floor(vec2(x*5.,y*5.-t*9.))));
+   float br=(vn(x*1.4)-.5)*3.+uH*.3,bw=exp(-abs(y-br)*9.)*exp(-abs(x)*.28);c+=red*bw*uCrack*1.6;}
+  /* the side next to the viewer opens like a curtain, so the city stays in sight */
+  vec2 o=normalize(w.xz),to=normalize(uCam.xz-w.xz);float front=smoothstep(-.12,.3,dot(o,to));c*=mix(1.,.07+foot*.25,front);
+  gl_FragColor=vec4(c,1.);}`});
+ const wall=new THREE.Mesh(g,m);wall.frustumCulled=false;wall.renderOrder=3;scene.add(wall)}
+
+/* beyond the wall: the crowd the community list keeps out, one dot each */
+const crowd=new THREE.BufferGeometry();{const g=crowd,p=new Float32Array(CROWD*3);for(let i=0;i<CROWD;i++){p[i*3]=R()*6.28318;p[i*3+1]=4+R()**1.7*130;p[i*3+2]=R()}
+ g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ scene.add(Object.assign(new THREE.Points(g,mat({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+ vertexShader:`uniform float uWall,uWt,uPx,uFar;varying float k;void main(){float r=uWall+position.y+sin(uWt*.3+position.z*40.)*.5,a=position.x+uWt*.002*(position.z-.5);
+ vec4 m=viewMatrix*vec4(cos(a)*r,.12+position.z*position.z*1.6,sin(a)*r,1.);gl_Position=projectionMatrix*m;gl_PointSize=uPx*clamp(70./-m.z,1.,2.4);k=(.35+.65*fract(position.z*77.))*exp(-pow(-m.z/(uFar*1.15),2.))*.8;}`,
+ fragmentShader:`varying float k;void main(){gl_FragColor=vec4(vec3(1.,.1,.2)*k*smoothstep(.55,.1,length(gl_PointCoord-.5)),1.);}`})),{frustumCulled:false}))}
+
+/* the banned ones: the same buildings, as hollow red shapes outside */
+const GMAX=2000,GH=[],gg=new THREE.InstancedBufferGeometry();gg.index=box.index;gg.attributes.position=box.attributes.position;gg.attributes.normal=box.attributes.normal;
+const g1=new THREE.InstancedBufferAttribute(new Float32Array(GMAX*4),4),g2=new THREE.InstancedBufferAttribute(new Float32Array(GMAX*4),4);gg.setAttribute('gP',g1);gg.setAttribute('gS',g2);gg.instanceCount=0;
+scene.add(Object.assign(new THREE.Mesh(gg,mat({extensions:{derivatives:true},
+ vertexShader:`attribute vec4 gP,gS;uniform float uWall,uTime,uWt,uDay,uLive,uSel;varying vec2 vF,vS;varying float vD,vS1,vK,vPick;varying vec3 vN;
+ float h1(float n){return fract(sin(n*127.1)*43758.5);}
+ void main(){float k=gP.w>0.?smoothstep(1.5,3.,uTime-gP.w):max(uLive,smoothstep(.2,.7,uDay-gP.z));float r=uWall+gP.y,row=floor(position.y*7.);
+ vec3 s=vec3(gS.x,gS.y*k,gS.x);if(k<.01)s=vec3(0.);vec3 p=position*s;p.x+=(h1(row+floor(uWt*4.+gS.z*9.))-.5)*.35*step(.8,h1(gS.z*50.+floor(uWt*3.)));
+ p+=vec3(cos(gP.x)*r,0.,sin(gP.x)*r);vN=normal;vF=abs(normal.x)>.5?vec2(position.z*s.z,p.y):vec2(position.x*s.x,p.y);if(normal.y>.5)vF=position.xz*s.xz;vS=vec2(s.x,normal.y>.5?s.z:s.y);
+ vS1=gS.z;vK=k;vPick=abs(uSel-gS.w)<.5?1.:0.;vec4 m=viewMatrix*vec4(p,1.);vD=-m.z;gl_Position=projectionMatrix*m;}`,
+ fragmentShader:`varying vec2 vF,vS;varying float vD,vS1,vK,vPick;varying vec3 vN;uniform float uWt,uFar;
+ float h2(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+ void main(){vec2 fw=max(fwidth(vF),vec2(1e-5)),e=vS*.5-abs(vF);float l;
+ if(vN.y>.5)l=max(1.-smoothstep(.3,1.3,e.x/fw.x),1.-smoothstep(.3,1.3,e.y/fw.y));else l=max(1.-smoothstep(.3,1.3,e.x/fw.x),1.-smoothstep(.3,1.3,(vS.y-vF.y)/fw.y));
+ float bar=step(.72,h2(vec2(floor(vF.y*4.),floor(vS1*99.+uWt*1.5))));vec3 c=vec3(.05,.008,.016)+vec3(1.,.1,.2)*(l*.95+bar*.16+vPick*(.25+l));
+ gl_FragColor=vec4(mix(c,vec3(.03,.04,.06),1.-exp(-pow(vD/(uFar*1.3),2.))),1.);}`})),{frustumCulled:false}));
+/* a place outside for each of them, straight out from its lot and clear of the others */
+const near=(a,b)=>Math.hypot(Math.cos(a.ga)*(30+a.gr)-Math.cos(b.ga)*(30+b.gr),Math.sin(a.ga)*(30+a.gr)-Math.sin(b.ga)*(30+b.gr))<2.2;
+function ghosts(){GH.length=0;B.forEach((b,i)=>{if(!(b.ban>0)){b.ga=null;return}if(GH.length>=GMAX)return;
+ if(b.ga==null)for(let t=0;t<9;t++){b.ga=Math.atan2(b.z,b.x)+t*.05;b.gr=5+rnd(i*31+7+t)*9;if(!GH.some(o=>near(B[o],b)))break}
+ const n=GH.push(i)-1;g1.setXYZW(n,b.ga,b.gr,b.ban,b.kick||0);g2.setXYZW(n,b.w*1.5,Math.max(1.6,tall(b.hits)),b.seed,i)});
+ g1.needsUpdate=g2.needsUpdate=true;gg.instanceCount=GH.length}
+const gone=(b,d)=>b.ban>0&&(live||d>=b.ban);
+const spot=b=>gone(b,day)&&b.ga!=null?{x:Math.cos(b.ga)*(wallR+b.gr),z:Math.sin(b.ga)*(wallR+b.gr),w:b.w*1.5,d:b.w*1.5}:b;
+ghosts();
+
+/* sparks: what flies through the wall, and what bounces off it */
+const FX=6000,fa=new THREE.BufferAttribute(new Float32Array(FX*3),3),fb=new THREE.BufferAttribute(new Float32Array(FX*3),3),fq=new THREE.BufferAttribute(new Float32Array(FX*3).fill(-99),3),fk=new THREE.BufferAttribute(new Float32Array(FX*3),3);
+{const g=new THREE.BufferGeometry();g.setAttribute('position',fa);g.setAttribute('b',fb);g.setAttribute('q',fq);g.setAttribute('k',fk);
+ scene.add(Object.assign(new THREE.Points(g,mat({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+ vertexShader:`attribute vec3 b,q,k;uniform float uTime,uPx,uWall;varying vec3 c;void main(){float t=(uTime-q.x)/q.y,e=t*t*(3.-2.*t);vec3 w=mix(position,b,e);w.y+=4.*t*(1.-t)*q.z;w+=sin(vec3(position.z,position.x,position.y)*9.+t*5.)*.35*t*(1.-t)*4.;
+ float out_=smoothstep(uWall-2.,uWall,length(w.xz));c=mix(k,vec3(1.,.12,.22),max(out_,smoothstep(0.,.25,t)*.6))*(1.-.55*t);vec4 m=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*m;gl_PointSize=uPx*clamp(300./-m.z,2.,7.);if(t<0.||t>1.)gl_Position=vec4(9.,9.,9.,1.);}`,
+ fragmentShader:`varying vec3 c;void main(){vec2 p=abs(gl_PointCoord-.5);gl_FragColor=vec4(c*step(max(p.x,p.y),.42),1.);}`})),{frustumCulled:false,renderOrder:4}))}
+let fi=0;function spark(n,from,to,col3,t0,dur,arc){const f=fi;for(let i=0;i<n;i++){const o=fi++%FX,a=from(i/n),b=to(i/n);fa.setXYZ(o,...a);fb.setXYZ(o,...b);fq.setXYZ(o,U.uTime.value+t0+Math.random()*.5,dur*(.75+Math.random()*.5),arc);fk.setXYZ(o,col3.r,col3.g,col3.b)}for(const a of[fa,fb,fq,fk])a.needsUpdate=true}
+/* the wall's texture runs the other way round from the angle */
+const turnOf=a=>{const u=(Math.PI/2-a)/(2*Math.PI);return u-Math.floor(u)};
+let hi=0;const ripple=(a,y,s,wait)=>{U.uHits.value[hi++%8].set(turnOf(a),y,U.uTime.value+(wait||0),s)};
+const news=(name,text)=>{const s=document.createElement('b');s.textContent=name;$('feed').replaceChildren(s,text);newsAt=performance.now()};let newsAt=-1e9;
+const rr=(a,b)=>a+Math.random()*(b-a);
+
+
+function banned(i){const b=B[i],h=tall(b.hits),show=live&&!calm&&!document.hidden;b.kick=show?U.uTime.value:0;ghosts();push(i);
+ if(show&&b.ga!=null){const c=(mode?U.uType.value[b.type]:U.uDoor.value[b.door]),x=Math.cos(b.ga)*(wallR+b.gr),z=Math.sin(b.ga)*(wallR+b.gr);
+  spark(700,()=>[b.x+rr(-.5,.5)*b.w,Math.random()*h,b.z+rr(-.5,.5)*b.d],()=>[x+rr(-.6,.6),Math.random()*Math.max(1.6,h),z+rr(-.6,.6)],c,.35,1.7,3);ripple(b.ga,3.5+h*.4,1,1.35);
+  setTimeout(()=>{b.kick=0;if(B[i]==b){ghosts();push(i)}},5000)}
+ if(live)news(b.name,' was banned: out, beyond the Black ICE');stats()}
+function backHome(i){const b=B[i];b.kick=0;b.prev=0;b.pulse=calm?-99:U.uTime.value;ghosts();push(i);if(live)news(b.name,' is back: the ban is over');stats()}
+
+/* the firewall says how many packets it stops, not whose: each ripple is one of them, from anywhere */
+let ICE={community:0},nextHit=0;
+function stopped(){const a=rr(0,6.2832),x=Math.cos(a),z=Math.sin(a),r=wallR+rr(8,22),y=rr(1.5,7),c=U.uType.value[5];
+ spark(50,()=>[x*r+rr(-.3,.3),.6,z*r+rr(-.3,.3)],()=>[x*(wallR+.3),y,z*(wallR+.3)],c,0,.8,1.2);
+ spark(50,()=>[x*(wallR+.3),y,z*(wallR+.3)],()=>[x*(wallR+rr(1.5,5))+rr(-3,3),.1,z*(wallR+rr(1.5,5))+rr(-3,3)],c,.8,.9,1.5);ripple(a,y,.8,.8)}
+
+/* an AI in the fake shell: private page only */
+const EYE_OFF=innerWidth<innerHeight?-.4:-.62,crackA=1.05,eye={on:0,crack:0,a:0,hold:0};let hush=0;
+function arrive_(){eye.on=1;eye.a=-V.th-Math.PI/2+EYE_OFF;U.uEye.value.x=turnOf(eye.a);U.uEye.value.y=innerWidth<innerHeight?15:13;eye.hold=performance.now()+20000;
+ if(sel<0&&performance.now()-touched>6000)Object.assign(G,{x:0,z:0,y:9,ph:1.3});
+ $('alert').hidden=false;clearTimeout(hush);hush=setTimeout(()=>$('alert').hidden=true,5200);if(!calm){document.body.classList.add('glitch');setTimeout(()=>document.body.classList.remove('glitch'),900)}
+ news('A visitor',' in the fake shell looks like an AI')}
+function setIce(v){if(!v)return;ICE=v;crowd.setDrawRange(0,Math.min(CROWD,v.community||0));
+ const t=[];if(v.community)t.push('Behind the banned: '+fmt(v.community)+' addresses the community list keeps out.');if(v.stopped>=1)t.push('The firewall stops '+fmt(v.stopped)+(Math.round(v.stopped)==1?' packet':' packets')+' a minute.');$('far').textContent=t.length?' '+t.join(' '):'';
+ if(v.ai&&!eye.on)arrive_();
+ if(!v.ai&&eye.on){eye.on=0;$('alert').hidden=true;if(eye.crack)ripple(eye.a+crackA,6,1.4,0);news('It left.',' The wall holds')}
+ const c=v.ai&&v.ai.breach?1:0;if(c&&!eye.crack){for(let i=0;i<3;i++)ripple(eye.a+crackA,3+i*3,1.2,i*.18);news('Breach.',' The AI has been in the fake shell for more than 5 minutes')}eye.crack=c}
+setIce(D.ice);
+function wallFrame(dt,T){wallR=U.uR.value+WALL_GAP;if(!calm)U.uWt.value+=dt;const e=U.uEye.value;
+ U.uWall.value=wallR;U.uH.value+=(11+Math.min(7,Math.log2(1+outside)*1.1)+(eye.on?9:0)-U.uH.value)*Math.min(1,dt*2);U.uCam.value.copy(cam.position);
+ e.z+=(eye.on-e.z)*Math.min(1,dt*(eye.on?1.6:3));U.uCrack.value+=(eye.crack-U.uCrack.value)*Math.min(1,dt*(eye.crack?1.1:3));
+ if(live&&!calm&&ICE.stopped>0&&T>nextHit){if(nextHit)stopped();nextHit=T-Math.log(1-Math.random())*60/Math.min(ICE.stopped,40)}}
+
 /* ---------- loop ---------- */
 let prev=performance.now(),tick=0,slow=0,frames=0;
 function frame(now){requestAnimationFrame(frame);const raw=now-prev,dt=Math.min(.05,raw/1000);prev=now;U.uTime.value+=dt;const T=U.uTime.value;
@@ -444,14 +582,14 @@ function frame(now){requestAnimationFrame(frame);const raw=now-prev,dt=Math.min(
  while(arrive.length&&arrive[0]<T){arrive.shift();U.uCore.value=1}U.uCore.value*=Math.exp(-dt*3);
  if(now-tick>120){tick=now;if(live)day=END=today();stats()}
  U.uDay.value=day;U.uLive.value=calm?+live:U.uLive.value+(live-U.uLive.value)*Math.min(1,dt*5);U.uR.value+=(rT-U.uR.value)*Math.min(1,dt*3);
- if(follow){G.r=Math.max(innerWidth<innerHeight?88:66,U.uR.value*(innerWidth<innerHeight?1.7:1.2)+20)}
- if(!calm&&now-touched>6000&&sel<0||follow&&!calm)G.th+=dt*.05;
+ if(follow){G.r=Math.max(innerWidth<innerHeight?96:72,U.uR.value*(innerWidth<innerHeight?1.8:1.22)+(innerWidth<innerHeight?30:26))}
+ if(!calm&&now-touched>6000&&sel<0||follow&&!calm)G.th+=now<eye.hold?0:dt*.05;
  core.rotation.y=T*.35;core.position.y=27.8+Math.sin(T*.8)*.25;
  const k=1-Math.exp(-dt*5);for(const a in V)V[a]+=(G[a]-V[a])*k;
  const s=Math.sin(V.ph);cam.position.set(V.x+V.r*s*Math.sin(V.th),Math.max(.6,V.y+V.r*Math.cos(V.ph)),V.z+V.r*s*Math.cos(V.th));cam.lookAt(V.x,V.y,V.z);cam.updateMatrixWorld();
  U.uFar.value=V.r*1.7+70;
- if(sel>=0){const b=B[sel],h=tall(hitsAt(b,day));pin.position.set(b.x,h+.2,b.z);pin.scale.y=Math.max(1.5,V.r*.12)}
- place();gl.render(scene,cam)}
+ if(sel>=0){const b=spot(B[sel]),h=Math.max(b==B[sel]?0:1.6,tall(hitsAt(B[sel],day)));pin.position.set(b.x,h+.2,b.z);pin.scale.y=Math.max(1.5,V.r*.12)}
+ wallFrame(dt,T);place();gl.render(scene,cam)}
 setPlay(false);legend();
 if(calm||!B.length){setLive(true);U.uR.value=rT}else{day=0;setPlay(true)}
 stats();requestAnimationFrame(frame);
