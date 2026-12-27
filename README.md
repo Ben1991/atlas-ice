@@ -110,6 +110,7 @@ A live console in your browser, private and behind a password.
 |------|-------------------------|
 | **[Main](docs/manual/dashboard.md)** | Who is attacking now, and what are they typing? |
 | **[Signal](docs/manual/decks.md#signal-deck)** | When, from where, on which traps? |
+| **[ICE City](docs/manual/decks.md#ice-city)** | What does everyone who ever attacked look like, as a skyline? |
 | **[Machine](docs/manual/decks.md#machine-deck)** | How is the server doing while it takes the hits? |
 | **[Perimeter](docs/manual/decks.md#perimeter-deck)** | Are the **real** systems safe: SSH, firewall, antivirus, updates, certificates? |
 | **[Cover](docs/manual/decks.md#cover-deck)** | Do they still believe the fake server, and what gives it away? |
@@ -261,7 +262,7 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 | **[The traps](docs/manual/traps.md)** | Every decoy and port, traps for AI agents, canary keys, quicksand |
 | **[The fake shell](docs/manual/fake-shell.md)** | Choosing the AI, and the machine it pretends to be |
 | **[The main deck](docs/manual/dashboard.md)** | Dashboard, globe, time-lapse, public page |
-| **[The decks](docs/manual/decks.md)** | Signal, Machine, Perimeter and Cover |
+| **[The decks](docs/manual/decks.md)** | Signal, ICE City, Machine, Perimeter and Cover |
 | **[The hunt](docs/manual/hunt.md)** | Dossiers, families, the Lab, AbuseIPDB, weekly report |
 | **[The game](docs/manual/game.md)** | XP, unlocks, species, bosses, wall of shame |
 | **[Settings and rules](docs/manual/settings.md)** | Commands, every setting, security notes |

@@ -55,7 +55,7 @@ The page picks one of four dot densities from the real pixels of your screen (`/
 
 ## Public showcase
 
-Set `PUBLIC_PAGE=true` (the installer asks) to publish an anonymized, read-only version of the dashboard at `/atlas-ice/public/` on your dashboard domain, with no password. It shows the globe, the counters, the live fake shell, the feed, the game, the bestiary and the wall of shame. It hides what could identify anyone, or help an attacker: the brain cleans the data before sending it, so the full values never reach a visitor's browser. Addresses are cut to their first two parts (`185.12.x.x`); links, the hosts that `wget`, `curl` and `tftp` download from, email addresses and anything shaped like a key (canary keys included) are masked; SSH clients, the boss archive and passwords on the cards stay private.
+Set `PUBLIC_PAGE=true` (the installer asks) to publish an anonymized, read-only version of the dashboard at `/atlas-ice/public/` on your dashboard domain, with no password. It shows the globe, the counters, the live fake shell, the feed, the game, the bestiary and the wall of shame, and links to the public [ICE City](decks.md#ice-city). It hides what could identify anyone, or help an attacker: the brain cleans the data before sending it, so the full values never reach a visitor's browser. Addresses are cut to their first two parts (`185.12.x.x`); links, the hosts that `wget`, `curl` and `tftp` download from, email addresses and anything shaped like a key (canary keys included) are masked; SSH clients, the boss archive and passwords on the cards stay private.
 
 To show it on your website:
 

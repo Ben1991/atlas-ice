@@ -46,6 +46,9 @@ var perimeterHTML []byte
 //go:embed public/cover.html
 var coverHTML []byte
 
+//go:embed public/city.html
+var cityHTML []byte
+
 var version = "dev"
 
 // ---------- config ----------
@@ -319,7 +322,8 @@ type brain struct {
 	coverDirty    bool
 	canary        canaryState // stolen canary keys (canary.go), in canary.json
 	canaryDirty   bool
-	labBroken     bool // lab.json could not be read and was set aside
+	city          *city // one building per attacker (city.go), in city.json
+	labBroken     bool  // lab.json could not be read and was set aside
 	wk            *Week
 	prevWk        *Week
 	seen          Seen
@@ -355,6 +359,7 @@ func newBrain(cfg config) *brain {
 	b.labLoad()
 	b.coverLoad()
 	b.canaryLoad()
+	b.cityLoad()
 	if b.S.Countries == nil {
 		b.S.Countries = map[string]*Country{}
 	}
@@ -390,6 +395,7 @@ func (b *brain) save() {
 	b.labSave()
 	b.coverSave()
 	b.canarySave()
+	b.citySave(false)
 }
 
 func (b *brain) nowOpen() int {
@@ -547,6 +553,7 @@ func (b *brain) emit(ev Event) {
 	}
 	if ev.Kind == "" { // attacks only: reports, unbans and errors are ours
 		b.tlRecord(ev)
+		b.cityEvent(ev)
 		b.S.Stages[ev.Stage-1]++
 		c := b.S.Countries[ev.CC]
 		if c == nil {
@@ -735,6 +742,7 @@ func (b *brain) onTarpit(line string) {
 		b.open[ip]++
 		b.wk.Conns++
 		b.wk.hit("tarpit", ip, 0)
+		b.cityKnock(ip, "tarpit")
 		b.gameTrapped()
 		b.bestTrapped(ip)
 		msg := "trapped in the fake SSH banner"
@@ -832,6 +840,7 @@ func (b *brain) onShell(line string) {
 			b.rollDay(time.Now())
 			restore := b.muteWeek(ip)
 			b.wk.hit("mcp", ip, 0)
+			b.cityKnock(ip, "mcp")
 			b.onMCP(ip, e.Command)
 			restore()
 			b.mu.Unlock()
@@ -1222,9 +1231,12 @@ func (b *brain) routes() http.Handler {
 	}
 	mux.HandleFunc("/api/timelapse", auth(timelapse))
 	mux.HandleFunc("/public/api/timelapse", publicOn(timelapse))
+	mux.HandleFunc("/api/city", auth(b.cityAPI(false)))
+	mux.HandleFunc("/public/api/city", publicOn(b.cityAPI(true)))
 	mux.HandleFunc("/public/api/state", publicOn(state(true)))
 	mux.HandleFunc("/public/api/events", publicOn(b.stream(true)))
-	pubIndex, pubCharts := servePage(indexHTML, true), servePage(chartsHTML, true)
+	pubIndex, pubCharts, pubCity := servePage(indexHTML, true), servePage(chartsHTML, true), servePage(cityHTML, true)
+	privCity := servePage(cityHTML, false)
 	privIndex, privCharts, privLab := servePage(indexHTML, false), servePage(chartsHTML, false), servePage(labHTML, false)
 	privMachine, privPerimeter, privCover := servePage(machineHTML, false), servePage(perimeterHTML, false), servePage(coverHTML, false)
 	mux.HandleFunc("/globe/", auth(globeDots))
@@ -1232,6 +1244,10 @@ func (b *brain) routes() http.Handler {
 	mux.HandleFunc("/public/", publicOn(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/public/charts" || r.URL.Path == "/public/charts.html" {
 			pubCharts(w, r)
+			return
+		}
+		if r.URL.Path == "/public/city" || r.URL.Path == "/public/city.html" {
+			pubCity(w, r)
 			return
 		}
 		if r.URL.Path != "/public/" && r.URL.Path != "/public/index.html" {
@@ -1243,6 +1259,10 @@ func (b *brain) routes() http.Handler {
 	mux.HandleFunc("/", auth(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/charts" || r.URL.Path == "/charts.html" {
 			privCharts(w, r)
+			return
+		}
+		if r.URL.Path == "/city" || r.URL.Path == "/city.html" {
+			privCity(w, r)
 			return
 		}
 		if r.URL.Path == "/machine" || r.URL.Path == "/machine.html" {
@@ -1338,6 +1358,7 @@ func main() {
 	b.labBackfill(cfg.BeelzebubLog, cfg.LuresLog)
 	b.coverBackfill(cfg.BeelzebubLog)
 	b.canaryBackfill(cfg.BeelzebubLog, cfg.LuresLog)
+	b.cityBackfill()
 
 	tTarpit := newTailer(b.newestTarpitLog, b.onTarpit)
 	tShell := newTailer(func() string { return cfg.BeelzebubLog }, b.onShell)
@@ -1398,7 +1419,7 @@ func main() {
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-	go func() { <-sig; b.save(); os.Exit(0) }()
+	go func() { <-sig; b.save(); b.mu.Lock(); b.citySave(true); os.Exit(0) }()
 
 	srv := &http.Server{Addr: cfg.Listen, Handler: b.routes(), ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("ATLAS//ICE brain %s listening on %s", version, cfg.Listen)

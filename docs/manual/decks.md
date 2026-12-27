@@ -1,10 +1,10 @@
 # The decks
 
-Charts, the server under attack, the real systems and the cover.
+Charts, a city of attackers, the server under attack, the real systems and the cover.
 
 [← README](../../README.md) · [The main deck](dashboard.md) · **next:** [The hunt](hunt.md)
 
-[Signal deck](#signal-deck) · [Machine deck](#machine-deck) · [Perimeter deck](#perimeter-deck) · [Cover deck](#cover-deck)
+[Signal deck](#signal-deck) · [ICE City](#ice-city) · [Machine deck](#machine-deck) · [Perimeter deck](#perimeter-deck) · [Cover deck](#cover-deck)
 
 ## Signal deck
 
@@ -42,9 +42,27 @@ Charts, the server under attack, the real systems and the cover.
 
 It refreshes every 15 seconds and wears the color theme you picked on the dashboard. With the public page on, an anonymized version is at `/atlas-ice/public/charts`.
 
+## ICE City
+
+**ICE City** at the top of the dashboard opens `/atlas-ice/city`: a 3D city where every building is an address that hit a trap, and every hit makes it taller. In the middle stands the ATLAS//ICE megabuilding, the one they are all after, with the running count of the hits on its front.
+
+![ICE City: a wireframe skyline of attackers around the ATLAS//ICE tower, one district per country](../images/ice-city.jpg)
+
+- **Districts are countries.** An address gets its lot the first time it shows up and keeps it, so the city looks the same tomorrow, with more in it.
+- **Colors.** **Door** is the trap it came through first: mail, databases, remote shell, web and AI, files, wallets. **Type** is what the bestiary made of it. Click an entry of the legend to light up only those.
+- **Lights.** A building is lit while its owner is around, and fades to a dark outline in the days after its last hit.
+- **Live.** Each hit flies from the building to the tower, and the building grows. A new address breaks ground in its district.
+- **Replay.** The page opens by growing the city from the first day in 16 seconds. Drag the timeline to any day, or press **Live** to come back to now. A replay grows each building evenly between its first and its last hit.
+
+Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay and nothing flies.
+
+Bans and reports are not hits, and neither are the addresses you allowed. The first time it starts, the brain builds the city from the events of the last 90 days; from then on it keeps it in `/var/lib/atlas-ice/city.json`. At 8,000 buildings it pulls down the 400 least worth keeping, small ones not seen for long, and their lots go to the next arrivals.
+
+With the public page on, an anonymized city is at `/atlas-ice/public/city`: the same skyline, with made-up names, times to the minute, and no addresses. The browser needs WebGL, and three.js comes from the same CDN as the globe.
+
 ## Machine deck
 
-**Machine deck** at the top of the dashboard opens a third page, `/atlas-ice/machine`: how the server itself is doing, in the same style and updated every 5 seconds.
+**Machine deck** at the top of the dashboard opens `/atlas-ice/machine`: how the server itself is doing, in the same style and updated every 5 seconds.
 
 ![The machine deck: load against attacks, CPU cores, memory, network, disk and the state of each service](../images/machine-deck.png)
 
