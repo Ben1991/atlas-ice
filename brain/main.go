@@ -59,6 +59,8 @@ type config struct {
 	BanAfterCmds                                  int
 	BanOnSessionEnd                               bool
 	HumanBan                                      bool
+	IceComments                                   bool
+	CanaryKey                                     string // the AWS canary key in the bait files, if set
 	SessionIdleMin                                int
 	ShellPort, TelnetPort                         int
 	KickFile                                      string
@@ -121,6 +123,8 @@ func loadConfig() config {
 		BanAfterCmds:    envInt("BAN_AFTER_CMDS", 6),
 		BanOnSessionEnd: env("BAN_ON_SESSION_END", "true") != "false",
 		HumanBan:        env("HUMAN_BAN", "false") == "true",
+		IceComments:     env("ICE_COMMENTS", "true") != "false",
+		CanaryKey:       env("BAIT_AWS_KEY_ID", ""),
 		SessionIdleMin:  envInt("SESSION_IDLE_MIN", 15),
 		ShellPort:       envInt("SHELL_PORT", 2223),
 		TelnetPort:      envInt("TELNET_PORT", 23),
@@ -198,6 +202,7 @@ type Cmd struct {
 	Out   string `json:"out"`
 	Trunc bool   `json:"trunc,omitempty"` // part of the output was dropped to save memory
 	Host  string `json:"host,omitempty"`  // user@host when typed on the second fake server
+	Ice   string `json:"ice,omitempty"`   // what the dashboard says about it (quips.go)
 }
 
 type State struct {
@@ -353,6 +358,7 @@ func newBrain(cfg config) *brain {
 		p.dropLabelPayloads()
 	}
 	b.dropSelf()
+	b.quipStored()
 	b.tlLoad()
 	b.machine = newMachine("", cfg.DataDir)
 	b.weekLoad()
@@ -812,6 +818,7 @@ func (b *brain) directCommand(ip, cmd, out, proto string, nas bool) {
 	}
 	c := Cmd{Cmd: cut(cmd, 200)}
 	c.Out, c.Trunc = b.keepOut(out, &d.outLen)
+	c.Ice = b.quip(cmd, out, d.cmds)
 	d.cmds = append(lastN(d.cmds, liveCmds-1), c)
 	d.n++
 	d.last = now
@@ -917,6 +924,7 @@ func (b *brain) onShell(line string) {
 		c := Cmd{Cmd: cut(e.Command, 200), Host: shellHost(e.Metadata["host"])}
 		s.nas, s.at = s.nas || e.Metadata["reached"] != "", shellHost(e.Metadata["at"])
 		c.Out, c.Trunc = b.keepOut(e.CommandOutput, &s.outLen)
+		c.Ice = b.quip(e.Command, e.CommandOutput, s.cmds)
 		s.cmds = append(s.cmds, c)
 		b.decoy(strings.ToLower(e.Protocol), false, 0, ip, "")
 		s.times = append(s.times, time.Now())

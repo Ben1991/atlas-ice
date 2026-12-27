@@ -91,7 +91,7 @@ func publicCmds(c []Cmd) []Cmd {
 	out := make([]Cmd, len(c))
 	for i, x := range c {
 		h := downloadHosts(x.Cmd + "\n" + x.Out) // a printed script can name hosts too
-		out[i] = Cmd{Cmd: maskShellText(x.Cmd, h, 120), Out: maskShellText(x.Out, h, 300), Host: x.Host}
+		out[i] = Cmd{Cmd: maskShellText(x.Cmd, h, 120), Out: maskShellText(x.Out, h, 300), Host: x.Host, Ice: quipPublic(x.Ice)}
 	}
 	return out
 }

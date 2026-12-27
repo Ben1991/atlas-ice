@@ -338,7 +338,7 @@ HOME_LAT="$(getv HOME_LAT "$CONF")"; HOME_LON="$(getv HOME_LON "$CONF")"
 PERIMETER="${PERIMETER:-$(getv PERIMETER "$CONF")}"; [ "$PERIMETER" = false ] || PERIMETER=true
 BAN_DURATION="$(getv BAN_DURATION "$CONF")"; BAN_AFTER_CMDS="$(getv BAN_AFTER_CMDS "$CONF")"
 BAN_ON_SESSION_END="$(getv BAN_ON_SESSION_END "$CONF")"; GEO="$(getv GEO "$CONF")"
-HUMAN_BAN="$(getv HUMAN_BAN "$CONF")"; SESSION_IDLE_MIN="$(getv SESSION_IDLE_MIN "$CONF")"
+HUMAN_BAN="$(getv HUMAN_BAN "$CONF")"; ICE_COMMENTS="$(getv ICE_COMMENTS "$CONF")"; SESSION_IDLE_MIN="$(getv SESSION_IDLE_MIN "$CONF")"
 
 # ---------------------------------------------------------------- CrowdSec
 if ! command -v cscli >/dev/null; then
@@ -594,6 +594,7 @@ BAN_DURATION=${BAN_DURATION:-24h}
 BAN_AFTER_CMDS=${BAN_AFTER_CMDS:-6}
 BAN_ON_SESSION_END=${BAN_ON_SESSION_END:-true}
 HUMAN_BAN=${HUMAN_BAN:-false}
+ICE_COMMENTS=${ICE_COMMENTS:-true}
 SESSION_IDLE_MIN=${SESSION_IDLE_MIN:-15}
 GEO=${GEO:-ip-api}
 CS_URL=$CS_URL
