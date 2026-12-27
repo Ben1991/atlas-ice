@@ -17,6 +17,7 @@ func TestResearchNet(t *testing.T) {
 		{Name: "NET-X", Abuse: "abuse@abuseradar.com"},
 		{Abuse: "abuse@netutils.io"},
 		{Name: "INFRAWATCH", Abuse: "abuse@infrawat.ch"},
+		{Name: "DRIFTNET", Abuse: "network-abuse@driftnet.io"},
 	}
 	for _, n := range yes {
 		if researchNet(n) == "" {

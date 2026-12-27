@@ -113,7 +113,7 @@ func ftpConn(c net.Conn) {
 		return d, err
 	}
 	for {
-		line, err := r.ReadString('\n')
+		line, err := readLine(r)
 		if err != nil {
 			return
 		}

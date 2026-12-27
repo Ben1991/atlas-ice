@@ -48,7 +48,7 @@ Two third-party honeypots can join the same dashboard (they are **not** in `LURE
 
 Nothing a bot sends is ever run or forwarded: the decoys only answer with canned data and write a log line. Bots that take a bait file, leave a ransom note, try to drain the wallet, write anything to the open Elasticsearch or Redis (an index write or delete, a `SET`/`DEL`/`SAVE`, `EVAL`, `CONFIG SET`, a module, a flush), run a container, probe a WebLogic exploit path, upload or delete a Pulsar function, send bitcoin or dump the fake wallet's keys, try to relay spam through the SMTP decoy, upload or delete anything over FTP/IMAP/POP3, call an MCP tool, run a command that does more than look or push a file on the fake ADB, or hammer WordPress, the WebLogic console, the Bitcoin RPC or the mail/FTP logins more than 10 times are banned (`LURE_BAN=false` to only watch). Reads — `GET`, `KEYS`, `_cat`, `_search`, `INFO`, `RETR`, `FETCH` — stay free, so scrapers keep visiting.
 
-Known research scanners (Shadowserver, Censys and similar) are recognised by who owns their network: they show on the dashboard, but they are never banned or reported to AbuseIPDB automatically.
+Known research scanners (Shadowserver, Censys, Driftnet and similar) are recognised by who owns their network: they show on the dashboard, but they are never banned or reported to AbuseIPDB automatically.
 
 ## Traps for AI attackers
 

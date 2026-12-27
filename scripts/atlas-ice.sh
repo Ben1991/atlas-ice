@@ -38,7 +38,7 @@ case "${1:-help}" in
     user="$(getv DASH_USER /etc/atlas-ice/atlas-ice.env)"; user="${user:-admin}"
     pass="$(getv DASH_PASS /etc/atlas-ice/secrets.env)"
     if [ "${2:-}" = "now" ]; then
-      curl -fsS -X POST -u "$user:$pass" "http://$listen/api/weekly/now"
+      curl -fsS -X POST -H "X-Atlas: 1" -u "$user:$pass" "http://$listen/api/weekly/now"
     else
       curl -fsS -u "$user:$pass" "http://$listen/api/weekly/latest.md" || echo "No weekly report yet: the first one is written on Monday. Try: sudo atlas-ice report now"
     fi ;;
