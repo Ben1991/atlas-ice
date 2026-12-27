@@ -280,6 +280,7 @@ type brain struct {
 	connAt   map[string]time.Time    // remote ip:port -> its login or last command (oneoff.go)
 	direct   map[string]*directCount // one-command SSH sessions per IP (ssh host cmd)
 	banned   map[string]bool
+	listed   map[string]bool // the community blocklist, to count each address once
 	pushed   map[string]bool
 	pubKey   []byte // keys the public session ids; never saved
 
@@ -1103,11 +1104,17 @@ func (b *brain) pollDecisions() {
 	if startup {
 		// the startup stream lists every active decision, the community blocklist
 		// included: it replaces the count saved by the last run
-		b.S.Community = 0
+		b.listed = map[string]bool{}
+	}
+	// a renewed list comes whole as new while its old entries expire: the drops go first
+	for _, d := range j.Deleted {
+		if !local(d) {
+			delete(b.listed, d.Value)
+		}
 	}
 	for _, d := range j.New {
 		if !local(d) {
-			b.S.Community++
+			b.listed[d.Value] = true
 			continue
 		}
 		if d.Scope != "Ip" || b.banned[d.Value] {
@@ -1137,10 +1144,9 @@ func (b *brain) pollDecisions() {
 			b.banMu.Lock()
 			delete(b.banCache, d.Value)
 			b.banMu.Unlock()
-		} else if b.S.Community > 0 {
-			b.S.Community--
 		}
 	}
+	b.S.Community = len(b.listed)
 	if startup {
 		if len(b.banned) > b.S.Bans {
 			b.S.Bans = len(b.banned)
