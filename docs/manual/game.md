@@ -25,7 +25,7 @@ Defending a server is more fun as a game. Every bot that falls into a trap earns
 | A weekly challenge | 200 to 400 |
 
 - **Levels and ranks**: from *Script Kiddie Hunter* through *Packet Ghoul*, *Ghost Operator*, *ICE Architect*, *Black Ice* (15), *Daemon Warden* (20) and *Neural Sentinel* (25) to *Zero-Day Oracle* at level 30.
-- **58 achievements**, such as *Hourglass* (a bot stuck for over 6 hours), *Took the bait* (someone read the bait credentials), *Not today* (a prompt injection blocked by the AI shell), *Night shift* (100 attacks between 3 and 6 am), *Fooled you* (a bot looked for a honeypot, then kept typing) and *Key keeper* (an SSH key planted in the fake shell). Locked ones show how far you are; four are secret and show only `???` until they happen.
+- **59 achievements**, such as *Hourglass* (a bot stuck for over 6 hours), *Took the bait* (someone read the bait credentials), *Not today* (a prompt injection blocked by the AI shell), *Night shift* (100 attacks between 3 and 6 am), *Fooled you* (a bot looked for a honeypot, then kept typing) and *Key keeper* (an SSH key planted in the fake shell). Locked ones show how far you are; four are secret and show only `???` until they happen.
 - **Three weekly challenges**, rotating every Monday, and a daily streak.
 - **Notifications** when you unlock an achievement, finish a challenge or level up.
 

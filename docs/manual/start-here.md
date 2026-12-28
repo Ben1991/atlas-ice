@@ -28,6 +28,7 @@ Almost nothing. Big numbers and a busy page are normal: they mean the traps are 
 | Now and then | Open the **Perimeter deck**, the page about your real server. Green line at the top: nothing to do |
 | The Perimeter deck shows a login or a change that is not yours | Take it seriously: change your passwords and keys, and find out what happened |
 | **Stolen keys** shows an alarm | Somebody tried the fake key. Your real keys are not involved |
+| The feed says **Came back** | Somebody used a password that our decoys had left for an attacker. It opens nothing real: nothing to do |
 | The **Machine deck** is amber or red | Read the line at the top: it names the problem, for example a full disk |
 | If you feel like it | Report malware addresses from the **Lab**. It helps others, but it is optional |
 

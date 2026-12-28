@@ -24,7 +24,7 @@ The baits hidden inside other traps have tiles of their own: **Bitcoin wallet**,
 | `wp` | 8088 `/wp-login.php` | A WordPress login that answers one byte a second: minutes per guess | Their passwords on the wall of shame, *Login Hammer* cards |
 | `bait` | 8088, and your websites | `/.env`, `/.git/config`, `/wp-config.php.bak`, `/.aws/credentials` full of believable secrets, plus AI keys (`/.env.local`, `/api_keys.txt`), data (`/customers.csv`, `/backup.sql`) and a bait `wallet.dat` | *Secret Hunter* cards, an instant ban, an email if you use canary keys, and a count on the tile of each kind of bait |
 | — | 8088 `/health` etc. | A Spring-style health endpoint (`/healthz`, `/status`, `/actuator/health`) that says the box runs MariaDB and Redis | Recon signals on the feed before the real attack |
-| `es` | 9200 | An Elasticsearch 7.10.2 with customers, invoices and payments and no password. Searches, scrolls and `_doc` reads return 349,874 made-up records (generated per install, mail addresses on the reserved `example.*` domains, nothing stored); `_stats` and `_cluster/stats` answer like the real thing. Bots dump it, "delete" it and leave a ransom note | Dumps in the feed with how many records were taken, the **ransom note collection** on the wall of shame, *Ransomer* cards |
+| `es` | 9200 | An Elasticsearch 7.10.2 with customers, invoices and payments and no password. Searches, scrolls and `_doc` reads return 349,877 made-up records (generated per install, mail addresses on the reserved `example.*` domains, nothing stored); `_stats` and `_cluster/stats` answer like the real thing. Bots dump it, "delete" it and leave a ransom note | Dumps in the feed with how many records were taken, the **ransom note collection** on the wall of shame, *Ransomer* cards |
 | `eth` | 8545 | An Ethereum node with an unlocked wallet holding 100 ETH | The wallets they tried to drain into, *Heist Crew* cards |
 | `redis` | 6379 | A Redis with no password, perfect for the `CONFIG SET dir /var/spool/cron` trick | Ransom notes and payloads, *Squatter* cards |
 | `telnet` | 23 | A home router running BusyBox, for Mirai-style botnets: one coherent machine with its processes, files and applets, a small shell (pipes, variables, `if`, `for`, `case`) and what a visitor writes to `/tmp` | Their loaders, *Botnet Recruiter* cards |
@@ -86,6 +86,26 @@ By default the bait files hold keys that look real and open nothing. For an emai
 To see the alarm on the dashboard too, open **Stolen keys** there and copy its address: it goes in the token's webhook, **while you make the token** (one that exists already cannot get it), so make a new key and put that one in the bait files. When somebody tries it, the private page tells you at once, with where from and what they asked AWS for, and puts it next to whoever read the file with the key in it: *probably*, when more than one address had it. Alerts that came by email can be added by hand.
 
 The address is a long secret and works one way: the dashboard listens and answers *ok*. It never contacts AWS, Canarytokens or the thief, bans nobody by itself, and keeps nothing that could manage your token. None of this appears on the public page.
+
+### Passwords that come back
+
+The decoys leave fake passwords around: in `/.env` and `wp-config.php.bak`, in the FTP files, in an Elasticsearch document, in the Docker container list, and in the fake shell (`bank_credentials.txt`, `/root/.my.cnf`, `bitcoin.conf`, the process list). **Every visitor finds passwords of its own**, so when one is used somewhere else you know who took it, even if it comes from another address.
+
+You have nothing to turn on and nothing to do. These passwords open only our fake services, where some of them get in at the first try, to keep the visitor going:
+
+| Found in | Opens |
+|----------|-------|
+| `/.env`, `wp-config.php.bak`, FTP files, Elasticsearch, Docker | the fake mail and FTP |
+| `bank_credentials.txt` | the fake mail |
+| `/root/.my.cnf` | `root` on the second fake server |
+| `bitcoin.conf` | the fake Bitcoin node |
+| the process list (`ps`) | the fake SSH and FTP |
+
+When one comes back, the feed says **Came back** and the dossiers of both addresses tell the story: *Its password came back, 3 days later, from …*. Two addresses sharing a password is a clue, not proof that they are the same person, because stolen passwords get sold. So it bans nobody and joins no botnet family by itself.
+
+Whoever returns from another address finds the same fake machine as before when there is a link: the first address let it in through the fake firewall, or it logs in with a password the first one set or found. Without such a link, the same file shows another password.
+
+The passwords themselves are shown nowhere: in commands and logins you see `********`. None of this appears on the public page.
 
 ## Quicksand
 
