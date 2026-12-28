@@ -220,6 +220,9 @@ func (b *brain) manualBan(ip, dur, reason string) error {
 	if b.isSelf(ip) {
 		return fmt.Errorf("this is an address of this server: banning it would cut its own services off")
 	}
+	if isCloudflare(ip) {
+		return fmt.Errorf("this is a Cloudflare address: banning it would block other visitors of your sites")
+	}
 	duration, ok := manualDurations[dur]
 	if !ok {
 		return fmt.Errorf("unknown duration")

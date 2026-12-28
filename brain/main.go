@@ -1024,6 +1024,10 @@ func (b *brain) banTrap(ip, reason, trap string) {
 		log.Printf("ban skipped: %s is this server (%s)", ip, reason)
 		return
 	}
+	if isCloudflare(ip) {
+		log.Printf("ban skipped: %s is Cloudflare, a ban would cut off its other visitors (%s)", ip, reason)
+		return
+	}
 	b.mu.Lock()
 	if ip == "" || b.pushed[ip] || b.allowed(ip) || b.research[ip] {
 		b.mu.Unlock()

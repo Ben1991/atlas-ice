@@ -188,15 +188,16 @@ func serveHTTP(addr string, h http.Handler) {
 	log.Fatal(srv.ListenAndServe())
 }
 
-// client IP: the connection's, or nginx's X-Forwarded-For when the request came through the local proxy
+// client IP: the connection's, or nginx's X-Forwarded-For when the request came through the local
+// proxy. When that one is Cloudflare, the visitor it names.
 func clientIP(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if host == "127.0.0.1" || host == "::1" {
 		if xff := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); net.ParseIP(xff) != nil {
-			return xff
+			return behindCloudflare(xff, r.Header)
 		}
 	}
-	return host
+	return behindCloudflare(host, r.Header)
 }
 
 func readBody(r *http.Request) string {
