@@ -117,6 +117,11 @@ func (b *brain) onLure(line string) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if e.Trap == "thread" { // it was handed a password of its own: the visit is counted already
+		place, what, _ := strings.Cut(e.Detail, " ")
+		b.threadTook(time.Now(), ip, "", place, what)
+		return
+	}
 	defer b.muteWeek(ip)()
 	b.aiProbe(ip, e.Trap, e.Action, e.Detail)
 	if e.Trap == "miss" {

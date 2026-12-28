@@ -150,7 +150,7 @@ func labReadLog(path string, room int64, line func([]byte)) int64 {
 			continue
 		}
 		if l := bytes.TrimRight(buf, "\r\n"); len(l) > 0 {
-			line(l)
+			line(threadClean(l))
 		}
 		buf, skip = buf[:0], false
 		if err != nil {
