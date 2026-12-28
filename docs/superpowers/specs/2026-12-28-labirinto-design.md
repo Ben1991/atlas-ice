@@ -1,6 +1,6 @@
 # Il Labirinto: filo di Arianna e terzo piano — design
 
-Data: 2026-12-28 · Stato: **approvato; parte 1 costruita** · Base: v1.41.0
+Data: 2026-12-28 · Stato: **approvato; parti 1 e 2 costruite** · Base: v1.41.0
 
 ## Perché
 

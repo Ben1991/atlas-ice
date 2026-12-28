@@ -98,6 +98,7 @@ You have nothing to turn on and nothing to do. These passwords open only our fak
 | `/.env`, `wp-config.php.bak`, FTP files, Elasticsearch, Docker | the fake mail and FTP |
 | `bank_credentials.txt` | the fake mail |
 | `/root/.my.cnf` | `root` on the second fake server |
+| the mail of `backup` on the second fake server | `ops` on the third, `vault-01` |
 | `bitcoin.conf` | the fake Bitcoin node |
 | the process list (`ps`) | the fake SSH and FTP |
 

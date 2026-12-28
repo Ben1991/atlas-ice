@@ -58,6 +58,7 @@ type city struct {
 	Lands  []string             `json:"lands"`  // countries in order of arrival, which decides where a district starts
 	Blocks []cityBlock          `json:"blocks"` // in the order they were laid
 	Homes  map[string]*cityHome `json:"homes"`
+	Floors []map[string]int64   `json:"floors,omitempty"` // when each address was last on a floor of the tower (floors.go)
 
 	doors map[string]int // the trap an address just knocked on, until its event comes
 	lots  map[[3]int]bool
@@ -302,10 +303,11 @@ func (b *brain) cityBackfill() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	c, self := b.city, b.selfCheck()
+	newTower, week := c.Floors == nil, time.Now().Add(-floorWeek).UTC().Format(time.RFC3339)
 	days := b.hist.days()
 	slices.Reverse(days)
 	for _, d := range days {
-		if len(c.At) >= 10 && d < c.At[:10] {
+		if len(c.At) >= 10 && d < c.At[:10] && !(newTower && d >= week[:10]) {
 			continue
 		}
 		f, err := os.Open(filepath.Join(b.hist.dir, d+".jsonl"))
@@ -316,10 +318,14 @@ func (b *brain) cityBackfill() {
 		sc.Buffer(make([]byte, 64<<10), 1<<20)
 		for sc.Scan() {
 			var ev Event
-			if json.Unmarshal(sc.Bytes(), &ev) != nil || ev.T <= c.At || !cityHits(ev) || self(ev.IP) || b.allowed(ev.IP) {
+			if json.Unmarshal(sc.Bytes(), &ev) != nil || self(ev.IP) || b.allowed(ev.IP) {
 				continue
 			}
-			if t, err := time.Parse(time.RFC3339, ev.T); err == nil {
+			t, err := time.Parse(time.RFC3339, ev.T)
+			if err == nil && ev.T > week && (newTower || ev.T > c.At) {
+				b.floorEvent(ev, t)
+			}
+			if err == nil && ev.T > c.At && cityHits(ev) {
 				c.hit(ev.IP, ev.CC, cityDoorOf(ev.Msg), t.Unix())
 			}
 		}
@@ -369,11 +375,16 @@ func cityRow(ip string, h *cityHome, public bool) []any {
 	if public {
 		return row
 	}
-	name := cardName(ip, h.Species)
-	if h.Species == "" {
+	return append(row, ip, cityName(ip, h.Species))
+}
+
+// cityName is the name on a card, for somebody the bestiary does not know too.
+func cityName(ip, species string) string {
+	name := cardName(ip, species)
+	if species == "" {
 		name = strings.Replace(name, speciesByID("").Name, "Stranger", 1)
 	}
-	return append(row, ip, name)
+	return name
 }
 
 // cityType is 0 for not known yet, then the bestiary in order.
@@ -419,8 +430,12 @@ func (b *brain) cityView(public bool) map[string]any {
 	for _, s := range species {
 		types = append(types, []any{s.Name, cityGroup[s.ID]})
 	}
-	return map[string]any{"now": now, "since": since / 60 * 60, "public": public, "doors": cityDoors,
+	v := map[string]any{"now": now, "since": since / 60 * 60, "public": public, "doors": cityDoors,
 		"groups": cityGroups, "types": types, "homes": rows, "ice": b.iceView(public, time.Now())}
+	if !public {
+		v["floors"] = b.floorsView(time.Now())
+	}
+	return v
 }
 
 func (b *brain) cityAPI(public bool) http.HandlerFunc {

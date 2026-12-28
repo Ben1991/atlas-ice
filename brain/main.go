@@ -203,7 +203,7 @@ type Cmd struct {
 	Cmd   string `json:"cmd"`
 	Out   string `json:"out"`
 	Trunc bool   `json:"trunc,omitempty"` // part of the output was dropped to save memory
-	Host  string `json:"host,omitempty"`  // user@host when typed on the second fake server
+	Host  string `json:"host,omitempty"`  // user@host when typed on a fake server behind the first
 	Ice   string `json:"ice,omitempty"`   // what the dashboard says about it (quips.go)
 }
 
@@ -254,7 +254,7 @@ type session struct {
 	aiop     bool
 	proto    string
 	humanWhy []string
-	nas      bool   // got onto the second fake server (secondhost.go)
+	nas      bool   // got onto a fake server behind the first (secondhost.go)
 	at       string // user@host while there
 }
 
@@ -295,6 +295,7 @@ type brain struct {
 	selfIPs   func() []net.IP // the server's own addresses, never banned
 
 	clients       map[chan []byte]bool
+	floorsLast    string // what the open pages were told of the tower (floors.go)
 	publicClients map[chan []byte]bool
 
 	banMu    sync.Mutex
@@ -565,7 +566,7 @@ func (b *brain) emit(ev Event) {
 		if g.CC != "??" {
 			p.CC, p.Country = g.CC, g.Name
 		}
-		if ev.Kind != "thread" { // its card has a part of its own, that a copied report leaves out
+		if ev.Kind != "thread" && ev.Kind != "floor" { // the dossier has a part of its own for these, that a copied report leaves out
 			p.beat(ev.T, ev.Msg)
 		}
 	}
@@ -903,12 +904,15 @@ func (b *brain) onShell(line string) {
 		}
 		b.wk.Sessions++
 		b.wk.hit(strings.ToLower(e.Protocol), ip, 0)
+		if e.Protocol == "SSH" {
+			b.floorSeen(ip, 1, time.Now())
+		}
 		if reHumanClient.MatchString(e.Client) {
 			b.markHuman(s, "interactive SSH client ("+cut(e.Client, 40)+")")
 		}
 		if e.Command != "" {
 			b.labSee(time.Now(), s.proto, ip, e.Command)
-			b.event(2, ip, "direct command: "+cut(e.Command, 90))
+			b.eventK(2, ip, "direct command: "+cut(e.Command, 90), shellKind("", e.Command))
 			b.directCommand(ip, e.Command, e.CommandOutput, strings.ToLower(e.Protocol), e.Metadata["reached"] != "")
 			b.bestCommand(ip, e.Command, false)
 			b.seeURLs(s.proto, ip, e.Command)
@@ -935,6 +939,9 @@ func (b *brain) onShell(line string) {
 		b.labSee(time.Now(), strings.ToLower(e.Protocol), ip, e.Command)
 		c := Cmd{Cmd: cut(e.Command, 200), Host: shellHost(e.Metadata["host"])}
 		s.nas, s.at = s.nas || e.Metadata["reached"] != "", shellHost(e.Metadata["at"])
+		if e.Protocol == "SSH" {
+			b.floorSeen(ip, floorOf(s.at), time.Now())
+		}
 		c.Out, c.Trunc = b.keepOut(e.CommandOutput, &s.outLen)
 		c.Ice = b.quip(e.Command, e.CommandOutput, s.cmds)
 		s.cmds = append(s.cmds, c)
@@ -957,7 +964,7 @@ func (b *brain) onShell(line string) {
 		} else if c.Host != "" {
 			prompt = c.Host + "$ "
 		}
-		b.event(2, ip, prompt+cut(e.Command, 90))
+		b.eventK(2, ip, prompt+cut(e.Command, 90), shellKind(c.Host, e.Command))
 		b.sendLive()
 		if len(s.cmds) >= b.banAfter(ip) {
 			go b.banTrap(ip, fmt.Sprintf("%d commands in the fake shell", len(s.cmds)), strings.ToLower(e.Protocol))
@@ -1401,6 +1408,7 @@ func main() {
 			b.broadcast("wall", b.wallsView(false), b.wallsView(true))
 		}
 		b.iceTick(time.Now())
+		b.floorsTick(time.Now())
 		b.mu.Unlock()
 	})
 	every(4500*time.Millisecond, b.geoTick)
