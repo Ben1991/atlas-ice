@@ -172,6 +172,8 @@ details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary::before{content:"▸ ";color:var(--accent)}details.fold[open]>summary::before{content:"▾ "}
 details.fold>summary em{font-style:normal;font-weight:500;color:var(--dim);font-size:13px;margin-left:6px}
 details.fold>.box,details.fold>.row{margin-top:10px}
+#helpBox p{margin:0 0 12px;max-width:75ch}#helpBox p:last-child{margin:0}.helpdl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 12px}.helpdl dt{color:var(--accent);font-weight:600}.helpdl dd{margin:0;color:var(--dim)}
+@media(max-width:560px){.helpdl{grid-template-columns:1fr;gap:2px}.helpdl dd{margin-bottom:8px}}
 .kstrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-8)}
 @media(max-width:600px){.kstrip{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}.panel .term{flex:none;height:clamp(260px,55vh,440px)}}
@@ -227,11 +229,11 @@ details.fold>.box,details.fold>.row{margin-top:10px}
     <div class="gbtn"><button type="button" class="sm" id="tlPlay" aria-pressed="false">Time-lapse</button><button type="button" class="sm" id="tlRec" aria-pressed="false">Record video</button></div>
     <div class="tlbar" id="tlBar" hidden><div><span id="tlSpan">replaying the last 7 days</span><b id="tlDate"></b></div><div class="pb"><i id="tlProg"></i></div><div style="text-align:right"><span>attacks</span><b id="tlCount">0</b></div></div></div>
     <div class="kstrip">
-      <div class="k" style="--c:var(--yellow)" title="open tarpit connections"><p>Trapped now</p><div class="ring" data-for="kNow"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kNow">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-      <div class="k" title="time bots spent stuck in the tarpit and in the fake shell"><p>Time wasted</p><div class="ring" data-for="kTime"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kTime">0 h</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-      <div class="k" style="--c:var(--red)" title="sent to the firewall"><p>IPs banned</p><div class="ring" data-for="kBan"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kBan">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-      <div class="k" style="--c:var(--violet)" title="they think they got in"><p>AI shell</p><div class="ring" data-for="kAi"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kAi">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-      <div class="k" style="--c:var(--accent)" title="IPs other nodes reported, blocked here too"><p>Community</p><div class="ring" data-for="kComm"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kComm">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+      <div class="k" style="--c:var(--yellow)" title="Bots stuck right now in the fake SSH login that never finishes (the tarpit)"><p>Trapped now</p><div class="ring" data-for="kNow"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kNow">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+      <div class="k" title="Total time bots have lost in the tarpit and in the fake shell"><p>Time wasted</p><div class="ring" data-for="kTime"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kTime">0 h</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+      <div class="k" style="--c:var(--red)" title="Addresses the traps had blocked by the firewall"><p>IPs banned</p><div class="ring" data-for="kBan"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kBan">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+      <div class="k" style="--c:var(--violet)" title="Visits to the fake Linux shell. The visitors think they broke in"><p>AI shell</p><div class="ring" data-for="kAi"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kAi">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+      <div class="k" style="--c:var(--accent)" title="Addresses reported by other CrowdSec users, blocked here too"><p>Community</p><div class="ring" data-for="kComm"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><span class="aw l" aria-hidden="true">◂</span><span class="aw r" aria-hidden="true">▸</span><div id="kComm">0</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
     </div>
     <p class="note" id="note"></p>
   </div>
@@ -243,21 +245,36 @@ details.fold>.box,details.fold>.row{margin-top:10px}
     <div class="pfoot"><div><b id="pBan">0</b><span>banned</span></div><div><b id="pAi">0</b><span>shell sessions</span></div><div><b id="pTime">0 h</b><span>wasted</span></div></div>
   </aside>
 </section>
+<details class="wrap fold" id="helpBox" data-fold="help">
+  <summary>New here? <em>this page in plain English</em></summary>
+  <div class="box">
+    <p>This server runs fake services: a fake SSH login, a fake Linux shell, fake databases and more. Nobody has a good reason to use them, so whoever does is almost certainly an attacker. They waste time here, everything they do is written down, and whoever goes far enough is blocked.</p>
+    <dl class="helpdl">
+      <dt>Trapped now</dt><dd>Bots stuck at this moment in a fake login that never finishes, called the tarpit.</dd>
+      <dt>Time wasted</dt><dd>All the time bots have lost in the tarpit and in the fake shell.</dd>
+      <dt>IPs banned</dt><dd>Addresses the traps had blocked on every port of this server.</dd>
+      <dt>AI shell</dt><dd>Visits to the fake Linux shell. The visitors think they broke in.</dd>
+      <dt>Community</dt><dd>Addresses that other CrowdSec users reported, blocked here too.</dd>
+    </dl>
+    <p><b>Do you need to do anything?</b> No. Attacks on this page only reach fake services, and bans are automatic. High numbers mean the traps are working.</p>
+    <p id="helpPriv" hidden>Your real server has its own page, the <a href="perimeter.html">Perimeter deck</a>: that is the one to check now and then. Every word used here is explained in <a href="https://github.com/canardu1/atlas-ice/blob/main/docs/manual/start-here.md" target="_blank" rel="noopener noreferrer">Start here</a>, in the manual.</p>
+  </div>
+</details>
 <section class="wrap row" id="nowRow">
 
   <div class="box">
-    <h2>Event <em>feed</em> <a href="#log" class="flink" id="logLink" hidden>Full log <i aria-hidden="true">→</i></a></h2>
+    <div class="sub"><h2>Event <em>feed</em> <a href="#log" class="flink" id="logLink" hidden>Full log <i aria-hidden="true">→</i></a></h2><span class="small">What attackers are doing in the traps, newest first.</span></div>
     <div class="feed mono" id="feed"></div>
   </div>
 
   <div class="box ctry">
-    <h2>Where they <em>come from</em></h2>
+    <div class="sub"><h2>Where they <em>come from</em></h2><span class="small">Where the attacking machines are. Often they are hacked themselves.</span></div>
     <div id="ctry"></div>
   </div>
 </section>
 <section class="wrap" id="canBox" hidden style="padding-bottom:16px">
   <div class="box">
-    <div class="sub"><h2>Stolen <em>keys</em></h2><span class="small">The bait files hold an AWS key that opens nothing and tells on whoever tries it. Private: never on the public page.</span></div>
+    <div class="sub"><h2>Stolen <em>keys</em></h2><span class="small">A fake AWS key is left where thieves look. It opens nothing, but you get an alarm when someone tries it. An alarm here does not mean your own keys were stolen. Only you see this.</span></div>
     <div class="canState" id="canState"></div>
     <div id="canCases"></div>
     <details id="canHow"><summary>Get the alarms here, live</summary>
@@ -284,21 +301,21 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 </section>
 <section class="wrap" id="trapBox" style="padding-bottom:16px">
   <div class="box">
-    <div class="sub"><h2>Traps <em>armed</em></h2><span class="small">Everything here is fake. Bots don't know that. The ones hit in the last day come first.</span></div>
+    <div class="sub"><h2>Traps <em>armed</em></h2><span class="small">Each tile is a fake service that only attackers use. The big number counts the serious actions, the small one every contact. A busy tile is not a problem: nothing behind it is real.</span></div>
     <div id="decoyBox" hidden><div class="dcg" id="decoys"></div><p class="dcoff" id="decoyOff" hidden></p></div>
-    <div class="stbar"><p class="kind">The trap in three stages</p><div id="stages"></div></div>
+    <div class="stbar"><p class="kind">How far attackers got</p><div id="stages"></div></div>
   </div>
 </section>
 <details class="wrap fold" id="famBox" hidden data-fold="fams">
   <summary>Botnet families <em id="famCount"></em></summary>
   <div class="box">
-    <p class="small" style="margin-top:0">Different addresses, same dropper, same passwords, same script: one crew.</p>
+    <p class="small" style="margin-top:0">Attackers that use the same malware server, passwords or commands from different addresses are probably the same group. Each card is one group.</p>
     <div class="fams" id="fams"></div>
   </div>
 </details>
 <section class="wrap" id="bestBox" hidden style="padding-bottom:16px">
   <div class="box">
-    <div class="sub"><h2>Bestiary <em id="bestCount"></em></h2><span class="small">Every attacker becomes a card. Catch them all.</span></div>
+    <div class="sub"><h2>Bestiary <em id="bestCount"></em></h2><span class="small">Attackers sorted by what they do, as a card collection. Just for fun.</span></div>
     <div class="spg" id="speciesGrid"></div>
     <details class="fold sub-fold" data-fold="trophies"><summary>Trophy case <em>the best specimen of each species, kept for good</em></summary>
     <div class="troph" id="trophies"></div></details>
@@ -317,7 +334,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 </div>
   <div id="bossBox" hidden>
   <div class="box">
-    <div class="sub"><h2>Boss <em style="color:var(--red)">fights</em></h2><span class="small">Humans caught typing in the fake shell</span></div>
+    <div class="sub"><h2>Boss <em style="color:var(--red)">fights</em></h2><span class="small">Most attackers are programs. These look like real people typing in the fake shell.</span></div>
     <div id="bosses"></div>
   </div>
 </div>
@@ -342,7 +359,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 <details class="wrap fold" id="achBox" hidden data-fold="ach">
   <summary>Achievements <em id="achCount"></em></summary>
   <div class="box">
-    <p class="small" style="margin-top:0">Locked ones show how far you are</p>
+    <p class="small" style="margin-top:0">You earn these by leaving the traps running. Locked ones show how far you are.</p>
     <div class="ach" id="ach"></div>
   </div>
 </details>
@@ -351,11 +368,11 @@ details.fold>.box,details.fold>.row{margin-top:10px}
   <div class="row" style="padding-bottom:0">
   <div class="box">
     <h2>Ranks</h2>
-    <div class="small" style="margin:-6px 0 10px">Your title changes every few levels</div>
+    <div class="small" style="margin:-6px 0 10px">You level up as the traps catch more bots. It is only a game.</div>
     <div id="ranks"></div>
   </div>
   <div class="box">
-    <div class="sub"><h2>Unlocks</h2><span class="small">Cosmetic only: every defense is on from level 1</span></div>
+    <div class="sub"><h2>Unlocks</h2><span class="small">Colors, sounds and effects for this page. They do not change how your server is protected.</span></div>
     <p class="kind">Color theme</p><div class="ul" id="uTheme"></div>
     <p class="kind">Globe skin</p><div class="ul" id="uGlobe"></div>
     <p class="kind">Sounds and effects</p><div class="ul" id="uFx"></div>
@@ -364,7 +381,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 </details>
 <section class="wrap" id="repBox" hidden style="padding-bottom:16px">
   <div class="box">
-    <div class="sub"><h2>Weekly <em>reports</em></h2><span class="small">What each trap caught, where bots gave up, what they looked for and found nothing. Private: never on the public page.</span></div>
+    <div class="sub"><h2>Weekly <em>reports</em></h2><span class="small">A summary of each week: what every trap caught and what attackers looked for. Contains attacker addresses, so only you see it.</span></div>
     <div class="tabs" id="repTabs"><span class="tabs" id="repList"></span><button type="button" id="repNow" aria-pressed="false">This week so far</button><button type="button" class="pri" id="repDl">Download .md</button></div>
     <pre class="dterm" id="repView" style="max-height:480px;margin-top:12px" tabindex="0" aria-label="Weekly report"></pre>
   </div>
@@ -803,19 +820,21 @@ option{background:var(--tile);color:var(--ink)}
   <p class="help" style="margin:0 0 14px">Keys are never shown again once saved: you can replace or remove them. Saving restarts the services, which takes about a minute.</p>
   <form id="setForm">
   <fieldset><legend>AI behind the fake shell</legend>
-    <div class="row2"><label for="s_AI_PROVIDER">Provider</label><select id="s_AI_PROVIDER" data-k="AI_PROVIDER"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option><option value="ollama">Ollama (local, install it at the terminal)</option><option value="none">None (canned answers)</option></select>
+    <div class="row2"><label for="s_AI_PROVIDER">Provider</label><select id="s_AI_PROVIDER" data-k="AI_PROVIDER"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="ollama">Ollama (local, install it at the terminal)</option><option value="none">None (canned answers)</option></select>
     <label for="s_AI_MODEL">Model</label><input type="text" id="s_AI_MODEL" data-k="AI_MODEL" placeholder="the provider's default" autocomplete="off" spellcheck="false">
     <label for="s_OPEN_AI_SECRET_KEY">API key</label><div data-sec="OPEN_AI_SECRET_KEY"></div></div>
+    <p class="help">Each provider has its own key. If you change provider, enter its key too.</p>
   </fieldset>
   <fieldset><legend>Bans</legend>
-    <div class="row2"><label for="s_BAN_AFTER_CMDS">Ban after this many commands</label><input type="number" min="1" max="100" id="s_BAN_AFTER_CMDS" data-k="BAN_AFTER_CMDS">
-    <label for="s_SHELL_ADMIT_AFTER">Let into the fake shell at attempt</label><input type="number" min="1" max="20" id="s_SHELL_ADMIT_AFTER" data-k="SHELL_ADMIT_AFTER">
-    <label for="s_SHELL_PASSWORD_REALISM">Only the last-set password opens the fake shell</label><input type="checkbox" id="s_SHELL_PASSWORD_REALISM" data-k="SHELL_PASSWORD_REALISM">
-    <label for="s_BAN_ON_SESSION_END">Ban when a shell session ends</label><input type="checkbox" id="s_BAN_ON_SESSION_END" data-k="BAN_ON_SESSION_END">
-    <label for="s_HUMAN_BAN">Ban a human as soon as it is spotted</label><input type="checkbox" id="s_HUMAN_BAN" data-k="HUMAN_BAN">
-    <label for="s_SESSION_IDLE_MIN">Close idle shell sessions after (minutes)</label><input type="number" min="1" max="1440" id="s_SESSION_IDLE_MIN" data-k="SESSION_IDLE_MIN">
-    <label for="s_LURE_BAN">Ban bots that take the strongest baits</label><input type="checkbox" id="s_LURE_BAN" data-k="LURE_BAN">
-    <label for="s_TARPIT_BAN">Also ban tarpit scanners</label><input type="checkbox" id="s_TARPIT_BAN" data-k="TARPIT_BAN">
+    <p class="help" style="margin-top:0">A ban blocks an address on every port of this server. The defaults are fine for most servers. Do add your own address under <b>Never ban</b>, so you cannot lock yourself out.</p>
+    <div class="row2"><label for="s_BAN_AFTER_CMDS">Ban after this many commands in the fake shell</label><input type="number" min="1" max="100" id="s_BAN_AFTER_CMDS" data-k="BAN_AFTER_CMDS">
+    <label for="s_SHELL_ADMIT_AFTER">Let a bot in at this login attempt</label><input type="number" min="1" max="20" id="s_SHELL_ADMIT_AFTER" data-k="SHELL_ADMIT_AFTER">
+    <label for="s_SHELL_PASSWORD_REALISM">After a bot changes the password, accept only the new one</label><input type="checkbox" id="s_SHELL_PASSWORD_REALISM" data-k="SHELL_PASSWORD_REALISM">
+    <label for="s_BAN_ON_SESSION_END">Ban when a visit to the fake shell ends</label><input type="checkbox" id="s_BAN_ON_SESSION_END" data-k="BAN_ON_SESSION_END">
+    <label for="s_HUMAN_BAN">Ban real people at once (off: let them play, so you can watch)</label><input type="checkbox" id="s_HUMAN_BAN" data-k="HUMAN_BAN">
+    <label for="s_SESSION_IDLE_MIN">Close a fake shell left idle after (minutes)</label><input type="number" min="1" max="1440" id="s_SESSION_IDLE_MIN" data-k="SESSION_IDLE_MIN">
+    <label for="s_LURE_BAN">Ban bots that do something serious in the other traps</label><input type="checkbox" id="s_LURE_BAN" data-k="LURE_BAN">
+    <label for="s_TARPIT_BAN">Also ban bots that only touch the tarpit</label><input type="checkbox" id="s_TARPIT_BAN" data-k="TARPIT_BAN">
     <label for="s_ALLOWLIST">Never ban</label><input type="text" id="s_ALLOWLIST" data-k="ALLOWLIST" placeholder="IPs, CIDRs or hostnames, comma separated" autocomplete="off" spellcheck="false"></div>
   </fieldset>
   <fieldset><legend>AbuseIPDB reports</legend>
@@ -824,24 +843,24 @@ option{background:var(--tile);color:var(--ink)}
     <label for="s_ABUSEIPDB_DAILY">At most this many a day</label><input type="number" min="1" max="1000" id="s_ABUSEIPDB_DAILY" data-k="ABUSEIPDB_DAILY"></div>
   </fieldset>
   <fieldset><legend>URLhaus</legend>
-    <p class="help" style="margin-top:0">In a dossier you can check an attacker's download URLs, and report the ones you pick, with <a href="https://urlhaus.abuse.ch" target="_blank" rel="noopener noreferrer">URLhaus</a> (abuse.ch), only when you click. It needs an Auth-Key, free at auth.abuse.ch; your account name is not shown on their public pages.</p>
+    <p class="help" style="margin-top:0">URLhaus is a public list of malware addresses. With a key you can check the addresses attackers download from and report the ones you pick, with <a href="https://urlhaus.abuse.ch" target="_blank" rel="noopener noreferrer">URLhaus</a> (abuse.ch), only when you click. It needs an Auth-Key, free at auth.abuse.ch; your account name is not shown on their public pages.</p>
     <div class="row2"><label for="s_URLHAUS_KEY">Auth-Key</label><div data-sec="URLHAUS_KEY"></div>
     <label for="s_URLHAUS_DAILY">At most this many a day</label><input type="number" min="1" max="1000" id="s_URLHAUS_DAILY" data-k="URLHAUS_DAILY"></div>
   </fieldset>
   <fieldset><legend>Spamhaus and Netcraft</legend>
-    <p class="help" style="margin-top:0">The other two of the Lab's triple shot. Spamhaus takes only servers reached by IP address and needs a free key: sign in at <a href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">auth.spamhaus.org</a> and create one under <b>API Key Creation</b>; it is shown once. Netcraft needs no key but takes no anonymous reports: it wants an email, and sends its answers there. Nothing is sent without a click.</p>
+    <p class="help" style="margin-top:0">Two more services you can report malware addresses to from the Lab. Spamhaus takes only servers reached by IP address and needs a free key: sign in at <a href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">auth.spamhaus.org</a> and create one under <b>API Key Creation</b>; it is shown once. Netcraft needs no key but takes no anonymous reports: it wants an email, and sends its answers there. Nothing is sent without a click.</p>
     <div class="row2"><label for="s_SPAMHAUS_KEY">Spamhaus key</label><div data-sec="SPAMHAUS_KEY"></div>
     <label for="s_NETCRAFT_EMAIL">Email for Netcraft</label><input type="email" id="s_NETCRAFT_EMAIL" data-k="NETCRAFT_EMAIL" placeholder="empty = no reports to Netcraft" spellcheck="false" autocomplete="off"></div>
   </fieldset>
-  <fieldset><legend>Galah: an LLM answers unknown web paths</legend>
-    <p class="help" style="margin-top:0">Paths no decoy knows get a believable page written by the AI provider above, instead of a 404. Each new path costs one AI call; a path already answered comes from Galah's cache for 30 days, free. Needs a provider other than <i>none</i>.</p>
+  <fieldset><legend>Galah: AI answers for unknown web pages</legend>
+    <p class="help" style="margin-top:0">When a bot asks the fake web server for a page it does not have, the AI provider above writes a believable one instead of “not found”. Each new path costs one AI call; a path already answered comes from Galah's cache for 30 days, free. Needs a provider other than <i>none</i>.</p>
     <div class="row2"><label for="s_GALAH">Answer unknown paths with Galah</label><input type="checkbox" id="s_GALAH" data-k="GALAH">
     <label for="s_GALAH_DAILY">At most this many new paths a day</label><input type="number" min="1" max="5000" id="s_GALAH_DAILY" data-k="GALAH_DAILY">
     <label for="s_GALAH_IP_DAILY">At most this many per attacker a day</label><input type="number" min="1" max="500" id="s_GALAH_IP_DAILY" data-k="GALAH_IP_DAILY"></div>
   </fieldset>
-  <fieldset><legend>go-pot: a tarpit for secret thieves</legend>
-    <p class="help" style="margin-top:0">Secrets files the bait files don't cover (<code>.env</code> variants, configs, archives, keys) get endless fake secrets at a few bytes a second, for as long as the bot keeps reading. Costs nothing; the bait files with your canary keys stay as they are.</p>
-    <div class="row2"><label for="s_GOPOT">Hold secret thieves in go-pot</label><input type="checkbox" id="s_GOPOT" data-k="GOPOT"></div>
+  <fieldset><legend>go-pot: slow down bots that steal secrets</legend>
+    <p class="help" style="margin-top:0">Bots that ask for files with passwords or keys get an endless fake file, a few bytes at a time, to waste their time. Costs nothing; the bait files with your canary keys stay as they are.</p>
+    <div class="row2"><label for="s_GOPOT">Slow them down with go-pot</label><input type="checkbox" id="s_GOPOT" data-k="GOPOT"></div>
   </fieldset>
   <fieldset><legend>Canary tokens in the bait files</legend>
     <p class="help" style="margin-top:0">The fake <code>/.env</code> and <code>/.aws/credentials</code> hand out these keys. On <a href="https://canarytokens.org/nest/" target="_blank" rel="noopener noreferrer">canarytokens.org</a> choose <b>AWS API key</b>, enter your email, and paste the key ID and secret here: you get an email whenever someone tries them, from anywhere. To see the alarm on this page too, start from <b>Stolen keys</b> on the dashboard: its address goes in the token's webhook while you make it. Empty means invented keys.</p>
@@ -852,7 +871,7 @@ option{background:var(--tile);color:var(--ink)}
     <p class="help">With a domain of yours that has a catch-all mailbox, the fake client list and SQL dump each get one address on it, unique to the visitor (<code>fatture.&lt;token&gt;@domain</code>), and the feed logs the token. A mail to that address later tells you which attacker took the list.</p>
   </fieldset>
   <fieldset><legend>Fake shell output</legend>
-    <p class="help" style="margin-top:0">How much of a command's output is kept for the live view, the dossier and the replay. Anything beyond this is dropped and marked as cut.</p>
+    <p class="help" style="margin-top:0">How much of each fake answer is saved so that you can read it later. Longer ones are cut and marked as cut. The defaults are fine.</p>
     <div class="row2"><label for="s_OUT_MAX">Bytes kept per command</label><input type="number" min="1024" max="1048576" id="s_OUT_MAX" data-k="OUT_MAX">
     <label for="s_SESSION_OUT_MAX">Bytes kept per session</label><input type="number" min="4096" max="8388608" id="s_SESSION_OUT_MAX" data-k="SESSION_OUT_MAX">
     <label for="s_ICE_COMMENTS">ICE comments on what they type</label><input type="checkbox" id="s_ICE_COMMENTS" data-k="ICE_COMMENTS"></div>
@@ -2379,7 +2398,7 @@ const live=st=>{
   if(S.feed&&S.feed[0])$('last').textContent=S.feed[0].country;
   draw();
   if(st.game){G=st.game;drawGame()}
-  PUBLIC=!!st.public;
+  PUBLIC=!!st.public;$('helpPriv').hidden=PUBLIC;
   if(PUBLIC){for(const id of ['unlockRow','demoBox'])$(id).hidden=true;$('credit').hidden=false;
     $('note').textContent='A real server, live. Every attack shown here hit a trap.'}
   B=st.bestiary||null;WALLS=st.walls||null;BOSSES=st.bosses||[];DEC=st.decoys||null;ARMED=Array.isArray(st.armed)?st.armed:null;FAM=st.families||null;LIVE=true;drawBestiary();drawWall();drawBosses();drawDecoys();drawFamilies();drawReports();loadCanary();

@@ -4,6 +4,8 @@ Dossiers, botnet families, the Lab and the weekly report.
 
 [← README](../../README.md) · [The decks](decks.md) · **next:** [The game](game.md)
 
+> **In short:** what you can find out about an attacker, and how to report one if you want to. All of it is optional: bans happen by themselves.
+
 [Attacker dossier](#attacker-dossier) · [Botnet families](#botnet-families) · [Lab](#lab) · [Weekly report](#weekly-report)
 
 ## Attacker dossier

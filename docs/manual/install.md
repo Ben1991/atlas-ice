@@ -4,6 +4,8 @@ Install it, keep yourself out of the ban list, take it out again.
 
 [← README](../../README.md) · **next:** [The traps](traps.md)
 
+> **In short:** one command installs everything, and pressing Enter at each question is fine. Do one thing by hand: add your own address to the list that is never banned ([why](#dont-lock-yourself-out)). New here? Read [Start here](start-here.md) first.
+
 [Requirements](#requirements) · [Install](#install) · [Don't lock yourself out](#dont-lock-yourself-out) · [Moving the tarpit to port 22](#moving-the-tarpit-to-port-22) · [Updates](#updates) · [Uninstall](#uninstall) · [Troubleshooting](#troubleshooting)
 
 ## Requirements
@@ -11,7 +13,7 @@ Install it, keep yourself out of the ban list, take it out again.
 - Ubuntu 22.04 or 24.04 (amd64 or arm64), with systemd
 - root access
 - about 300 MB of RAM for the whole stack
-- for the AI shell, one of: a DeepSeek or OpenAI API key (set a spending limit), or 2–4 GB of free RAM for a local model with Ollama. Without any, the fake shell uses canned answers
+- for the AI shell, one of: a DeepSeek, OpenAI or Claude API key (set a spending limit), or 2–4 GB of free RAM for a local model with Ollama. Without any, the fake shell uses canned answers
 - optional: Plesk, to publish the dashboard on one of your domains over HTTPS
 
 ## Install
@@ -29,7 +31,7 @@ The installer asks a few questions (press Enter to accept the default):
 | Quicksand (slower for returning bots) | `true` |
 | Ban IPs that scan the tarpit | `false` |
 | Never ban these | the IP you are connected from |
-| AI for the fake shell | `deepseek` (or `openai`, `ollama`, `none`) |
+| AI for the fake shell | `deepseek` (or `openai`, `claude`, `ollama`, `none`) |
 | API key / model | asked only when they apply |
 | Plesk domain for the dashboard | none |
 | Node name | the server's hostname |

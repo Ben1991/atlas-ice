@@ -4,7 +4,9 @@ Commands, every setting, and what to keep in mind.
 
 [← README](../../README.md) · [The game](game.md)
 
-[Everyday commands](#everyday-commands) · [Security notes](#security-notes)
+> **In short:** the defaults are fine for most servers. The commands you are most likely to need are `atlas-ice status`, to see that everything runs, and `sudo atlas-ice unban IP`, if you blocked yourself.
+
+[Everyday commands](#everyday-commands) · [Behind Cloudflare](#behind-cloudflare) · [Security notes](#security-notes)
 
 ## Everyday commands
 
@@ -56,14 +58,22 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `SHELL_ADMIT_AFTER` | `3` | the fake shell lets in, whatever the password, the n-th attempt of the same IP or the n-th time the same password is tried from any IP (botnets spread one list over many IPs); once in, an IP gets back in only with the passwords that worked for it, until it stays away for an hour; `0`: only the passwords in its list. The fake SMTP, POP3 and IMAP logins follow the same count (`0`: they never let in) |
 | `SHELL_PASSWORD_REALISM` | `true` | after an attacker changes a user's password, that password opens the shell and its older ones are refused; the addresses that changed it get nothing else in. Other bots keep the `SHELL_ADMIT_AFTER` rules. `false`: changed passwords never decide a login. Trade-off: on, a crew sees its takeover stick and comes back with its own password (best for linking); off, it may notice its old password still works |
 | `TARPIT_BAN` | `false` | also ban IPs that scan the tarpit (see Quicksand) |
-| `AI_PROVIDER` / `AI_MODEL` | `deepseek` / `deepseek-chat` | the model behind the fake shell; change with `sudo atlas-ice reconfigure` |
+| `AI_PROVIDER` / `AI_MODEL` | `deepseek` / `deepseek-chat` | the model behind the fake shell: `deepseek`, `openai`, `claude`, `ollama` or `none`; change it in Settings or with `sudo atlas-ice reconfigure` |
 | `PUBLIC_PAGE` | `false` | anonymized public page at `/atlas-ice/public/` |
 | `AI_VALIDATE` | `true` (`false` with Ollama) | the anti prompt-injection check |
+
+## Behind Cloudflare
+
+ATLAS//ICE and Cloudflare do different jobs and work together: Cloudflare protects your websites, ATLAS//ICE watches the ports Cloudflare does not cover, such as SSH.
+
+When a website is behind Cloudflare, every visitor reaches your server from a Cloudflare address, so banning that address would block real visitors too. ATLAS//ICE never bans one, automatically or by hand. If a bot takes a bait file through Cloudflare, it reads the real address from the header Cloudflare adds and bans that one instead. That ban stops the bot from connecting to your server directly; on websites behind Cloudflare it can still come back through Cloudflare, so block it there too if it matters.
+
+This covers the bans ATLAS//ICE makes. CrowdSec and fail2ban can also read your web server's logs by themselves. If you use Cloudflare, make sure those logs show the visitor's address and not Cloudflare's: on nginx, set `real_ip_header CF-Connecting-IP` and one `set_real_ip_from` for each range on [cloudflare.com/ips](https://www.cloudflare.com/ips/).
 
 ## Security notes
 
 - The traps run as an unprivileged user with a read-only system. A trap that gets broken into gets nothing.
-- With a cloud model, the AI shell sends what attackers type to DeepSeek or OpenAI. Don't put anything real in its prompt, and set a spending limit on the key.
+- With a cloud model, the AI shell sends what attackers type to the provider you chose (DeepSeek, OpenAI or Anthropic). Don't put anything real in its prompt, and set a spending limit on the key.
 - The logs hold attackers' IP addresses and everything they typed. Treat them as personal data (GDPR) and don't publish them unredacted.
 - `bank_credentials.txt` in the fake shell is fake. You can swap in a canary token (canarytokens.org) to get an email if someone tries to use it.
 - The report button only works from the dashboard itself: the brain refuses reports that don't carry the dashboard's own header, so another website can't make your browser send one.

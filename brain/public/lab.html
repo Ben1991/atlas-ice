@@ -178,7 +178,7 @@ summary{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;fo
 <section class="wrap" id="noteRow" hidden><p class="warn" id="note" role="status"></p></section>
 
 <section class="wrap"><div class="grid">
-  <div class="box g5"><div class="sub"><h2>To <em>report</em></h2><span class="small">Addresses attackers used here to download their files. The ones URLhaus does not know come first.</span></div>
+  <div class="box g5"><div class="sub"><h2>To <em>report</em></h2><span class="small">Web addresses that attackers tried to download malware from. Pick one, read the details, then report it or set it aside. The first ones are new: URLhaus, a public list of malware addresses, does not have them yet.</span></div>
     <div class="auto"><button type="button" class="btn" id="auto" aria-pressed="false">Automatic check: off</button><span id="autoT"></span></div>
     <div class="q" id="q"></div>
     <details class="left" id="left" hidden><summary id="leftT"></summary><div class="q" id="leftQ"></div></details></div>
@@ -187,15 +187,15 @@ summary{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;fo
     <div id="cb"></div></div>
 </div></section>
 
-<section class="wrap"><div class="box scanline"><div class="sub"><h2>Takedowns</h2><span class="small">What you reported, until the day URLhaus saw it offline. We never open these addresses ourselves.</span></div>
+<section class="wrap"><div class="box scanline"><div class="sub"><h2>Takedowns</h2><span class="small">The addresses you reported, and whether they are still online according to URLhaus. We never open these addresses ourselves. Nothing to do here, except a reminder to the provider if one stays online for more than a week.</span></div>
   <div class="pick2" id="flt" role="group" aria-label="Filter"></div><div id="tl"></div><p class="note" id="med"></p>
 </div></section>
 
-<section class="wrap" id="knownBox" hidden><div class="box"><div class="sub"><h2>Known <em>attacks</em></h2><span class="small">The ones you gave a name, before. They are still counted when they come back.</span></div>
+<section class="wrap" id="knownBox" hidden><div class="box"><div class="sub"><h2>Known <em>attacks</em></h2><span class="small">Attacks you named in earlier versions. They are still counted if they come back.</span></div>
   <details><summary id="knownT"></summary><div class="cases" id="cat"></div></details>
 </div></section>
 
-<footer class="credit">Online and offline are what URLhaus says. An address can go offline without anyone reading a report: a clue that it helped, not proof.<br>Nothing here is ever opened, run or shown on the public page.</footer>
+<footer class="credit">“Online” and “offline” come from URLhaus. An address that goes offline after your report may have gone offline for another reason: it is a clue, not proof.<br>ATLAS//ICE never runs these files, and nothing on this page is public.</footer>
 <div id="toast" role="status" hidden></div>
 <script>
 // Everything shown here was typed by attackers: it goes in as text, never as HTML.
@@ -261,7 +261,7 @@ const isHit=s=>s.state==='hit'||s.state==='known',hits=c=>c.shots.filter(isHit).
 // not every service takes every address
 const takers=c=>c.shots.filter(s=>s.state!=='none').length,full=c=>hits(c)===takers(c);
 const TABS=c=>[['url','Triple shot'],['host','Hosting provider'],...(c.kind==='site'?[['owner','Site owner']]:[])];
-const WHY={url:()=>'Three services, each one protects different people. One click, one report: nothing goes out by itself, and what you report may become public.',
+const WHY={url:()=>'You can report this address to three services. Each click sends one report, and nothing is sent by itself. What you report may become public.',
   host:c=>c.larted?'URLhaus says this provider was already told: a second mail is rarely worth it.':'The only one who can switch the machine off. You send the mail yourself.',
   owner:()=>'It looks like a normal site with one strange file in it. That is a guess: look for a contact through a search engine, never by opening the address above.'};
 const late=c=>c.state==='up'&&!!c.told?.host&&days(c.nudge||c.told.host)>=7;
@@ -279,9 +279,9 @@ const pay=c=>{if(!offered(c)||c.paid&&c.fresh)return null;const l=left(c),hot=l<
     c.canSend?[el('span',{className:hot?'hot':''},hrs(l)),el('i',{className:'clk','--w':l/LIVE*100,'--b':hot?'var(--red)':'var(--yellow)'})]:el('span',{},c.paid?'paid':c.reported?'in play':'if you act'))};
 const bounty=c=>{if(!offered(c))return null;
   const dying=PLAY===c.url,lk=locked(c),paid=c.paid&&!dying,done=!!c.reported,l=left(c);
-  const say=dying?'Losing signal…':paid?'Paid. The server went dark.':done?'In play. It pays when URLhaus sees it offline.':c.canSend?[el('span',{className:l<8?'hot':''},hrs(l)),el('br'),'before it is too old to report']:'Somebody listed it first. Tell another service, or the provider, to put it in play.';
+  const say=dying?'Losing signal…':paid?'The server went offline. You got the points.':done?'Reported. You get the points when URLhaus sees it offline.':c.canSend?[el('span',{className:l<8?'hot':''},hrs(l)),el('br'),'before it is too old to report']:'Somebody listed it first. Tell another service, or the provider, to put it in play.';
   return el('div',{className:'bty'+(paid?' paid':'')},el('div',{className:'t'},b_(lk?'?':String(dying?0:COUNT??c.worth),el('small',{},' XP')),el('span',{},say)),
-    el('ul',{className:'sum','aria-label':'How the bounty adds up'},lk?el('li',{},'decrypt it to see the bounty'):[c.bounty.map(p=>el('li',{},b_('+'+p.xp),' '+(PART[p.why]?.(p)||p.why))),c.state==='wait'&&el('li',{className:'if'},b_('+30'),' if URLhaus does not know it')]),
+    el('ul',{className:'sum','aria-label':'How the bounty adds up'},lk?el('li',{},'decode it to see the points'):[c.bounty.map(p=>el('li',{},b_('+'+p.xp),' '+(PART[p.why]?.(p)||p.why))),c.state==='wait'&&el('li',{className:'if'},b_('+30'),' if URLhaus does not know it')]),
     el('ol',{className:'steps'},el('li',{className:done?'ok':'on'},b_('Decide'),'+5 XP, report it or set it aside (first 10 a day)'),el('li',{className:done?'ok':''},b_('In play'),'the bounty is locked in'),el('li',{className:paid?'ok':done?'on':''},b_('Flatline'),'the bounty is yours')))};
 const drawPurse=()=>{const busy=c=>PLAY===c.url||!!my(c.url).busy,F=D.urls.filter(c=>c.fresh&&!busy(c)),hid=D.urls.filter(c=>c.fresh||PLAY===c.url).reduce((n,c)=>n+c.worth,0);
   $('facts').replaceChildren('won ',b_(Math.max(0,D.stats.won-hid)+' XP'),' · in play ',b_(D.stats.play+' XP')); // what was not watched yet is not given away
@@ -384,7 +384,7 @@ const drawCase=hit=>{
   s.style.setProperty('--c',st==='FLATLINE'?'var(--green)':'');s.hidden=lk||!st;s.textContent=st||'';s.classList.remove('hit');if(hit&&st&&!STILL){void s.offsetWidth;s.classList.add('hit')}
   const typed=[el('h4',{},'What they typed',!lk&&c.layers.length>0&&el('span',{className:'ok'},' · decrypted')),command(c)],why=[el('h4',{},'Why it matters'),reasons(c)];
   m.fresh=false;
-  if(lk)$('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,el('div',{className:'dec'},m.busy?m.busy():el('button',{type:'button',className:'btn pk',id:'open',onclick:()=>decrypt(c.url)},'Decrypt')),...why,el('p',{className:'why'},'Decrypt it to see where it points and who to tell.'));
+  if(lk)$('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,el('div',{className:'dec'},m.busy?m.busy():el('button',{type:'button',className:'btn pk',id:'open',onclick:()=>decrypt(c.url)},'Decrypt')),...why,el('p',{className:'why'},'The attacker hid the address. Decode it to see where it points and who to tell.'));
   else if(c.state==='down')$('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,...why,el('h4',{},'Closed'),el('p',{className:'why'},c.after?`Reported ${ago(c.reported)}, last seen online ${ago(c.off)}: it took ${spell(c)}. The report may have helped, but nothing proves it was the cause.`:'Offline, says URLhaus, and nobody saw it work after your report. It is not counted among the ones that went offline after it.'),
     m.busy?m.busy():el('div',{className:'act'},el('button',{type:'button',className:'btn',id:'again',disabled:!D.auto.key,onclick:()=>ask(c.url)},'Check again'),el('span',{role:'status'},m.err||'checked '+since(c.checked))));
   else $('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,...why,el('h4',{},'Does URLhaus know it?'),verdict(c),...tell(c).flat());
@@ -405,7 +405,7 @@ const during=async(u,text,sub,col,job)=>{const m=my(u),t0=performance.now();m.er
   m.busy=null;if(r.url)put(r.url);return r};
 const settle=async(u,before,r,had)=>{const m=my(u),c=find(u);
   if(r.error)m.err=r.error;
-  if(had!=null&&!had&&c?.decided)toast(`+${c.decided} XP`,'Reported. The bounty is locked and in play.');
+  if(had!=null&&!had&&c?.decided)toast(`+${c.decided} XP`,'Reported. You get the points if it goes offline.');
   if(c?.fresh&&u===SEL&&!PLAY){await flatline(u);await load();return}
   if(c&&c.state!==before&&u===SEL&&(c.sent||c.listed)&&!armed(c)&&!my(u).gun)TAB='host';
   show(u,c&&c.state!==before);await load()};
@@ -423,7 +423,7 @@ const fire=async(u,id)=>{const m=my(u),c0=find(u);if(m.busy||!c0)return;const v=
   const c=find(u),bad=m.err;m.gun='';
   if(c&&isHit(c.shots[k])&&id==='urlhaus')struck(u,k);
   if(c&&isHit(c.shots[k])){m.now=id;show(u,full(c)&&!was);setTimeout(()=>m.now='',800);
-    if(full(c)&&!was)toast('Locked on','Every service that takes it knows it. The bounty pays when the server goes dark.');else if(c0.decided||!c.decided)toast(`${hits(c)} of ${takers(c)}`,c.shots[k].state==='hit'?`${v.n} took the report.`:`${v.n} knew it already.`)}
+    if(full(c)&&!was)toast('Locked on','Done: every service that accepts this address already knows about it. You get the points if the server goes offline.');else if(c0.decided||!c.decided)toast(`${hits(c)} of ${takers(c)}`,c.shots[k].state==='hit'?`${v.n} took the report.`:`${v.n} knew it already.`)}
   else if(bad){show(u);toast('Missed',bad[0].toUpperCase()+bad.slice(1)+'.')}};
 let SHOT=null;const struck=(u,k)=>{if(!STILL)SHOT={u,k,t:performance.now()}};
 const send=async u=>{if(my(u).busy&&!my(u).gun)return;const was=find(u).state,had=find(u).decided;

@@ -4,6 +4,8 @@ The live page: globe, shell, feed, settings and the public version.
 
 [← README](../../README.md) · [The fake shell](fake-shell.md) · **next:** [The decks](decks.md)
 
+> **In short:** the page you will open most. It shows attacks on the fake services as they happen, and you can also change the settings here. High numbers are normal and there is nothing to do. **New here?**, under the globe, explains each number.
+
 [The dashboard](#the-dashboard) · [The globe](#the-globe) · [Time-lapse](#time-lapse) · [Public showcase](#public-showcase)
 
 ## The dashboard
@@ -17,7 +19,7 @@ It listens only on `127.0.0.1:8090` and asks for a password (`sudo atlas-ice pas
 - **On Plesk:** create a subdomain (for example `ice.example.com`), turn on Let's Encrypt, then give that name to the installer or run `sudo atlas-ice reconfigure`. Open `https://ice.example.com/atlas-ice/`.
 - **Anywhere:** use an SSH tunnel, `ssh -L 8090:127.0.0.1:8090 you@server`, then open `http://localhost:8090`.
 
-After ten different wrong passwords from one address, that address is refused for ten minutes, even with the right one. Your other addresses are not affected, and neither are the ones in `ALLOWLIST` or an SSH tunnel. If you put your own proxy in front of the dashboard, have it send `X-Real-IP` with the visitor's address: without it, nobody is counted.
+After ten different wrong passwords from one address, that address is refused for ten minutes, even with the right one. Your other addresses are not affected, and neither are the ones in `ALLOWLIST` or an SSH tunnel. If you put your own proxy in front of the dashboard, have it send `X-Real-IP` with the visitor's address: without it, nobody is counted. Behind Cloudflare, the visitor's address is read from the header Cloudflare adds.
 
 Opened without a backend, for example as a static file, the page runs in demo mode with simulated traffic.
 

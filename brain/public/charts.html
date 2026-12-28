@@ -155,7 +155,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 </section>
 
 <section class="wrap"><div class="box cwrap scanline">
-  <div class="sub"><h2>Signal <em>scope</em></h2><span class="small">Attacks per hour, last 7 days, log scale. Bans hang below the line.</span></div>
+  <div class="sub"><h2>Signal <em>scope</em></h2><span class="small">Attacks per hour over the last 7 days. Red bars under the line are the addresses that got banned. The scale is compressed (logarithmic), so a bar twice as tall is far more than twice the attacks.</span></div>
   <canvas class="chart" role="img" id="wave" style="--h:300px" aria-label="Attacks per hour over the last 7 days"></canvas>
   <div class="read" id="waveRead"></div>
   <div class="legend"><span><i style="color:var(--accent);background:var(--accent)"></i>attacks</span><span><i style="color:var(--red);background:var(--red)"></i>banned</span></div>
@@ -163,12 +163,12 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap">
-    <div class="sub"><h2>Temporal <em>grid</em></h2><span class="small">This week, Monday to Sunday, log scale. The reticle is now; the hours after it are still empty.</span></div>
+    <div class="sub"><h2>Temporal <em>grid</em></h2><span class="small">When attacks arrive this week, by day and hour. Brighter means more attacks. The marked square is the current hour, so the hours after it are still empty.</span></div>
     <canvas class="chart" role="img" id="heat" style="--h:300px" aria-label="Attack heatmap of this week by hour and day"></canvas>
     <div class="read" id="heatRead"></div>
   </div>
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Bait <em>matrix</em></h2><span class="small">Hits per decoy, log scale. Red: the ones that mattered.</span></div>
+    <div class="sub"><h2>Bait <em>matrix</em></h2><span class="small">Which fake services get attacked the most. Red counts the serious ones: a login, a stolen file, an attempt to run something.</span></div>
     <canvas class="chart" role="img" id="radar" style="--h:300px" aria-label="Hits per decoy"></canvas>
     <div class="read" id="radarRead"></div>
   </div>
@@ -176,12 +176,12 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Kill <em>chain</em></h2><span class="small">Every event, at the gate that caught it. The packets replay the last 7 days.</span></div>
+    <div class="sub"><h2>Kill <em>chain</em></h2><span class="small">Where attacks were caught: held in the slow fake login (tarpit), inside a fake service (decoy), or blocked by the firewall (ban).</span></div>
     <canvas class="chart" role="img" id="funnel" style="--h:270px" aria-label="The gate that caught each attack"></canvas>
     <div class="read" id="funnelRead"></div>
   </div>
   <div class="box g7 cwrap">
-    <div class="sub"><h2>Origin <em>vector</em></h2><span class="small">Top attacking countries, all time, with their share.</span></div>
+    <div class="sub"><h2>Origin <em>vector</em></h2><span class="small">The countries most attacks come from, since the first day. It shows where the attacking machines are, not who controls them.</span></div>
     <canvas class="chart" role="img" id="ctry" style="--h:270px" aria-label="Top attacking countries"></canvas>
     <div class="read" id="ctryRead"></div>
   </div>
@@ -189,13 +189,13 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap fill">
-    <div class="sub"><h2>Specimen <em>spectrum</em></h2><span class="small">Species caught, log scale, colored by rarity.</span></div>
+    <div class="sub"><h2>Specimen <em>spectrum</em></h2><span class="small">The kinds of attackers seen so far, such as password guessers or coin miners. The color shows how rare each kind is.</span></div>
     <canvas class="chart" role="img" id="spec" style="--h:380px" aria-label="Species counts by rarity"></canvas>
     <div class="read" id="specRead"></div>
     <div class="legend" id="specLeg"></div>
   </div>
   <div class="box g5">
-    <div class="sub"><h2>Family <em>signal</em></h2><span class="small">One hex per address, and what gave the crew away.</span></div>
+    <div class="sub"><h2>Family <em>signal</em></h2><span class="small">Groups of addresses that seem to belong to the same attacker, and what they have in common. Each hexagon is one address.</span></div>
     <div id="fam"></div>
   </div>
 </div></section>
@@ -433,7 +433,7 @@ $('radar').addEventListener('mousemove',e=>{
   const r=$('radar').getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
   if(Math.hypot(mx-P.cx,my-P.cy)>P.R+40){tip($('radarRead'),$('radar'),null);return}
   const i=Math.round((Math.atan2(my-P.cy,mx-P.cx)+Math.PI/2+2*Math.PI)/P.A)%P.ds.length,d=P.ds[i];
-  tip($('radarRead'),$('radar'),`${esc(d.k)}\n${val(d.hits,CY)} hits\n${val(d.big,RD)} that mattered`,mx,my);
+  tip($('radarRead'),$('radar'),`${esc(d.k)}\n${val(d.hits,CY)} hits\n${val(d.big,RD)} serious`,mx,my);
 });
 $('radar').addEventListener('mouseleave',()=>tip($('radarRead'),$('radar'),null));
 

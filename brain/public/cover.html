@@ -158,16 +158,16 @@ canvas.chart{display:block;width:100%}
 <section class="wrap" id="hero">
   <div class="sys" id="sys" role="status"><b id="sysT">Checking the cover…</b><ul id="sysL"></ul><span class="facts" id="facts"></span></div>
   <div class="brief" id="brief" hidden>
-    <div class="tools"><button type="button" class="pick" id="copy">Copy briefing</button><span class="small" id="copied" role="status">For the AI or the person who improves the traps: what is on this page, with the exact commands.</span></div>
+    <div class="tools"><button type="button" class="pick" id="copy">Copy briefing</button><span class="small" id="copied" role="status">Copies the findings of this page as text, to give to the person or the AI that improves the traps.</span></div>
     <details id="briefBox" hidden><summary>Read the briefing</summary><textarea id="briefText" readonly rows="16" spellcheck="false" aria-label="Briefing"></textarea></details>
   </div>
-  <p class="note" id="note" style="margin:10px 2px 0">Do they still believe the fake server? Only a crack changes this line. Everything below it is a clue.</p>
+  <p class="note" id="note" style="margin:10px 2px 0">The fake shell only works while attackers believe it is a real server. This page looks for answers that could give it away. If the line above says “Cover holds”, there is nothing to do. The rest of the page is background.</p>
 </section>
 
 <div id="decks" hidden>
 <section class="wrap"><div class="grid">
   <div class="box g12 scanline">
-    <div class="sub"><h2>Polygraph</h2><span class="small">Every visit laid over the others from its first command. One line per command: the brighter, the more often it was typed at that second.</span></div>
+    <div class="sub"><h2>Polygraph</h2><span class="small">What attackers type after getting in, and when. Time runs from left to right, starting at the first command. Each row is a command, and it gets brighter where more visits typed it at that moment. A red × is a wrong answer from us. For information only.</span></div>
     <div class="tools" id="tools" role="group" aria-label="Program"></div>
     <div class="cwrap"><canvas class="chart" id="spec" tabindex="0" role="img"></canvas><div class="read" id="read"></div></div>
     <div class="legend"><span>1<span class="ramp"></span>most</span><span id="gh" hidden><i style="color:var(--line-control);background:var(--line-control);box-shadow:none"></i>other visits</span><span><b style="color:var(--red)">×</b> wrong answer from us</span><span><i style="color:var(--violet);background:var(--violet)"></i>visits not yet at their last command</span></div>
@@ -179,11 +179,11 @@ canvas.chart{display:block;width:100%}
 
 <section class="wrap"><div class="grid">
   <div class="box g7">
-    <div class="sub"><h2>Cracks</h2><span class="small">Answers a real Linux would never give, over the last 30 days.</span></div>
+    <div class="sub"><h2>Cracks</h2><span class="small">A crack is an answer a real Linux server would never give. These are from the last 30 days. “Open” means it still happens: update ATLAS//ICE, and if it stays open, please report it on GitHub.</span></div>
     <div id="cracks"></div>
   </div>
   <div class="box g5">
-    <div class="sub"><h2>Interrogation</h2><span class="small">How they test us, and whether they carry on afterwards.</span></div>
+    <div class="sub"><h2>Interrogation</h2><span class="small">The checks attackers run to find out if the server is fake, and whether they stayed after the check. If most of them leave after the same check, that check probably exposes us.</span></div>
     <div id="probes"></div>
     <div class="legend"><span><i style="color:var(--accent);background:var(--accent)"></i>typed more after the test</span><span><i style="color:var(--violet);background:var(--violet)"></i>the test was the last command</span></div>
   </div>
@@ -191,19 +191,19 @@ canvas.chart{display:block;width:100%}
 
 <section class="wrap"><div class="grid">
   <div class="box g7">
-    <div class="sub"><h2>Walkouts</h2><span class="small">Each dot is a visit, set against the usual length of that same program. A short one can also be a dropped line.</span></div>
+    <div class="sub"><h2>Walkouts</h2><span class="small">Visits that ended much earlier than usual for the same program. It can mean the attacker noticed something, or just that the connection dropped.</span></div>
     <div class="scroll" style="--mw:440px"><svg class="plot" id="walk" role="img"></svg></div>
     <div class="legend"><span><i style="color:var(--accent);background:var(--accent)"></i>as usual</span><span><i style="color:var(--amber);background:var(--amber)"></i>less than half</span></div>
   </div>
   <div class="box g5">
-    <div class="sub"><h2>Wish <em>list</em></h2><span class="small">Asked for and not found, by number of addresses. The next traps to build.</span></div>
+    <div class="sub"><h2>Wish <em>list</em></h2><span class="small">Files and programs attackers looked for and did not find. These are ideas for future traps, not problems.</span></div>
     <div id="wish"></div>
     <div id="web"></div>
   </div>
 </div></section>
 
 <section class="wrap"><div class="box">
-  <div class="sub"><h2>Comebacks</h2><span class="small">The same program from other addresses, day by day. A yellow edge means it typed at least twice what it usually does.</span></div>
+  <div class="sub"><h2>Comebacks</h2><span class="small">Attack programs that came back from different addresses. Coming back is a good sign: they still think the server is real. A yellow edge marks a visit with at least twice as many commands as usual.</span></div>
   <div class="scroll"><svg class="plot" id="back" role="img"></svg></div>
 </div></section>
 </div>
@@ -275,7 +275,7 @@ const SHOW={open:['Open','red'],waiting:['Waiting','amber'],held:['Mended','gree
 const drawSys=()=>{
   const c=S.state==='open'?'red':S.state==='holds'?'green':'violet';
   $('sys').style.setProperty('--c',`var(--${c})`);
-  $('sysT').textContent=S.state==='open'?many(S.open,'crack')+' in the cover':S.state==='holds'?'Cover holds':'Nobody has tested it yet';
+  $('sysT').textContent=S.state==='open'?many(S.open,'crack')+' in the cover':S.state==='holds'?'Cover holds: nothing to do':'Nobody has tested it yet';
   put('sysL',[...new Set(S.cracks.filter(k=>k.state==='open').map(k=>short(k.cmd,34)))].slice(0,6).map(t=>`<li>${esc(t)}</li>`).join(''));
   put('facts',`${S.waiting?`<i>${num(S.waiting)}</i> not asked again since the update · `:''}<i>${num(S.visits)}</i> ${S.visits===1?'visit':'visits'} · <i>${num(S.addr)}</i> ${S.addr===1?'address':'addresses'} · <i>${S.days.length}</i> days`);
 };
