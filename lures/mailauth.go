@@ -81,6 +81,15 @@ func (g *mailGate) try(n int, ip, user, pass string, now time.Time) bool {
 	return true
 }
 
+// let is for a password planted in a decoy: it opens at the first try.
+func (g *mailGate) let(ip, user, pass string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if by := g.ips[mailHash(ip)]; by != nil && by.good == 0 {
+		by.good = mailHash(user, pass)
+	}
+}
+
 func mailAdmitAfter() int {
 	n, err := strconv.Atoi(env("SHELL_ADMIT_AFTER", "3"))
 	if err != nil || n < 0 {
@@ -92,6 +101,10 @@ func mailAdmitAfter() int {
 // mailLogin logs one attempt and says whether it gets in; a refusal waits.
 func mailLogin(trap, ip, user, pass string) bool {
 	ok := mailDoor.try(mailAdmitAfter(), ip, user, pass, time.Now())
+	if !ok && baitOpens(baitSeed(), "mail", user, pass) {
+		mailDoor.let(ip, user, pass)
+		ok = true
+	}
 	if pass == "" {
 		pass = "(empty)"
 	}

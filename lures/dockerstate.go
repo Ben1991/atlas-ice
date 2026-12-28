@@ -155,6 +155,7 @@ func (d *dockState) list(ip string, all bool) []map[string]any {
 	for _, c := range dockerContainers {
 		if !gone[c["Id"].(string)] {
 			c = cloneMap(c)
+			c["Command"] = dockCommand(ip, c)
 			c["Created"] = time.Now().Add(-6 * 7 * 24 * time.Hour).Unix()
 			out = append(out, c)
 		}
@@ -183,7 +184,7 @@ func cloneMap(m map[string]any) map[string]any {
 	return c
 }
 
-func (d *dockState) inspect(b *dockBox) map[string]any {
+func (d *dockState) inspect(ip string, b *dockBox) map[string]any {
 	st := d.state(b)
 	started := "0001-01-01T00:00:00Z"
 	if !b.Started.IsZero() {
@@ -193,9 +194,13 @@ func (d *dockState) inspect(b *dockBox) map[string]any {
 	if st == "running" {
 		pid = 20000 + int(b.ID[0])*37
 	}
+	argv := b.Argv
+	if b.canned != nil && !strings.Contains(b.canned["Command"].(string), "'") {
+		argv = strings.Fields(dockCommand(ip, b.canned))
+	}
 	return map[string]any{"Id": b.ID, "Created": b.Created.UTC().Format(time.RFC3339Nano), "Name": "/" + b.Name, "Driver": "overlay2", "Platform": "linux",
 		"State":      map[string]any{"Status": st, "Running": st == "running", "Paused": false, "Restarting": false, "OOMKilled": false, "Dead": false, "Pid": pid, "ExitCode": 0, "Error": "", "StartedAt": started},
-		"Config":     map[string]any{"Hostname": b.ID[:min(12, len(b.ID))], "Image": b.Image, "Cmd": b.Argv, "Tty": b.Tty},
+		"Config":     map[string]any{"Hostname": b.ID[:min(12, len(b.ID))], "Image": b.Image, "Cmd": argv, "Tty": b.Tty},
 		"HostConfig": map[string]any{"NetworkMode": "default"}, "Mounts": []any{}}
 }
 

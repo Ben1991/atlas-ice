@@ -199,7 +199,7 @@ func ftpConn(c net.Conn) {
 				continue
 			}
 			mailLine(c, "150 Opening BINARY mode data connection for "+path)
-			fmt.Fprintf(dc, "%s", body)
+			fmt.Fprintf(dc, "%s", planted(ip, "web", "ftp "+path, body))
 			dc.Close()
 			mailLine(c, "226 Transfer complete")
 			L.put("ftp", ip, "get", path)

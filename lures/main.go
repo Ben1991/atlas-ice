@@ -133,6 +133,7 @@ func main() {
 		started++
 	}
 	if on["es"] {
+		esConfigIndex(baitSeed() != "")
 		go serveHTTP(":"+*esPort, http.HandlerFunc(elastic))
 		started++
 	}
@@ -372,6 +373,7 @@ func webBait(on map[string]bool, w http.ResponseWriter, r *http.Request) bool {
 		if body, ok := baitBody(p, r.Host, ip); ok {
 			w.Header().Set("Server", webServer)
 			L.put("bait", ip, "file", p+" on "+cutHost(r.Host))
+			body = planted(ip, "web", p, body)
 			if tok := trackToken(ip); tok != "" && (p == "/customers.csv" || strings.HasSuffix(p, ".sql")) {
 				L.put("bait", ip, "tracking", "token "+tok+" in "+p)
 			}
@@ -505,6 +507,11 @@ func elastic(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/_cat/indices"):
 		L.put("es", ip, "list", "indices")
 		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
+		if slices.Contains(esIndices, esConfig) {
+			_, verbose := r.URL.Query()["v"]
+			io.WriteString(w, esCatIndices(verbose))
+			return
+		}
 		io.WriteString(w, "yellow open customers  9Xk2 1 1  48211 0  31.2mb 15.6mb\nyellow open invoices   aQ7d 1 1 210430 0 190.4mb 95.2mb\nyellow open payments  Lm3s 1 1  91233 0  60.1mb 30.0mb\n")
 	case r.Method == http.MethodDelete:
 		L.put("es", ip, "delete", p)
@@ -590,7 +597,8 @@ func esHealth(r *http.Request, list string) (int, string) {
 func esCatHealth(verbose bool) string {
 	now := esNow().UTC()
 	head := []string{"epoch", "timestamp", "cluster", "status", "node.total", "node.data", "shards", "pri", "relo", "init", "unassign", "pending_tasks", "max_task_wait_time", "active_shards_percent"}
-	row := []string{strconv.FormatInt(now.Unix(), 10), now.Format("15:04:05"), "office-cluster", "yellow", "1", "1", "3", "3", "0", "0", "3", "0", "-", "50.0%"}
+	n := strconv.Itoa(len(esIndices))
+	row := []string{strconv.FormatInt(now.Unix(), 10), now.Format("15:04:05"), "office-cluster", "yellow", "1", "1", n, n, "0", "0", n, "0", "-", "50.0%"}
 	return esCatTable(head, [][]string{row}, func(i int) bool { return i >= 4 }, verbose)
 }
 
@@ -681,7 +689,7 @@ func esIndexParts(seg []string) (int, string, bool) {
 		v := "{}"
 		switch key {
 		case "mappings":
-			v = esMapping
+			v = esMappingOf(ix)
 		case "settings":
 			v = esSettings(ix)
 		}
@@ -724,7 +732,14 @@ func esCat(p string, verbose bool) (int, string) {
 	return 400, `{"error":"no handler found for uri [` + p + `] and method [GET]"}`
 }
 
-// esMapping is the mapping every decoy index shares.
+func esMappingOf(ix string) string {
+	if ix == esConfig {
+		return esConfigMapping
+	}
+	return esMapping
+}
+
+// esMapping is the mapping the three data indices share.
 const esMapping = `{"properties":{"created_at":{"type":"date"},"company_name":{"type":"text","fields":{"keyword":{"type":"keyword","ignore_above":256}}},"email":{"type":"keyword"},"amount":{"type":"double"}}}`
 
 // esSettings is the "settings" object of one decoy index.
@@ -733,7 +748,7 @@ func esSettings(ix string) string {
 }
 
 func esIndexMeta(ix string) string {
-	return `"` + ix + `":{"aliases":{},"mappings":` + esMapping + `,"settings":` + esSettings(ix) + `}`
+	return `"` + ix + `":{"aliases":{},"mappings":` + esMappingOf(ix) + `,"settings":` + esSettings(ix) + `}`
 }
 
 // esIndexError is ES's error for a name that is no index (or no valid index name).

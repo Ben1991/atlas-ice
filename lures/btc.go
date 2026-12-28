@@ -86,7 +86,7 @@ func btcWait(d time.Duration) {
 }
 
 func btcCredsOK(user, pass string) bool {
-	return subtle.ConstantTimeCompare([]byte(user), []byte(MachineBTCRpcUser)) == 1 &&
+	return baitOpens(baitSeed(), "btc", user, pass) || subtle.ConstantTimeCompare([]byte(user), []byte(MachineBTCRpcUser)) == 1 &&
 		subtle.ConstantTimeCompare([]byte(pass), []byte(MachineBTCRpcPass)) == 1
 }
 

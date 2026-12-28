@@ -190,7 +190,7 @@ func esReadParams(r *http.Request, body string) (esParams, error) {
 }
 
 // esPage builds the hits from position from on, across the indices in order.
-func esPage(names []string, from, size int) []esHitOut {
+func esPage(ip string, names []string, from, size int) []esHitOut {
 	hits := []esHitOut{}
 	pos := from
 	for _, ix := range names {
@@ -200,7 +200,7 @@ func esPage(names []string, from, size int) []esHitOut {
 			continue
 		}
 		for ; pos < n && len(hits) < size; pos++ {
-			hits = append(hits, esHitOut{ix, "_doc", esDocID(ix, pos), 1, esSource(ix, pos)})
+			hits = append(hits, esHitOut{ix, "_doc", esDocID(ix, pos), 1, esSourceFor(ip, ix, pos)})
 		}
 		pos = 0
 		if len(hits) == size {
@@ -243,7 +243,7 @@ func esIllegal(reason string) (int, string) {
 
 // esSearchReply answers _search on list (a path's index part, "" for all).
 // It returns the body and how many documents it handed out.
-func esSearchReply(r *http.Request, list, body string) (int, string, int) {
+func esSearchReply(r *http.Request, ip, list, body string) (int, string, int) {
 	if list == "" {
 		list = "_all"
 	}
@@ -261,7 +261,7 @@ func esSearchReply(r *http.Request, list, body string) (int, string, int) {
 		e := `{"type":"illegal_argument_exception","reason":"Result window is too large, from + size must be less than or equal to: [10000] but was [` + strconv.Itoa(p.from+p.size) + `]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting."}`
 		return 400, `{"error":{"root_cause":[` + e + `],"type":"search_phase_execution_exception","reason":"all shards failed","phase":"query","grouped":true,"failed_shards":[{"shard":0,"index":"` + names[0] + `","node":"Qh3vX8sLTzK1fN0aYw2bDg","reason":` + e + `}],"caused_by":` + e + `},"status":400}`, 0
 	}
-	out := esResult(names, p.from, p.size, p.exact)
+	out := esResult(ip, names, p.from, p.size, p.exact)
 	if p.scroll {
 		out.ScrollID = esScrollID(list, p.from+len(out.Hits.Hits), p.size)
 	}
@@ -269,7 +269,7 @@ func esSearchReply(r *http.Request, list, body string) (int, string, int) {
 	return 200, string(j), len(out.Hits.Hits)
 }
 
-func esResult(names []string, from, size int, exact bool) esSearchOut {
+func esResult(ip string, names []string, from, size int, exact bool) esSearchOut {
 	var out esSearchOut
 	out.Took = 2 + size/400
 	out.Shards = esShards{Total: len(names), Successful: len(names)}
@@ -278,7 +278,7 @@ func esResult(names []string, from, size int, exact bool) esSearchOut {
 	if !exact && total > esWindow {
 		out.Hits.Total.Value, out.Hits.Total.Relation = esWindow, "gte"
 	}
-	out.Hits.Hits = esPage(names, from, size)
+	out.Hits.Hits = esPage(ip, names, from, size)
 	if len(out.Hits.Hits) > 0 {
 		one := 1.0
 		out.Hits.MaxScore = &one
@@ -287,7 +287,7 @@ func esResult(names []string, from, size int, exact bool) esSearchOut {
 }
 
 // esScrollReply answers /_search/scroll: the next page of a scroll.
-func esScrollReply(r *http.Request, body string) (int, string, string, int) {
+func esScrollReply(r *http.Request, ip, body string) (int, string, string, int) {
 	id := r.URL.Query().Get("scroll_id")
 	if id == "" {
 		if rest := strings.TrimPrefix(strings.Trim(r.URL.Path, "/"), "_search/scroll"); rest != "" {
@@ -310,7 +310,7 @@ func esScrollReply(r *http.Request, body string) (int, string, string, int) {
 		code, b := esIllegal("Cannot parse scroll id")
 		return code, b, list, 0
 	}
-	out := esResult(names, pos, size, false)
+	out := esResult(ip, names, pos, size, false)
 	out.ScrollID = esScrollID(list, pos+len(out.Hits.Hits), size)
 	j, _ := json.Marshal(out)
 	return 200, string(j), list, len(out.Hits.Hits)
@@ -333,7 +333,7 @@ func esCountReply(list string) (int, string) {
 }
 
 // esGetDoc answers GET /<index>/_doc/<id>.
-func esGetDoc(ix, id string) (int, string) {
+func esGetDoc(ip, ix, id string) (int, string) {
 	if _, missing := esResolve(ix); missing != "" || strings.ContainsAny(ix, ",*") {
 		return esIndexError(ix)
 	}
@@ -356,12 +356,16 @@ func esGetDoc(ix, id string) (int, string) {
 		Term    int            `json:"_primary_term"`
 		Found   bool           `json:"found"`
 		Source  map[string]any `json:"_source"`
-	}{ix, "_doc", id, 1, n, 1, true, esSource(ix, n)})
+	}{ix, "_doc", id, 1, n, 1, true, esSourceFor(ip, ix, n)})
 	return 200, string(j)
 }
 
-// esBytes reads "15.6mb" as bytes.
+// esBytes reads "15.6mb" or "9.8kb" as bytes.
 func esBytes(s string) int64 {
+	if k, ok := strings.CutSuffix(s, "kb"); ok {
+		v, _ := strconv.ParseFloat(k, 64)
+		return int64(v * 1024)
+	}
 	v, _ := strconv.ParseFloat(strings.TrimSuffix(s, "mb"), 64)
 	return int64(v * 1024 * 1024)
 }
@@ -477,7 +481,7 @@ func esDataRoute(w http.ResponseWriter, r *http.Request, ip string) bool {
 			reply(200, `{"succeeded":true,"num_freed":1}`)
 			return true
 		}
-		code, body, lst, n := esScrollReply(r, readBody(r))
+		code, body, lst, n := esScrollReply(r, ip, readBody(r))
 		if n > 0 {
 			L.put("es", ip, "dump", lst+" "+strconv.Itoa(n)+" scroll")
 		} else {
@@ -485,7 +489,7 @@ func esDataRoute(w http.ResponseWriter, r *http.Request, ip string) bool {
 		}
 		reply(code, body)
 	case read && len(seg) <= 2 && last == "_search":
-		code, body, n := esSearchReply(r, list, readBody(r))
+		code, body, n := esSearchReply(r, ip, list, readBody(r))
 		if n > 0 {
 			L.put("es", ip, "dump", strings.ReplaceAll(firstNonEmpty(list, "_all"), " ", "")+" "+strconv.Itoa(n))
 		} else {
@@ -497,7 +501,7 @@ func esDataRoute(w http.ResponseWriter, r *http.Request, ip string) bool {
 		reply(esCountReply(list))
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && len(seg) == 3 && seg[1] == "_doc":
 		L.put("es", ip, "query", r.Method+" "+p)
-		code, body := esGetDoc(seg[0], seg[2])
+		code, body := esGetDoc(ip, seg[0], seg[2])
 		if code == 200 {
 			L.put("es", ip, "dump", seg[0]+" 1")
 		}
