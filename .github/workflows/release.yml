@@ -73,8 +73,8 @@ jobs:
           (cd brain && go vet ./... && go test ./...)
           (cd lures && go vet ./... && go test ./...)
           python3 -m unittest discover -s scripts -p 'test_*.py'
-          (cd upstream/beelzebub && go test ./internal/protocols/strategies/SSH/ ./internal/protocols/strategies/TELNET/)
-          (cd upstream/galah && CGO_ENABLED=1 go test -run AtlasClient ./internal/server/)
+          (cd upstream/beelzebub && go test ./internal/plugins/ ./internal/protocols/strategies/SSH/ ./internal/protocols/strategies/TELNET/)
+          (cd upstream/galah && CGO_ENABLED=1 go test -run Atlas ./internal/server/ ./pkg/llm/)
 
       - name: Build and package
         run: |

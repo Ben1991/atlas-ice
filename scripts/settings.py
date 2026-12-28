@@ -28,7 +28,7 @@ MAX_REQUEST = 16 * 1024
 BOOL = r"^(true|false)$"
 # name: (file, check) where check is a regex or (min, max) for integers
 FIELDS = {
-    "AI_PROVIDER": ("conf", r"^(deepseek|openai|ollama|none)$"),
+    "AI_PROVIDER": ("conf", r"^(deepseek|openai|claude|ollama|none)$"),
     "AI_MODEL": ("conf", r"^[A-Za-z0-9._:/-]{0,64}$"),
     "ALLOWLIST": ("conf", r"^[A-Za-z0-9.:/,-]{0,500}$"),
     "BAN_AFTER_CMDS": ("conf", (1, 100)),
@@ -215,6 +215,12 @@ def apply(p):
         merged = {**sec, **{k: v for k, v in clean.items() if FIELDS[k][0] == "secrets"}}
         if bool(merged.get("BAIT_AWS_KEY_ID")) != bool(merged.get("BAIT_AWS_SECRET")):
             raise ValueError("BAIT_AWS_KEY_ID and BAIT_AWS_SECRET go together: set both or neither")
+        prov, key = clean.get("AI_PROVIDER", conf.get("AI_PROVIDER", "deepseek")), merged.get("OPEN_AI_SECRET_KEY", "")
+        if ("AI_PROVIDER" in clean or "OPEN_AI_SECRET_KEY" in clean) and key and prov in ("deepseek", "openai", "claude"):
+            # one provider's key must not be sent to another
+            if (prov == "claude") != key.startswith("sk-ant-"):
+                raise ValueError("The API key belongs to another AI provider: enter the key of the one you chose "
+                                 "(a Claude key starts with sk-ant-)")
         if "AI_PROVIDER" in clean and clean["AI_PROVIDER"] != conf.get("AI_PROVIDER", "deepseek") and "AI_MODEL" not in clean:
             clean["AI_MODEL"] = ""  # the installer picks the new provider's default model
             clean["AI_VALIDATE"] = ""  # and recomputes the injection check for it

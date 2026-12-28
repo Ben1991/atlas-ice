@@ -13,7 +13,7 @@
 #   LURES (comma list of maze,wp,bait,es,eth,redis,telnet,mcp,ollama,vector,agentbait,docker,weblogic,pulsar,btc,smtp,pop3,imap,ftp,adb or none) BAIT_DOMAINS LURE_BAN
 #   HUMAN_BAN (true|false: ban humans on sight instead of letting them play) SESSION_IDLE_MIN (idle shell timeout)
 #   ABUSEIPDB_KEY (optional) ABUSEIPDB_AUTO (true|false)
-#   AI_PROVIDER (deepseek|openai|ollama|none) AI_MODEL OPEN_AI_SECRET_KEY (API key) OLLAMA_INSTALL (yes|no)
+#   AI_PROVIDER (deepseek|openai|claude|ollama|none) AI_MODEL OPEN_AI_SECRET_KEY (API key) OLLAMA_INSTALL (yes|no)
 set -Eeuo pipefail
 
 REPO="${ATLAS_REPO:-canardu1/atlas-ice}"
@@ -172,18 +172,21 @@ D_TBAN="${TARPIT_BAN:-$(getv TARPIT_BAN "$CONF")}"; D_TBAN="${D_TBAN:-false}"
 ask TARPIT_BAN "Also ban IPs that scan the tarpit? (false keeps more bots playing; true is stricter)" "$D_TBAN"
 ask ALLOWLIST "Never ban these (IPs, CIDRs or dynamic-DNS hostnames, comma separated)" "$D_ALLOW"
 # ----- AI behind the fake shell
-default_model() { case "$1" in openai) echo gpt-4o-mini ;; deepseek) echo deepseek-chat ;; ollama) echo qwen2.5:1.5b ;; *) echo "" ;; esac; }
+default_model() { case "$1" in openai) echo gpt-4o-mini ;; claude) echo claude-haiku-5-5 ;; deepseek) echo deepseek-chat ;; ollama) echo qwen2.5:1.5b ;; *) echo "" ;; esac; }
 while :; do
-  ask AI_PROVIDER "AI for the fake shell: deepseek (cheap), openai, ollama (local, free) or none" "$D_PROV"
+  ask AI_PROVIDER "AI for the fake shell: deepseek (cheap), openai, claude, ollama (local, free) or none" "$D_PROV"
   AI_PROVIDER="$(echo "$AI_PROVIDER" | tr '[:upper:]' '[:lower:]')"
-  case "$AI_PROVIDER" in deepseek|openai|ollama|none) break ;; esac
-  warn "Choose deepseek, openai, ollama or none."
-  [ "$TTY" -eq 1 ] || die "AI_PROVIDER must be deepseek, openai, ollama or none."
+  [ "$AI_PROVIDER" = anthropic ] && AI_PROVIDER=claude
+  case "$AI_PROVIDER" in deepseek|openai|claude|ollama|none) break ;; esac
+  warn "Choose deepseek, openai, claude, ollama or none."
+  [ "$TTY" -eq 1 ] || die "AI_PROVIDER must be deepseek, openai, claude, ollama or none."
 done
 [ "$AI_PROVIDER" != "$D_PROV" ] && D_MODEL=""   # provider changed: suggest its own model
 case "$AI_PROVIDER" in
-  openai|deepseek)
-    if [ "$AI_PROVIDER" = deepseek ]; then KEYNAME=DeepSeek; else KEYNAME=OpenAI; fi
+  openai|deepseek|claude)
+    case "$AI_PROVIDER" in deepseek) KEYNAME=DeepSeek ;; claude) KEYNAME=Claude ;; *) KEYNAME=OpenAI ;; esac
+    # a key saved for another provider is never offered, nor sent, to this one
+    case "$AI_PROVIDER:$D_KEY" in claude:|claude:sk-ant-*) ;; claude:*|*:sk-ant-*) D_KEY="" ;; esac
     ask_secret OPEN_AI_SECRET_KEY "$KEYNAME API key" "$D_KEY"
     [ -n "$OPEN_AI_SECRET_KEY" ] || warn "No API key: the fake shell will answer 'command not found' to everything." ;;
   *) OPEN_AI_SECRET_KEY="$D_KEY" ;;
@@ -252,7 +255,7 @@ LURE_BAN="${LURE_BAN:-$(getv LURE_BAN "$CONF")}"; LURE_BAN="${LURE_BAN:-true}"
 # It listens on 127.0.0.1 only: the bait web server hands it the paths no decoy
 # answers, at most GALAH_DAILY new paths a day and GALAH_IP_DAILY per IP (a path
 # already answered comes from Galah's cache, free). Reuses the shell's AI
-# provider: deepseek/openai -> provider "openai" + server URL, ollama -> ollama.
+# provider: deepseek/openai -> provider "openai" + server URL, claude -> anthropic, ollama -> ollama.
 D_GALAH="${GALAH:-$(getv GALAH "$CONF")}"
 case "$D_GALAH" in ""|false|no|off|0) D_GALAH=false ;; *) D_GALAH=true ;; esac  # older installs stored a binary path
 ask GALAH "Answer unknown web paths with Galah (an LLM)? true/false" "$D_GALAH"
@@ -418,7 +421,7 @@ for y in "$AIY" "$ETC/beelzebub/ssh-static.yaml"; do
   sed -i -E 's/^(deadlineTimeoutSeconds:) 900$/\1 3600/' "$y"
 done
 if [ "$AI_PROVIDER" != none ]; then
-  BZ_PROVIDER=openai; [ "$AI_PROVIDER" = ollama ] && BZ_PROVIDER=ollama
+  case "$AI_PROVIDER" in ollama) BZ_PROVIDER=ollama ;; claude) BZ_PROVIDER=anthropic ;; *) BZ_PROVIDER=openai ;; esac
   grep -q '^  host:' "$AIY" || sed -i -E 's|^(  llmModel:.*)$|\1\n  host: ""|' "$AIY"
   # configs from before v1.3.0: old LLM rate limit, no hardware facts in the prompt
   sed -i -E 's/^(  rateLimitRequests:) 10$/\1 30/' "$AIY"
@@ -490,6 +493,7 @@ if [ "$GALAH_ON" = true ]; then
   case "$AI_PROVIDER" in
     ollama)   G_PROV=ollama;  G_URL="http://127.0.0.1:11434" ;;
     deepseek) G_PROV=openai;  G_URL="https://api.deepseek.com/v1" ;;
+    claude)   G_PROV=anthropic; G_URL="" ;;
     *)        G_PROV=openai;  G_URL="" ;;
   esac
   printf '%s\n' "LLM_PROVIDER=$G_PROV" "LLM_MODEL=$AI_MODEL" "LLM_API_KEY=$OPEN_AI_SECRET_KEY" "LLM_SERVER_URL=$G_URL" > "$ETC/galah.env"
@@ -797,7 +801,7 @@ done
 [ "$UPGRADE" -eq 1 ] && { info "Updated to $ATLAS_VERSION."; exit 0; }
 
 NOKEY=""
-case "$AI_PROVIDER" in openai|deepseek) [ -n "$OPEN_AI_SECRET_KEY" ] || NOKEY="  (no API key: it answers 'command not found')" ;; esac
+case "$AI_PROVIDER" in openai|deepseek|claude) [ -n "$OPEN_AI_SECRET_KEY" ] || NOKEY="  (no API key: it answers 'command not found')" ;; esac
 cat <<EOF
 
 ${c_cyan}=============================== ATLAS//ICE is live ===============================${c_off}

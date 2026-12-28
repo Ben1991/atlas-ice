@@ -1,0 +1,191 @@
+diff --git a/pkg/llm/anthropic.go b/pkg/llm/anthropic.go
+index eba7651..817372b 100644
+--- a/pkg/llm/anthropic.go
++++ b/pkg/llm/anthropic.go
+@@ -1,24 +1,129 @@
+ package llm
+ 
+ import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
+ 	"fmt"
++	"io"
++	"net/http"
++	"strings"
++	"time"
+ 
+ 	"github.com/tmc/langchaingo/llms"
+-	"github.com/tmc/langchaingo/llms/anthropic"
+ )
+ 
++// ATLAS//ICE: a small client of the Messages API in place of langchaingo's, which takes the
++// first block for the answer (current models start with a thinking block) and stops at 256 tokens.
++const (
++	anthropicBaseURL   = "https://api.anthropic.com/v1"
++	anthropicVersion   = "2026-10-21"
++	anthropicMaxTokens = 8192
++)
++
++type anthropicModel struct {
++	model, key, url string
++	client          *http.Client
++}
++
+ func initAnthropicClient(config Config) (llms.Model, error) {
+ 	if config.APIKey == "" {
+ 		return nil, fmt.Errorf("API key is required")
+ 	}
+-	opts := []anthropic.Option{
+-		anthropic.WithModel(config.Model),
+-		anthropic.WithToken(config.APIKey),
+-		anthropic.WithBaseURL(config.ServerURL),
++	base := strings.TrimSuffix(config.ServerURL, "/")
++	if base == "" {
++		base = anthropicBaseURL
++	}
++	return &anthropicModel{model: config.Model, key: config.APIKey, url: base + "/messages",
++		client: &http.Client{Timeout: 60 * time.Second}}, nil
++}
++
++func (m *anthropicModel) Call(ctx context.Context, prompt string, options ...llms.CallOption) (string, error) {
++	return llms.GenerateFromSinglePrompt(ctx, m, prompt, options...)
++}
++
++// GenerateContent ignores the sampling options: current Claude models refuse them.
++func (m *anthropicModel) GenerateContent(ctx context.Context, messages []llms.MessageContent, _ ...llms.CallOption) (*llms.ContentResponse, error) {
++	type msg struct {
++		Role    string `json:"role"`
++		Content string `json:"content"`
++	}
++	body := map[string]any{"model": m.model, "max_tokens": anthropicMaxTokens}
++	var system string
++	var msgs []msg
++	for _, c := range messages {
++		var text strings.Builder
++		for _, p := range c.Parts {
++			t, ok := p.(llms.TextContent)
++			if !ok {
++				return nil, fmt.Errorf("unsupported content: %T", p)
++			}
++			text.WriteString(t.Text)
++		}
++		switch c.Role {
++		case llms.ChatMessageTypeSystem:
++			system += text.String()
++		case llms.ChatMessageTypeAI:
++			msgs = append(msgs, msg{"assistant", text.String()})
++		default:
++			msgs = append(msgs, msg{"user", text.String()})
++		}
++	}
++	body["messages"] = msgs
++	if system != "" {
++		body["system"] = system
++	}
++	// the 4.5 models have no effort setting
++	if !strings.HasPrefix(m.model, "claude-haiku-4") && !strings.HasPrefix(m.model, "claude-sonnet-4-5") {
++		body["output_config"] = map[string]string{"effort": "low"}
++	}
++	raw, err := json.Marshal(body)
++	if err != nil {
++		return nil, err
++	}
++	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.url, bytes.NewReader(raw))
++	if err != nil {
++		return nil, err
++	}
++	req.Header.Set("content-type", "application/json")
++	req.Header.Set("x-api-key", m.key)
++	req.Header.Set("anthropic-version", anthropicVersion)
++	resp, err := m.client.Do(req)
++	if err != nil {
++		return nil, err
++	}
++	defer resp.Body.Close()
++	raw, err = io.ReadAll(io.LimitReader(resp.Body, 4<<20))
++	if err != nil {
++		return nil, err
++	}
++	var out struct {
++		Content []struct {
++			Type string `json:"type"`
++			Text string `json:"text"`
++		} `json:"content"`
++		StopReason string `json:"stop_reason"`
++		Error      struct {
++			Type    string `json:"type"`
++			Message string `json:"message"`
++		} `json:"error"`
++	}
++	err = json.Unmarshal(raw, &out)
++	if resp.StatusCode != http.StatusOK {
++		return nil, fmt.Errorf("claude answered %d %s: %s", resp.StatusCode, out.Error.Type, out.Error.Message)
+ 	}
+-	m, err := anthropic.New(opts...)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	return m, nil
++	if out.StopReason == "refusal" {
++		return nil, errors.New("claude declined to answer")
++	}
++	var text strings.Builder
++	for _, c := range out.Content {
++		if c.Type == "text" {
++			text.WriteString(c.Text)
++		}
++	}
++	return &llms.ContentResponse{Choices: []*llms.ContentChoice{{Content: text.String(), StopReason: out.StopReason}}}, nil
+ }
+diff --git a/pkg/llm/atlas_anthropic_test.go b/pkg/llm/atlas_anthropic_test.go
+new file mode 100644
+index 0000000..228e466
+--- /dev/null
++++ b/pkg/llm/atlas_anthropic_test.go
+@@ -0,0 +1,44 @@
++package llm
++
++import (
++	"context"
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/tmc/langchaingo/llms"
++)
++
++func TestAtlasClaude(t *testing.T) {
++	answer := `{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"{\"headers\":{\"Content-Type\":\"text/html\"},\"body\":\"hi\"}"}],"stop_reason":"end_turn"}`
++	var in map[string]any
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		in = nil
++		json.NewDecoder(r.Body).Decode(&in)
++		if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "sk-ant-test" || r.Header.Get("anthropic-version") == "" || in["temperature"] != nil {
++			w.WriteHeader(400)
++			w.Write([]byte(`{"error":{"type":"invalid_request_error","message":"bad"}}`))
++			return
++		}
++		w.Write([]byte(answer))
++	}))
++	defer srv.Close()
++	m, err := New(context.Background(), Config{Provider: "anthropic", Model: "claude-haiku-5-5", APIKey: "sk-ant-test", ServerURL: srv.URL + "/v1"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	msgs := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeSystem, "be a server"), llms.TextParts(llms.ChatMessageTypeHuman, "GET /")}
++	got, err := GenerateLLMResponse(context.Background(), m, 1, msgs)
++	if err != nil || !strings.Contains(got, `"body":"hi"`) {
++		t.Fatalf("%q %v", got, err)
++	}
++	if in["system"] != "be a server" || len(in["messages"].([]any)) != 1 {
++		t.Fatalf("request %v", in)
++	}
++	answer = `{"content":[],"stop_reason":"refusal"}`
++	if _, err := GenerateLLMResponse(context.Background(), m, 1, msgs); err == nil || !strings.Contains(err.Error(), "declined") {
++		t.Fatalf("refusal: %v", err)
++	}
++}

@@ -1,4 +1,4 @@
-# ATLAS//ICE fake SSH shell, answered by an LLM (OpenAI, DeepSeek or a local Ollama).
+# ATLAS//ICE fake SSH shell, answered by an LLM (DeepSeek, OpenAI, Claude or a local Ollama).
 # The API key comes from OPEN_AI_SECRET_KEY in /etc/atlas-ice/secrets.env.
 # Edit /etc/atlas-ice/beelzebub/ssh-ai.yaml freely: the installer keeps your edits and
 # only rewrites the lines it manages (address, llmProvider, llmModel, host,
