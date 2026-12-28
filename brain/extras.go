@@ -7,9 +7,11 @@ package main
 import (
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"math"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -51,6 +53,7 @@ type Profile struct {
 	Downloaders  []string `json:"downloaders,omitempty"`  // curl/wget renamed to dodge rules (cd1, wd1)
 	Tools        []string `json:"tools,omitempty"`        // known programs it runs (tools.go)
 	SecondHost   bool     `json:"secondHost,omitempty"`   // got onto the second fake server
+	ThirdHost    bool     `json:"thirdHost,omitempty"`    // got onto the third
 	FwAllowed    []string `json:"fwAllowed,omitempty"`    // addresses it let in through the fake firewall
 	FwLocked     bool     `json:"fwLocked,omitempty"`     // closed that firewall to everyone else
 	HPCheckAt    int      `json:"hpCheckAt,omitempty"`    // commands typed when it first looked for a honeypot
@@ -603,8 +606,13 @@ func wallView(w *Wall, public bool) map[string]any {
 	if w == nil {
 		return nil
 	}
-	cmds := top(w.Commands, 5)
-	cre := creative(w.Commands)
+	typed := w.Commands
+	if public {
+		typed = maps.Clone(typed)
+		maps.DeleteFunc(typed, func(c string, _ int) bool { return reThirdCmd.MatchString(c) })
+	}
+	cmds := top(typed, 5)
+	cre := creative(typed)
 	if public {
 		for i := range cmds {
 			cmds[i].K = sanitize(cmds[i].K)
@@ -696,7 +704,7 @@ func cardView(p *Profile, public bool) map[string]any {
 		"logins": p.Logins, "cmds": p.Cmds}
 	if public {
 		c["ip"] = maskIP(p.IP)
-		c["sample"] = sanitizeAll(p.Sample)
+		c["sample"] = sanitizeAll(slices.DeleteFunc(slices.Clone(p.Sample), reThirdCmd.MatchString))
 	} else {
 		c["ip"], c["sample"], c["passwords"], c["client"] = p.IP, p.Sample, p.Passwords, p.Client
 	}

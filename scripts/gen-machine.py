@@ -294,7 +294,8 @@ def ps_rows():
         ("root", 3010, "0.0", "0.0", 220400, 9800, "?", "Ssl", "Nov02", "4:31", "python3 /usr/bin/unattended-upgrade-shutdown --wait-for-signal"),
         ("root", 3355, "0.0", "0.0", 21412, 4372, "?", "Ss", "Dec13", "0:00", "sshd: admin [priv]"),
         ("admin", 3411, "0.0", "0.0", 22640, 5512, "?", "S", "Dec13", "0:00", "sshd: admin@pts/0"),
-        ("admin", 3412, "0.0", "0.0", 10212, 4988, "pts/0", "Ss+", "Dec13", "0:00", "-bash"),
+        ("admin", 3412, "0.0", "0.0", 10212, 4988, "pts/0", "Ss", "Dec13", "0:00", "-bash"),
+        ("admin", 3427, "0.0", "0.0", 17764, 7204, "pts/0", "S+", "Dec13", "0:00", "ssh backup@10.20.0.12"),
         ("root", 4102, "0.0", "0.0", 21412, 4300, "?", "Ss", "08:14", "0:00", "sshd: root [priv]"),
         ("root", 4210, "0.0", "0.0", 21420, 4410, "?", "Ss", "09:41", "0:00", "sshd: [net]"),
         ("root", 4211, "0.0", "0.0", 22680, 5520, "?", "R", "09:41", "0:00", "sshd: root@{{tty}}"),
@@ -380,7 +381,7 @@ H(r"^uptime(\s*\|\s*grep -o? ?'?(up [^,']+)'?)?(\s+2>\s*/dev/null)?\s*$",
 H(r"^w(\s+2>\s*/dev/null)?\s*$",
   " {{now_hms}} up {{up_dh}},  2 users,  load average: {{load1}}, {{load5}}, {{load15}}\n"
   "USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT\n"
-  "admin    pts/0    10.20.6.41       Dec13    2days  0.02s  0.02s -bash\n"
+  "admin    pts/0    10.20.6.41       Dec13    2days  0.03s  0.01s ssh backup@10.20.0.12\n"
   "{{user}}     {{tty}}    {{ip}}    {{login_hm}}     0.00s  0.02s  0.00s w")
 H(r"^who(\s+2>\s*/dev/null)?\s*$",
   "admin    pts/0        2026-12-13 22:51 (10.20.6.41)\n"
@@ -925,12 +926,12 @@ H(r"^cat /etc/passwd(\s+2>\s*/dev/null)?\s*$",
 H(r"^cat /etc/group\s*\|\s*grep .*(sudo|docker|admin).*$", "sudo:x:27:admin\ndocker:x:999:admin\nadmin:x:1000:")
 H(r"^cat ~/.bash_history(\s+2>\s*/dev/null)?\s*$",
   "apt update && apt upgrade -y\nsystemctl restart ollama\nnvidia-smi\ncd /srv/invoices && ls -la\n"
-  "rsync -avz /srv/invoices/ backup@10.20.0.12:/backup/invoices/\nsudo journalctl -u nginx --since today\n"
+  "rsync -avz /srv/invoices/ backup@10.20.0.12:/backup/invoices/\nssh backup@10.20.0.12\nsudo journalctl -u nginx --since today\n"
   "docker ps\nvi /etc/nginx/sites-available/tools.conf\nsystemctl reload nginx\nexit")
 H(r"^history(\s+2>\s*/dev/null)?\s*$",
   "    1  apt update && apt upgrade -y\n    2  systemctl restart ollama\n    3  nvidia-smi\n"
   "    4  cd /srv/invoices && ls -la\n    5  rsync -avz /srv/invoices/ backup@10.20.0.12:/backup/invoices/\n"
-  "    6  docker ps\n    7  exit")
+  "    6  ssh backup@10.20.0.12\n    7  docker ps\n    8  exit")
 H(r"^history -c$", "")
 
 # ---------- billing bait facts kept from the previous recon block ----------

@@ -30,7 +30,7 @@ type LiveSession struct {
 	Human    bool     `json:"human,omitempty"`    // looks like a person, not a bot
 	HumanWhy []string `json:"humanWhy,omitempty"` // why we think so
 	Ban      *banStat `json:"ban,omitempty"`
-	At       string   `json:"at,omitempty"` // user@host while on the second fake server
+	At       string   `json:"at,omitempty"` // user@host while on a fake server behind the first
 }
 
 // outMax is the most bytes of one command's output kept for the live view, the

@@ -88,12 +88,30 @@ func maskShellText(s string, hosts []string, n int) string {
 }
 
 func publicCmds(c []Cmd) []Cmd {
-	out := make([]Cmd, len(c))
-	for i, x := range c {
+	out := make([]Cmd, 0, len(c))
+	for _, x := range c {
+		if reThirdHost.MatchString(x.Host + "\n" + x.Cmd + "\n" + x.Out) {
+			continue
+		}
 		h := downloadHosts(x.Cmd + "\n" + x.Out) // a printed script can name hosts too
-		out[i] = Cmd{Cmd: maskShellText(x.Cmd, h, 120), Out: maskShellText(x.Out, h, 300), Host: x.Host, Ice: quipPublic(x.Ice)}
+		out = append(out, Cmd{Cmd: maskShellText(x.Cmd, h, 120), Out: maskShellText(x.Out, h, 300), Host: x.Host, Ice: quipPublic(x.Ice)})
 	}
 	return out
+}
+
+// reThirdHost finds the third fake server: how to get there, and what is typed on it,
+// stay off the public page.
+var reThirdHost = regexp.MustCompile(`\bvault-01\b|\b10\.20\.0\.21\b`)
+
+// reThirdCmd does the same for a command whose server is not known any more.
+var reThirdCmd = regexp.MustCompile(reThirdHost.String() + `|\bvault\s+(status|operator|kv|login|read|list|token|secrets)\b|\bunseal\b`)
+
+// shellKind makes private the event of a command that names it, or was typed on it.
+func shellKind(host, cmd string) string {
+	if reThirdHost.MatchString(host + "\n" + cmd) {
+		return "floor"
+	}
+	return ""
 }
 
 // publicID hides a session id (one-off ids carry the IP) behind a keyed hash.
@@ -108,6 +126,9 @@ func (b *brain) publicLiveView() []LiveSession {
 	l := b.liveView()
 	for i := range l {
 		l[i].ID, l[i].IP, l[i].Client, l[i].Cmds = b.publicID(l[i].ID), maskIP(l[i].IP), "", publicCmds(l[i].Cmds)
+		if reThirdHost.MatchString(l[i].At) {
+			l[i].At = ""
+		}
 	}
 	return l
 }

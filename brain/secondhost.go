@@ -7,20 +7,23 @@ import (
 	"time"
 )
 
-// The second fake server (nas-01) and the fake firewall. What a visitor did
+// The fake servers behind the first (nas-01, vault-01) and the fake firewall. What a visitor did
 // there is not in the text of a command: the shell says it in the event's
-// Metadata (patches 0018 and 0019).
+// Metadata (patches 0018, 0019 and 0029).
 
-// nasBanAfter is how many commands somebody who got onto the second server may
+// nasBanAfter is how many commands somebody who got onto another server may
 // type before the ban that cuts a session short. The one at its end is the same
 // for everybody.
 const nasBanAfter = 200
 
 const fwAllowedMax = 16 // addresses kept per attacker
 
-var reShellHost = regexp.MustCompile(`^(?:root|backup)@nas-01$`)
+var reShellHost = regexp.MustCompile(`^(?:(?:root|backup)@nas-01|ops@vault-01)$`)
 
-// shellHost is user@host when a command was typed on the second server.
+// movedOn is what the feed says of whoever gets onto a floor (floors.go).
+var movedOn = []string{"", "moved on to the second fake server (nas-01)", "moved on to the third fake server (vault-01)"}
+
+// shellHost is user@host when a command was typed on a server behind the first.
 func shellHost(s string) string {
 	if reShellHost.MatchString(s) {
 		return s
@@ -28,7 +31,7 @@ func shellHost(s string) string {
 	return ""
 }
 
-// onSecondHost: this IP got there, in a session still open or with one-off
+// onSecondHost: this IP got onto one of them, in a session still open or with one-off
 // commands. Call with b.mu held.
 func (b *brain) onSecondHost(ip string) bool {
 	for _, s := range b.sessions {
@@ -56,11 +59,22 @@ func (b *brain) shellFacts(ip string, m map[string]string) {
 	}
 	p, g := b.profile(ip), b.game()
 	now := time.Now().UTC().Format(time.RFC3339)
-	if m["reached"] != "" && !p.SecondHost {
-		p.SecondHost = true
-		g.SecondHosts++
-		p.beat(now, "moved on to the second fake server (nas-01)")
-		b.event(2, ip, "moved on to the second fake server (nas-01)")
+	switch n := floorOf("@" + m["reached"]); {
+	case n == 2:
+		b.floorSeen(ip, n, time.Now())
+		if !p.SecondHost {
+			p.SecondHost = true
+			g.SecondHosts++
+			p.beat(now, movedOn[1])
+			b.event(2, ip, movedOn[1])
+		}
+	case n == 3: // told to the private page only: whoever reads the other would know where to go
+		b.floorSeen(ip, n, time.Now())
+		if !p.ThirdHost {
+			p.ThirdHost = true
+			g.ThirdHosts++
+			b.eventK(2, ip, movedOn[2], "floor")
+		}
 	}
 	for _, a := range strings.Fields(m["fw_allow"]) {
 		if x, err := netip.ParseAddr(a); err == nil && a != ip {

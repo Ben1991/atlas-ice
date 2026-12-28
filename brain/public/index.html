@@ -1206,7 +1206,7 @@ const draw=()=>{
 const feed=$('feed');
 // evLabel: kinded events are our own actions (reports, unbans, errors), labeled
 // apart from the attack stages so "reported to AbuseIPDB" cannot pass for a ban.
-const evLabel=e=>{const k={canary:['Stolen key','s3'],thread:['Came back','s3'],report:['Report','srep'],unban:['Unban','srep'],error:['Error','s3']}[e.kind];
+const evLabel=e=>{const k={canary:['Stolen key','s3'],thread:['Came back','s3'],floor:['Third floor','s3'],report:['Report','srep'],unban:['Unban','srep'],error:['Error','s3']}[e.kind];
   if(k)return k;const st=Math.min(3,Math.max(1,+e.stage||1));return[ST[st-1][0],'s'+st]};
 const line=e=>{
   const [lab,cls]=evLabel(e);
@@ -1243,7 +1243,7 @@ const onEvent=(e,count)=>{
 /* ---------- replay shell ---------- */
 // where a command was typed: the first fake server, or user@host on the second
 const promptOf=h=>h?h+(h.startsWith('root@')?':~# ':':~$ '):'root@backup-office:~# ';
-const DEMO_REPLAY=[{cmd:'uname -a',ice:"small talk. nobody ever asks how the server is feeling.",out:'Linux backup-office 5.15.0-91-generic x86_64 GNU/Linux'},{cmd:'ls /srv/invoices',ice:"customer data. the customers are imaginary too.",out:'2024_Q1.zip  2024_Q2.zip  vip_clients.xlsx  bank_credentials.txt'},{cmd:'ps aux',ice:"roll call. everyone here is an actor.",out:'USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.0 169456 13240 ?        Ss   Nov02   0:12 /sbin/init\nroot         412  0.0  0.0  72344  6100 ?        Ss   Nov02   0:03 /usr/sbin/sshd -D\nroot         558  0.2  0.9 4023124 61720 ?      Ssl  Nov02  11:40 /usr/bin/dockerd\nroot         601  0.1  0.6 2210312 42988 ?      Ssl  Nov02   7:12 /usr/bin/containerd\nroot         890  0.0  0.0  18104  3420 ?        Ss   Nov02   0:01 /usr/sbin/cron -f\nroot        1034  0.0  0.3  98652 24744 ?        Ssl  Nov02   0:44 /usr/lib/postgresql/15/bin/postgres\nroot        1201  0.4  1.2 1888300 81230 ?      Ssl  Nov02  19:02 /usr/bin/qdrant\nroot        1440  0.0  0.0  44716  5210 ?        Ss   Nov02   0:00 /usr/sbin/nginx -g daemon off;\nroot        1502  0.0  0.1  88220 11840 ?        Sl   Nov02   0:11 nvidia-persistenced --persistence-mode\nollama      2088  0.6  3.4 7102112 229984 ?     Ssl  Nov02  42:17 /usr/local/bin/ollama serve\nroot        3355  0.0  0.0  21412  4372 ?        Ss   08:14   0:00 sshd: admin [priv]\nadmin       3411  0.0  0.0  22640  5512 ?        S    08:14   0:00 sshd: admin@pts/2\nadmin       3412  0.0  0.0  10212  4988 pts/2    Ss   08:14   0:00 -bash\nroot        3990  0.0  0.0  21412  4336 ?        Ss   09:41   0:00 sshd: unknown [priv]\nroot        3991  0.0  0.0   8256  1244 ?        S    09:41   0:00 sshd: [net]'},{cmd:'cat /srv/invoices/bank_credentials.txt',ice:"it is robbing people who don't exist.",out:'office home banking - user: accounting  pass: Spr1ngtime!2024'},{cmd:'ssh backup@10.20.0.12',ice:"it found a second server. that one is ours too.",out:'Last login: Tue Dec 22 03:00:02 2026 from 10.20.4.15'},{host:'backup@nas-01',cmd:'ls /backup/keys',out:'README.txt  offline-2025.gpg  offline-2026.gpg  vault-01.pub'},{host:'backup@nas-01',cmd:'exit',out:'logout\nConnection to 10.20.0.12 closed.'},{cmd:'wget http://xx.xx.xx.xx/xmrig.sh',ice:"mining coins on a CPU made of text.",out:'Connecting... 0.3 KB/s  [=>        ] 2%  ETA 6h 12m'},{cmd:'sudo su',out:'[sudo] password for admin: \nSorry, try again.'}];
+const DEMO_REPLAY=[{cmd:'uname -a',ice:"small talk. nobody ever asks how the server is feeling.",out:'Linux backup-office 5.15.0-91-generic x86_64 GNU/Linux'},{cmd:'ls /srv/invoices',ice:"customer data. the customers are imaginary too.",out:'2024_Q1.zip  2024_Q2.zip  vip_clients.xlsx  bank_credentials.txt'},{cmd:'ps aux',ice:"roll call. everyone here is an actor.",out:'USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.0 169456 13240 ?        Ss   Nov02   0:12 /sbin/init\nroot         412  0.0  0.0  72344  6100 ?        Ss   Nov02   0:03 /usr/sbin/sshd -D\nroot         558  0.2  0.9 4023124 61720 ?      Ssl  Nov02  11:40 /usr/bin/dockerd\nroot         601  0.1  0.6 2210312 42988 ?      Ssl  Nov02   7:12 /usr/bin/containerd\nroot         890  0.0  0.0  18104  3420 ?        Ss   Nov02   0:01 /usr/sbin/cron -f\nroot        1034  0.0  0.3  98652 24744 ?        Ssl  Nov02   0:44 /usr/lib/postgresql/15/bin/postgres\nroot        1201  0.4  1.2 1888300 81230 ?      Ssl  Nov02  19:02 /usr/bin/qdrant\nroot        1440  0.0  0.0  44716  5210 ?        Ss   Nov02   0:00 /usr/sbin/nginx -g daemon off;\nroot        1502  0.0  0.1  88220 11840 ?        Sl   Nov02   0:11 nvidia-persistenced --persistence-mode\nollama      2088  0.6  3.4 7102112 229984 ?     Ssl  Nov02  42:17 /usr/local/bin/ollama serve\nroot        3355  0.0  0.0  21412  4372 ?        Ss   08:14   0:00 sshd: admin [priv]\nadmin       3411  0.0  0.0  22640  5512 ?        S    08:14   0:00 sshd: admin@pts/2\nadmin       3412  0.0  0.0  10212  4988 pts/2    Ss   08:14   0:00 -bash\nroot        3990  0.0  0.0  21412  4336 ?        Ss   09:41   0:00 sshd: unknown [priv]\nroot        3991  0.0  0.0   8256  1244 ?        S    09:41   0:00 sshd: [net]'},{cmd:'cat /srv/invoices/bank_credentials.txt',ice:"it is robbing people who don't exist.",out:'office home banking - user: accounting  pass: Spr1ngtime!2024'},{cmd:'ssh backup@10.20.0.12',ice:"it found a second server. that one is ours too.",out:'Last login: Tue Dec 22 03:00:02 2026 from 10.20.4.15'},{host:'backup@nas-01',cmd:'ls /backup/keys',out:'README.txt  offline-2025.gpg  offline-2026.gpg'},{host:'backup@nas-01',cmd:'exit',out:'logout\nConnection to 10.20.0.12 closed.'},{cmd:'wget http://xx.xx.xx.xx/xmrig.sh',ice:"mining coins on a CPU made of text.",out:'Connecting... 0.3 KB/s  [=>        ] 2%  ETA 6h 12m'},{cmd:'sudo su',out:'[sudo] password for admin: \nSorry, try again.'}];
 let replay=DEMO_REPLAY,replayIp='',gen=0;
 const term=$('term');
 // new lines keep the shell at the bottom, unless the reader scrolled up to read
@@ -1393,7 +1393,7 @@ Object.assign(IC,{paranoid:IC.not_today,keyring:IC.key_keeper,ai_hunters:IC.expl
   atlas:IC.globetrotter,glacier:IC.wall_of_ice,permafrost:IC.wall_of_ice,storyteller:IC.chatterbox,time_thief:IC.stolen_time,
   iron_will:IC.week_streak,graveyard:IC.night_shift,minotaur:IC.hourglass,poacher:IC.bait,ghost_shell:IC.chatterbox,
   eternal_sleep:IC.night_shift,bestiary_master:IC.first_blood,slow_mirror:IC.hourglass,buffering:IC.hourglass,lost_archive:IC.explorer,
-  patience:IC.stolen_time,sisyphus:IC.stolen_time,second_floor:IC.explorer,locked_out:IC.lock,key_used:IC.key_keeper,key_traced:IC.key_keeper,ariadne:IC.key_keeper});
+  patience:IC.stolen_time,sisyphus:IC.stolen_time,second_floor:IC.explorer,third_floor:IC.explorer,locked_out:IC.lock,key_used:IC.key_keeper,key_traced:IC.key_keeper,ariadne:IC.key_keeper});
 const TRAPS={tarpit:['Tarpit','var(--yellow)'],ssh:['AI shell (SSH)','var(--violet)'],telnet:['Fake router (Telnet)','var(--accent)']};
 const SRC=[['tarpit','Minutes in the tarpit','1 XP/min','var(--yellow)'],['shell','AI shell commands','5 XP','var(--violet)'],['bans','Bans','25 XP','var(--red)'],
   ['countries','New countries','40 XP','var(--accent)'],['lures','Decoys','per bait','var(--pink)'],['streak','Streak bonus','daily','var(--dim)'],['bonus','Achievements and challenges','','var(--green)']];
@@ -1988,7 +1988,7 @@ const drawDossier=d=>{
     <div class="dstats"${d.seenOnly?' hidden':''}><div><strong>${d.tarpitSec?dur(d.tarpitSec):'–'}</strong>in the tarpit</div><div><strong>${it(d.logins)}</strong>login attempts</div><div><strong>${it(d.cmds)}</strong>commands</div>
     <div><strong>${it((d.timeline||[]).length)}</strong>events</div><div><strong>${ago(d.first)}</strong>first seen</div><div><strong>${ago(d.last)}</strong>last seen</div></div>
     <div class="dflags">${d.ban&&d.ban.active?`<span class="dflag red">Banned${d.ban.left?` · ${esc(d.ban.left)} left`:''}${d.ban.scenario?` · ${esc(d.ban.scenario)}`:''}</span>`:d.banned?'<span class="dflag red">Banned on every port</span>':''}${d.reported?`<span class="dflag gr">Reported to AbuseIPDB ${ago(d.reported)}${d.abuseScore?` · confidence ${d.abuseScore}%`:''}</span>`:''}
-    ${(d.human||[]).length?`<span class="dflag yl">Human: ${esc(d.human.join('; '))}</span>`:''}${d.family?`<span class="dflag pk">Family: ${esc(d.family.name)} · ${it(d.family.size)} attackers</span>`:''}${(d.tools||[]).map(t=>`<span class="dflag pk">Program: ${esc(t)}</span>`).join('')}${(d.tags||[]).filter(t=>t!==d.species).map(t=>`<span class="dflag">${esc(t)}</span>`).join('')}${d.client?`<span class="dflag">${esc(d.client)}</span>`:''}</div>
+    ${d.reached?`<span class="dflag yl">Got as far as ${esc(d.reached)}, one of the fake servers</span>`:''}${(d.human||[]).length?`<span class="dflag yl">Human: ${esc(d.human.join('; '))}</span>`:''}${d.family?`<span class="dflag pk">Family: ${esc(d.family.name)} · ${it(d.family.size)} attackers</span>`:''}${(d.tools||[]).map(t=>`<span class="dflag pk">Program: ${esc(t)}</span>`).join('')}${(d.tags||[]).filter(t=>t!==d.species).map(t=>`<span class="dflag">${esc(t)}</span>`).join('')}${d.client?`<span class="dflag">${esc(d.client)}</span>`:''}</div>
     ${(d.intents||[]).length?`<p class="dgoal">What it was after: ${d.intents.map(x=>`<b>${esc(x)}</b>`).join(' · ')}</p>`:''}
     <div class="dgrid">
       <section><h4>Timeline</h4><ul class="dtl">${(d.timeline||[]).map(x=>`<li><time datetime="${esc(x.t)}">${esc(new Date(x.t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</time><span>${esc(x.msg)}</span></li>`).join('')||'<li><span></span><span>Nothing recorded yet.</span></li>'}</ul></section>
@@ -2129,7 +2129,7 @@ for(const id of ['logStage','logDay'])$(id).addEventListener('change',()=>loadLo
 $('logMore').addEventListener('click',()=>loadLog(true));
 $('logX').addEventListener('click',closeLog);
 $('logv').addEventListener('click',e=>{if(e.target.id==='logv')closeLog()});
-addEventListener('hashchange',()=>{if(location.hash==='#log')openLog()});
+addEventListener('hashchange',()=>{openHash()});
 $('logLink').addEventListener('click',e=>{e.preventDefault();history.replaceState(null,'','#log');openLog()});
 
 // report() and ban() are separate steps: a report only tells AbuseIPDB, a ban
@@ -2191,7 +2191,9 @@ const openDossier=async ip=>{
   if(!d)d=LIVE?{ip,name:'No data for this IP',species:'Unknown',rarity:'common',seenOnly:true,timeline:[],node:''}:demoDossier(ip);
   DOS=d;drawDossier(d);$('dos').hidden=false;document.body.style.overflow='hidden';$('dosX').focus();
 };
-const closeDossier=()=>{$('dos').hidden=true;document.body.style.overflow=logOpen()?'hidden':'';DOS=null;if(dosBack&&dosBack.focus)dosBack.focus()};
+// ICE City links here: #ip=<address> opens a dossier, #log the full log
+const openHash=()=>{const m=location.hash.match(/^#ip=([\da-f.:]+)$/i);if(m)openDossier(m[1]);else if(location.hash==='#log')openLog()};
+const closeDossier=()=>{if(location.hash.startsWith('#ip='))history.replaceState(null,'',location.pathname+location.search);$('dos').hidden=true;document.body.style.overflow=logOpen()?'hidden':'';DOS=null;if(dosBack&&dosBack.focus)dosBack.focus()};
 document.addEventListener('click',async e=>{
   if(e.target.id==='dos'||e.target.id==='dosX')return closeDossier();
   if(e.target.id==='dosPrint')return print();
@@ -2413,7 +2415,7 @@ const live=st=>{
     $('note').textContent='A real server, live. Every attack shown here hit a trap.'}
   B=st.bestiary||null;WALLS=st.walls||null;BOSSES=st.bosses||[];DEC=st.decoys||null;ARMED=Array.isArray(st.armed)?st.armed:null;FAM=st.families||null;LIVE=true;drawBestiary();drawWall();drawBosses();drawDecoys();drawFamilies();drawReports();loadCanary();
   if(!PUBLIC&&st.version){$('ver').textContent=st.version;$('ver').hidden=false} // not on the public page: no need to tell visitors
-  if(!PUBLIC){$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('logLink').hidden=false;$('labLink').hidden=false;$('setBtn').hidden=false;if(location.hash==='#log')openLog()}
+  if(!PUBLIC){$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('logLink').hidden=false;$('labLink').hidden=false;$('setBtn').hidden=false;openHash()}
   LIVES=st.live||[];if(!S.replay||!S.replay.length){replay=[];play()}setReplay(S.replay,S.replayIp,st.replayInfo);onLive(LIVES);
   const es=new EventSource('api/events');
   es.addEventListener('ev',m=>{const d=JSON.parse(m.data);Object.assign(S,{now:d.now,seconds:d.seconds,bans:d.bans,ai:d.ai,community:d.community});onEvent(d.ev,true);logLive(d.ev)});

@@ -35,31 +35,32 @@ type Game struct {
 	AIOps      int             `json:"aiOps"`
 	Docker     int             `json:"docker"`
 	// counters for the achievements added in v1.17 (start at zero on older state)
-	HPChecks    int               `json:"hpChecks"`    // shell commands looking for a honeypot
-	SeenThrough int               `json:"seenThrough"` // bots that looked for one and kept typing
-	Keys        int               `json:"keys"`        // SSH keys planted
-	Aliases     int               `json:"aliases"`     // renamed curl/wget caught
-	AIProbes    int               `json:"aiProbes"`    // probes for AI infrastructure
-	MaxCmdsIP   int               `json:"maxCmdsIP"`   // most commands typed by one attacker
-	Stalls      int               `json:"stalls"`      // payload downloads the shells made crawl (v1.18)
-	MazeCmds    int               `json:"mazeCmds"`    // commands typed inside the backup NAS that never ends
-	LongShell   float64           `json:"longShell"`   // longest fake shell session, seconds
-	SecondHosts int               `json:"secondHosts"` // attackers who got onto the second fake server
-	Lockouts    int               `json:"lockouts"`    // attackers who closed the fake firewall to the others
-	LabStrains  int               `json:"labStrains"`  // strains named in the lab
-	LabIPs      int               `json:"labIps"`      // most addresses one strain came from
-	DownReports int               `json:"downReports"` // addresses the operator reported
-	DownDark    int               `json:"downDark"`    // that went offline after it
-	DownXP      int               `json:"downXP"`      // won with bounties and decisions
-	DownHosts   int               `json:"downHosts"`   // whose provider was told
-	DownOpened  int               `json:"downOpened"`  // opened from under their encoding
-	LabTraps    int               `json:"labTraps"`    // most traps one strain was caught on
-	LabLinks    int               `json:"labLinks"`    // links standing at once on the trace board
-	LabCross    int               `json:"labCross"`    // 1 once a link joined two traps
-	KeysUsed    int               `json:"keysUsed"`    // stolen canary keys tried somewhere (canary.go)
-	KeysTraced  int               `json:"keysTraced"`  // of which the thief is known
-	Returns     int               `json:"returns"`     // passwords left for one visitor that came back (thread.go)
-	Unlocked    map[string]string `json:"unlocked"`    // achievement id -> date
+	HPChecks    int               `json:"hpChecks"`             // shell commands looking for a honeypot
+	SeenThrough int               `json:"seenThrough"`          // bots that looked for one and kept typing
+	Keys        int               `json:"keys"`                 // SSH keys planted
+	Aliases     int               `json:"aliases"`              // renamed curl/wget caught
+	AIProbes    int               `json:"aiProbes"`             // probes for AI infrastructure
+	MaxCmdsIP   int               `json:"maxCmdsIP"`            // most commands typed by one attacker
+	Stalls      int               `json:"stalls"`               // payload downloads the shells made crawl (v1.18)
+	MazeCmds    int               `json:"mazeCmds"`             // commands typed inside the backup NAS that never ends
+	LongShell   float64           `json:"longShell"`            // longest fake shell session, seconds
+	SecondHosts int               `json:"secondHosts"`          // attackers who got onto the second fake server
+	ThirdHosts  int               `json:"thirdHosts,omitempty"` // and onto the third
+	Lockouts    int               `json:"lockouts"`             // attackers who closed the fake firewall to the others
+	LabStrains  int               `json:"labStrains"`           // strains named in the lab
+	LabIPs      int               `json:"labIps"`               // most addresses one strain came from
+	DownReports int               `json:"downReports"`          // addresses the operator reported
+	DownDark    int               `json:"downDark"`             // that went offline after it
+	DownXP      int               `json:"downXP"`               // won with bounties and decisions
+	DownHosts   int               `json:"downHosts"`            // whose provider was told
+	DownOpened  int               `json:"downOpened"`           // opened from under their encoding
+	LabTraps    int               `json:"labTraps"`             // most traps one strain was caught on
+	LabLinks    int               `json:"labLinks"`             // links standing at once on the trace board
+	LabCross    int               `json:"labCross"`             // 1 once a link joined two traps
+	KeysUsed    int               `json:"keysUsed"`             // stolen canary keys tried somewhere (canary.go)
+	KeysTraced  int               `json:"keysTraced"`           // of which the thief is known
+	Returns     int               `json:"returns"`              // passwords left for one visitor that came back (thread.go)
+	Unlocked    map[string]string `json:"unlocked"`             // achievement id -> date
 
 	TodayDay string         `json:"todayDay"`
 	TodaySrc map[string]int `json:"todaySrc"`
@@ -202,6 +203,7 @@ var achievements = []achDef{
 
 	// the second server and the firewall that remembers (v1.23)
 	{"second_floor", "Second floor", "An attacker moved on from the first fake server to the second", 1, func(g *Game) float64 { return float64(g.SecondHosts) }, false},
+	{"third_floor", "Third floor", "An attacker got onto the third fake server, vault-01", 1, func(g *Game) float64 { return float64(g.ThirdHosts) }, false},
 	{"locked_out", "Locked out", "An attacker closed the fake firewall to everyone else", 1, func(g *Game) float64 { return float64(g.Lockouts) }, false},
 
 	// secrets: "???" until they happen
@@ -220,8 +222,9 @@ var achievements = []achDef{
 	{"down_open", "Codebreaker", "Decrypted an address an attacker had hidden", 1, func(g *Game) float64 { return float64(g.DownOpened) }, false},
 }
 
-// privateAchievements would tell the public page that the bait keys and passwords are watched.
-var privateAchievements = map[string]bool{"key_used": true, "key_traced": true, "ariadne": true}
+// privateAchievements would tell the public page that the bait keys and passwords are watched,
+// or how deep the fake company goes.
+var privateAchievements = map[string]bool{"third_floor": true, "key_used": true, "key_traced": true, "ariadne": true}
 
 // pastAchievements are no longer offered, since the lab stopped giving names to
 // attacks: who has them keeps them.

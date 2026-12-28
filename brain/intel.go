@@ -678,6 +678,11 @@ func (b *brain) dossier(ip string) map[string]any {
 	if c := b.canaryOf(p.IP); c != nil {
 		out["canary"] = c
 	}
+	if p.ThirdHost {
+		out["reached"] = floorNames[2]
+	} else if p.SecondHost {
+		out["reached"] = floorNames[1]
+	}
 	if t := b.threadOf(p.IP); t != nil {
 		out["thread"] = t
 	}

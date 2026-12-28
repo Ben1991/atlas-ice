@@ -56,7 +56,7 @@ One command, no Docker, updates itself from the GitHub releases.
 | | What bots find | What they really get |
 |---|---|---|
 | **Tarpit** | An SSH port that is about to answer | A greeting that never ends, and slower at every visit |
-| **AI shell** | A root shell on a 64-thread server with two idle A100s | An LLM playing Ubuntu, files that stay where they put them, and [a second fake server](docs/manual/dashboard.md#the-dashboard) one `ssh` away |
+| **AI shell** | A root shell on a 64-thread server with two idle A100s | An LLM playing Ubuntu, files that stay where they put them, and [two more fake servers](docs/manual/dashboard.md#the-dashboard), each one `ssh` further in |
 | **Databases and nodes** | Elasticsearch, Redis, Docker, WebLogic, Pulsar, Bitcoin and Ethereum with the door open | Made-up records, wallets that never pay, containers that never start |
 | **Bait files** | `.env`, `.git/config`, AWS and AI keys | Keys that open nothing. Add a canary token and they [tell you who used them](docs/manual/traps.md#canary-keys) |
 | **Old iron** | A home router, an Android device, mail and FTP | Logins that go nowhere, all written down |
@@ -184,7 +184,7 @@ The Lab sends nothing without your click, and never opens those addresses itself
   SLEEPER    MINER   RECRUITER  KNOCKER
 ```
 
-Every attacker becomes a card with a name, like *Hungry Crypto Miner #412*. There are **23 species** to find, **59 achievements**, **30 levels** from *Script Kiddie Hunter* to *Zero-Day Oracle*, weekly challenges, and a wall of shame for the worst passwords and ransom notes.
+Every attacker becomes a card with a name, like *Hungry Crypto Miner #412*. There are **23 species** to find, **60 achievements**, **30 levels** from *Script Kiddie Hunter* to *Zero-Day Oracle*, weekly challenges, and a wall of shame for the worst passwords and ransom notes.
 
 And sometimes the thing typing is not a script:
 
