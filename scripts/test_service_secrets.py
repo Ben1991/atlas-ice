@@ -32,6 +32,17 @@ class ServiceSecrets(unittest.TestCase):
             unset = set(" ".join(re.findall(r"^UnsetEnvironment=(.*)$", text, re.M)).split())
             self.assertEqual(secrets - unset, NEEDS[name], f"{unit}: UnsetEnvironment is not up to date")
 
+    def test_who_needs_the_seed_gets_it(self):
+        """The shell and the decoys make the bait passwords, the brain knows them again."""
+        text = read("install.sh")
+        self.assertIn('BAIT_SEED="${BAIT_SEED:-$(getv BAIT_SEED "$SECRETS")}"; BAIT_SEED="${BAIT_SEED:-$(rand 40)}"', text)
+        self.assertRegex(text, r'(?s)cat > "\$SECRETS" <<EOF\n[^<]*\nBAIT_SEED=\$BAIT_SEED\n')
+        self.assertEqual(text.count("$BAIT_SEED"), 1, "the seed goes in secrets.env and nowhere else")
+        for name in ("brain", "lures", "shell"):
+            unit = read("systemd", f"atlas-ice-{name}.service")
+            self.assertIn("/secrets.env", unit)
+            self.assertNotRegex(unit, r"UnsetEnvironment=.*BAIT_SEED")
+
 
 if __name__ == "__main__":
     unittest.main()

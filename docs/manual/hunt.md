@@ -16,6 +16,7 @@ Click any card, any line of the live feed or any family member to open its **dos
 - its timeline, every event newest first;
 - every login it tried and every command it typed, in order — with the recorded output of each command while its session is still in memory;
 - the hosts and images it downloads from, and the other members of its family;
+- the bait passwords it found, and whether they came back ([how it works](traps.md#passwords-that-come-back));
 - whether it is banned — read live from CrowdSec, with the time left — and whether it was reported;
 - when it looks like a person, not a script, and why (interactive SSH client, pauses between commands).
 

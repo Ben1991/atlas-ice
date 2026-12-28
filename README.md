@@ -156,6 +156,7 @@ Want to show it off? The [public page](docs/manual/dashboard.md#public-showcase)
 
 - **[The Lab](docs/manual/hunt.md#lab)** puts a bounty on every address that spreads malware. Report it to up to three services, one click each. When the server goes offline, you collect.
 - **[Stolen keys](docs/manual/traps.md#canary-keys)** shows who took a canary key, how long after it was used, and from where.
+- **[Bait passwords](docs/manual/traps.md#passwords-that-come-back)** are different for every visitor. When one is used on another trap, you see who took it and who came back with it.
 - **[Dossiers](docs/manual/hunt.md#attacker-dossier)** keep everything one attacker did: logins, commands, files, goals.
 - **[Botnet families](docs/manual/hunt.md#botnet-families)** link the attackers that share a password, a key or a script.
 
@@ -183,7 +184,7 @@ The Lab sends nothing without your click, and never opens those addresses itself
   SLEEPER    MINER   RECRUITER  KNOCKER
 ```
 
-Every attacker becomes a card with a name, like *Hungry Crypto Miner #412*. There are **23 species** to find, **58 achievements**, **30 levels** from *Script Kiddie Hunter* to *Zero-Day Oracle*, weekly challenges, and a wall of shame for the worst passwords and ransom notes.
+Every attacker becomes a card with a name, like *Hungry Crypto Miner #412*. There are **23 species** to find, **59 achievements**, **30 levels** from *Script Kiddie Hunter* to *Zero-Day Oracle*, weekly challenges, and a wall of shame for the worst passwords and ransom notes.
 
 And sometimes the thing typing is not a script:
 

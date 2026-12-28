@@ -285,6 +285,9 @@ BAIT_ANTHROPIC_KEY="${BAIT_ANTHROPIC_KEY:-$(getv BAIT_ANTHROPIC_KEY "$SECRETS")}
 BAIT_DEEPSEEK_KEY="${BAIT_DEEPSEEK_KEY:-$(getv BAIT_DEEPSEEK_KEY "$SECRETS")}"; BAIT_DEEPSEEK_KEY="${BAIT_DEEPSEEK_KEY:-sk-$(rand 32)}"
 BAIT_HF_TOKEN="${BAIT_HF_TOKEN:-$(getv BAIT_HF_TOKEN "$SECRETS")}"; BAIT_HF_TOKEN="${BAIT_HF_TOKEN:-hf_$(rand 34)}"
 BAIT_GH_TOKEN="${BAIT_GH_TOKEN:-$(getv BAIT_GH_TOKEN "$SECRETS")}"; BAIT_GH_TOKEN="${BAIT_GH_TOKEN:-ghp_$(rand 36)}"
+# the secret every visitor's own bait passwords are made from (baitpw.go): never replaced,
+# or the ones already taken would no longer be recognized
+BAIT_SEED="${BAIT_SEED:-$(getv BAIT_SEED "$SECRETS")}"; BAIT_SEED="${BAIT_SEED:-$(rand 40)}"
 # the bitcoin decoy's wallet: passphrases (current, old) and a BIP39 seed, per install
 BTC_WALLET_PASS="${BTC_WALLET_PASS:-$(getv BTC_WALLET_PASS "$SECRETS")}"; BTC_WALLET_PASS="${BTC_WALLET_PASS:-Bk0ff1ce-$(rand 8),Bk0ff1ce-$(rand 6)}"
 # quoted in secrets.env (it has spaces, so `. secrets.env` would break on it): read without the quotes
@@ -625,6 +628,7 @@ BAIT_ANTHROPIC_KEY=$BAIT_ANTHROPIC_KEY
 BAIT_DEEPSEEK_KEY=$BAIT_DEEPSEEK_KEY
 BAIT_HF_TOKEN=$BAIT_HF_TOKEN
 BAIT_GH_TOKEN=$BAIT_GH_TOKEN
+BAIT_SEED=$BAIT_SEED
 BTC_WALLET_PASS=$BTC_WALLET_PASS
 BTC_SEED_WORDS="$BTC_SEED_WORDS"
 ABUSEIPDB_KEY=$ABUSEIPDB_KEY

@@ -299,6 +299,9 @@ func (p *Profile) learnSetPW(user, pw, now string, isHash bool) {
 }
 
 func (p *Profile) trackPass(userPass string) {
+	if strings.Contains(userPass, threadHidden) { // the same stars for everybody: they join nobody
+		return
+	}
 	p.Passlog = addUnique(p.Passlog, cut(userPass, 60), 60)
 }
 
@@ -674,6 +677,9 @@ func (b *brain) dossier(ip string) map[string]any {
 	}
 	if c := b.canaryOf(p.IP); c != nil {
 		out["canary"] = c
+	}
+	if t := b.threadOf(p.IP); t != nil {
+		out["thread"] = t
 	}
 	if len(p.HumanWhy) > 0 {
 		out["human"] = p.HumanWhy

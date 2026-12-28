@@ -330,9 +330,12 @@ type brain struct {
 	coverDirty    bool
 	canary        canaryState // stolen canary keys (canary.go), in canary.json
 	canaryDirty   bool
-	city          *city    // one building per attacker (city.go), in city.json
-	ice           blackIce // the wall around the city (blackice.go)
-	labBroken     bool     // lab.json could not be read and was set aside
+	thread        threadState // passwords left for one visitor that came back (thread.go), in thread.json
+	threadDirty   bool
+	threadConn    map[string]*threadUse // shell connections whose last password was one of them
+	city          *city                 // one building per attacker (city.go), in city.json
+	ice           blackIce              // the wall around the city (blackice.go)
+	labBroken     bool                  // lab.json could not be read and was set aside
 	wk            *Week
 	prevWk        *Week
 	seen          Seen
@@ -370,6 +373,7 @@ func newBrain(cfg config) *brain {
 	b.labLoad()
 	b.coverLoad()
 	b.canaryLoad()
+	b.threadLoad()
 	b.cityLoad()
 	if b.S.Countries == nil {
 		b.S.Countries = map[string]*Country{}
@@ -406,6 +410,7 @@ func (b *brain) save() {
 	b.labSave()
 	b.coverSave()
 	b.canarySave()
+	b.threadSave()
 	b.citySave(false)
 }
 
@@ -560,7 +565,9 @@ func (b *brain) emit(ev Event) {
 		if g.CC != "??" {
 			p.CC, p.Country = g.CC, g.Name
 		}
-		p.beat(ev.T, ev.Msg)
+		if ev.Kind != "thread" { // its card has a part of its own, that a copied report leaves out
+			p.beat(ev.T, ev.Msg)
+		}
 	}
 	if ev.Kind == "" { // attacks only: reports, unbans and errors are ours
 		b.tlRecord(ev)
@@ -1365,10 +1372,10 @@ func main() {
 	b.cityBackfill()
 
 	tTarpit := newTailer(b.newestTarpitLog, b.onTarpit)
-	tShell := newTailer(func() string { return cfg.BeelzebubLog }, b.onShell)
-	tLures := newTailer(func() string { return cfg.LuresLog }, b.onLure)
-	tGalah := newTailer(func() string { return cfg.GalahLog }, b.onGalah)
-	tGoPot := newTailer(func() string { return cfg.GoPotLog }, b.onGoPot)
+	tShell := newTailer(func() string { return cfg.BeelzebubLog }, b.threadIn("shell", b.onShell))
+	tLures := newTailer(func() string { return cfg.LuresLog }, b.threadIn("lures", b.onLure))
+	tGalah := newTailer(func() string { return cfg.GalahLog }, b.threadIn("galah", b.onGalah))
+	tGoPot := newTailer(func() string { return cfg.GoPotLog }, b.threadIn("gopot", b.onGoPot))
 	every(time.Second, func() {
 		tTarpit.poll()
 		tShell.poll()

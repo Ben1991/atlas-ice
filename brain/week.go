@@ -202,7 +202,7 @@ func (w *Week) session(cmds int, secs float64, last string) {
 
 // login counts a username and password a bot tried on the fake SSH or Telnet.
 func (w *Week) login(user, pass string) {
-	if protocolNoise(user) || protocolNoise(pass) {
+	if protocolNoise(user) || protocolNoise(pass) || strings.Contains(pass, threadHidden) {
 		return
 	}
 	w.LoginTries++

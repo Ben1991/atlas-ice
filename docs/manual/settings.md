@@ -50,6 +50,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `GALAH_LOG` / `GOPOT_LOG` | `/var/log/atlas-ice/galah/events.jsonl` / `.../gopot/access.log` | where the brain reads the companions' logs (brain env, not asked) |
 | `ABUSEIPDB_KEY` | none | AbuseIPDB API key, in `secrets.env`: turns on the report button |
 | `REPORT_TOKEN` | none | read-only token for the weekly reports, in `secrets.env`; create it with `sudo atlas-ice report-token` |
+| `BAIT_SEED` | made by the installer | the secret behind [every visitor's own bait passwords](traps.md#passwords-that-come-back), in `secrets.env`. Leave it alone: with a new one, the passwords already taken are no longer recognized. Empty = everybody finds the same passwords and none is followed |
 | `ABUSEIPDB_AUTO` / `ABUSEIPDB_DAILY` | `false` / `200` | report every banned attacker automatically, at most this many a day |
 | `SPAMHAUS_KEY` | empty | Spamhaus submission key (secrets file), for the lab's second report |
 | `NETCRAFT_EMAIL` | empty | Goes with every report to Netcraft, which answers there; empty = no reports to Netcraft |

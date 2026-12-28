@@ -733,6 +733,7 @@ textarea{width:100%;height:120px;background:var(--well);color:var(--ink);border:
 .dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .dgrid section{background:var(--tile);border:1px solid var(--line);padding:12px;min-width:0}
 .dgrid h4{margin:0 0 8px;font-size:14px;color:var(--dim);font-weight:700}
+.dhelp{font-size:13px;color:var(--dim);margin:4px 0 6px}
 .dtl.dcan li{grid-template-columns:172px minmax(0,1fr)}@media(max-width:560px){.dtl.dcan li{grid-template-columns:minmax(0,1fr)}}
 .dtl{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;font-size:13px}
 .dtl li{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;padding:3px 0;border-bottom:1px solid var(--track)}
@@ -1205,7 +1206,7 @@ const draw=()=>{
 const feed=$('feed');
 // evLabel: kinded events are our own actions (reports, unbans, errors), labeled
 // apart from the attack stages so "reported to AbuseIPDB" cannot pass for a ban.
-const evLabel=e=>{const k={canary:['Stolen key','s3'],report:['Report','srep'],unban:['Unban','srep'],error:['Error','s3']}[e.kind];
+const evLabel=e=>{const k={canary:['Stolen key','s3'],thread:['Came back','s3'],report:['Report','srep'],unban:['Unban','srep'],error:['Error','s3']}[e.kind];
   if(k)return k;const st=Math.min(3,Math.max(1,+e.stage||1));return[ST[st-1][0],'s'+st]};
 const line=e=>{
   const [lab,cls]=evLabel(e);
@@ -1392,7 +1393,7 @@ Object.assign(IC,{paranoid:IC.not_today,keyring:IC.key_keeper,ai_hunters:IC.expl
   atlas:IC.globetrotter,glacier:IC.wall_of_ice,permafrost:IC.wall_of_ice,storyteller:IC.chatterbox,time_thief:IC.stolen_time,
   iron_will:IC.week_streak,graveyard:IC.night_shift,minotaur:IC.hourglass,poacher:IC.bait,ghost_shell:IC.chatterbox,
   eternal_sleep:IC.night_shift,bestiary_master:IC.first_blood,slow_mirror:IC.hourglass,buffering:IC.hourglass,lost_archive:IC.explorer,
-  patience:IC.stolen_time,sisyphus:IC.stolen_time,second_floor:IC.explorer,locked_out:IC.lock,key_used:IC.key_keeper,key_traced:IC.key_keeper});
+  patience:IC.stolen_time,sisyphus:IC.stolen_time,second_floor:IC.explorer,locked_out:IC.lock,key_used:IC.key_keeper,key_traced:IC.key_keeper,ariadne:IC.key_keeper});
 const TRAPS={tarpit:['Tarpit','var(--yellow)'],ssh:['AI shell (SSH)','var(--violet)'],telnet:['Fake router (Telnet)','var(--accent)']};
 const SRC=[['tarpit','Minutes in the tarpit','1 XP/min','var(--yellow)'],['shell','AI shell commands','5 XP','var(--violet)'],['bans','Bans','25 XP','var(--red)'],
   ['countries','New countries','40 XP','var(--accent)'],['lures','Decoys','per bait','var(--pink)'],['streak','Streak bonus','daily','var(--dim)'],['bonus','Achievements and challenges','','var(--green)']];
@@ -1937,6 +1938,7 @@ const demoDossier=ip=>{
   const cats=[...new Set([...(base.logins?['Brute-Force','SSH']:base.tarpitSec?['Port Scan','SSH']:[]),...cat])];
   return {...base,speciesId:sid,traps:base.tarpitSec?3:0,timeline:tl.reverse(),commands:base.sample||[],hosts:(base.sample||[]).some(x=>/\[link\]/.test(x))?['[link]']:[],images:[],tags:[base.species],
     keys:/authorized_keys/.test(base.sample||[])?['ssh-ed25519 SHA256:Demo7FakeKeyFingerprintDoNotUse']:[],
+    thread:sid==='secrets'?{took:[{at:t0/1e3|0,what:'/.env'}],back:[{at:(t0/1e3|0)+259200,took:t0/1e3|0,ip:'198.51.100.23',from:'',what:'/.env',door:'mail (SMTP)',user:'billing',in:true,n:3}],used:[]}:null,
     fwAllowed:sid==='hijacker'?['203.0.113.60','198.51.100.23']:[],
     setpw:/passwd|chpasswd/.test(base.sample||[])?['root=koJ9…','superset=Tr9x…']:[],markers:/echo/.test(base.sample||[])?['__RP_A__','___GSCAN_END___']:[],payloads:(base.sample||[]).some(x=>/wget|curl/.test(x))?['/tmp/amd64','.i1']:[],
     samples:(base.sample||[]).some(x=>/wget|curl/.test(x))?[{path:'/var/.c/.s/.u',size:5120,sha256:'9f2c4e1ad0b7c3e85a61f04d2b9e7c13a58d06f4e2b1c9a7d3e5f08b6c4a2d91'}]:[],
@@ -1967,6 +1969,13 @@ const canDos=c=>!c?'':`<h4 style="margin-top:10px">Stolen keys</h4><ul class="dt
   ...(c.took||[]).map(x=>[x.at,`Took the canary key: ${esc(x.file)}`]),
   ...(c.led||[]).map(x=>[x.at,`${x.others?'Probably its key':'Its key'} was used from <button type="button" class="tchip" data-ip="${esc(x.ip)}">${esc(x.ip)}</button>${x.action?' · '+esc(x.action):''}`]),
   ...(c.used||[]).map(x=>[x.at,`Used a stolen key${x.action?' · '+esc(x.action):''}`])].sort((a,b)=>a[0]-b[0]).map(([t,x])=>`<li><time>${canT(t)}</time><span>${x}</span></li>`).join('')}</ul>`;
+const thrAgo=s=>s<90?'moments':s<5400?Math.round(s/60)+' minutes':s<172800?Math.max(2,Math.round(s/3600))+' hours':Math.round(s/86400)+' days';
+const thrIp=ip=>ip&&!ip.includes('/')?`<button type="button" class="tchip" data-ip="${esc(ip)}">${esc(ip)}</button>`:`<span class="mono">${esc(ip||'an earlier visitor')}</span>`;
+const thrDoor=u=>`${esc(u.door)}${u.user?` as <span class="mono">${esc(u.user)}</span>`:''}${u.n>1?`, ${it(u.n)} times`:''}. ${u.in?'It got in.':'It did not get in.'}`;
+const thrDos=c=>!c?'':`<h4 style="margin-top:10px">Bait passwords</h4><p class="dhelp">Our decoys give every visitor passwords of its own, so we notice when one is used. They open nothing real, and you have nothing to do.</p><ul class="dtl dcan">${[
+  ...(c.took||[]).map(x=>[x.at,`Found a password in ${esc(x.what)}${x.from?`, on the fake machine of ${thrIp(x.from)}`:''}`]),
+  ...(c.back||[]).map(x=>[x.at,x.same?`Tried that password (${esc(x.what)}) on ${thrDoor(x)}`:`Its password (${esc(x.what)}) came back${x.took?`, ${thrAgo(x.at-x.took)} later,`:''} from ${thrIp(x.ip)}, on ${thrDoor(x)}`]),
+  ...(c.used||[]).map(x=>[x.at,`Used a password given to ${thrIp(x.from)} (${esc(x.what)}) on ${thrDoor(x)}`])].sort((a,b)=>a[0]-b[0]).map(([t,x])=>`<li><time>${canT(t)}</time><span>${x}</span></li>`).join('')}</ul>${[...(c.back||[]),...(c.used||[])].some(x=>!x.same)?'<p class="dhelp">Two addresses sharing a password is a clue, not proof that they are the same person: stolen passwords get sold.</p>':''}`;
 const drawDossier=d=>{
   const r=RC[d.rarity]||'var(--accent)',sp=SPRITE[d.speciesId];
   const el=$('dosIn');el.style.setProperty('--r',r);
@@ -1990,6 +1999,7 @@ const drawDossier=d=>{
       ${(d.downloaders||[]).length?`<h4 style="margin-top:10px">Renamed downloaders</h4><div class="tchips">${d.downloaders.map(k=>`<span class="tchip">${esc(k)}</span>`).join('')}</div>`:''}
       ${(d.setpw||[]).length?`<h4 style="margin-top:10px">Passwords it set</h4><div class="tchips">${d.setpw.map(k=>`<span class="tchip">${esc(k)}</span>`).join('')}</div>`:''}
       ${canDos(d.canary)}
+      ${thrDos(d.thread)}
       ${(d.markers||[]).length?`<h4 style="margin-top:10px">Script markers</h4><div class="tchips">${d.markers.map(k=>`<span class="tchip">${esc(k)}</span>`).join('')}</div>`:''}
       ${(d.payloads||[]).length?`<h4 style="margin-top:10px">Files dropped or run</h4><div class="tchips">${d.payloads.map(f=>`<span class="tchip">${esc(f)}</span>`).join('')}</div>`:''}
       ${(d.samples||[]).length?`<h4 style="margin-top:10px">Payloads it wrote, kept as samples</h4><div class="tchips">${d.samples.map(x=>`<span class="tchip" title="SHA-256 ${esc(x.sha256)}">${esc(x.path)} · ${x.size>=1024?(x.size/1024).toFixed(1)+' KB':x.size+' B'} · ${esc(x.sha256.slice(0,12))}…</span>`).join('')}</div>`:''}

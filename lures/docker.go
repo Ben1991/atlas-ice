@@ -38,6 +38,16 @@ var dockerContainers = []map[string]any{
 	{"Id": "c47b1e93d2a6", "Names": []string{"/nginx"}, "Image": "nginx:1.25", "Command": "/docker-entrypoint.sh nginx -g 'daemon off;'", "Ports": append(dockPorts("0.0.0.0", 80, 80), dockPorts("0.0.0.0", 443, 443)...), "State": "running", "Status": "Up 6 weeks"},
 }
 
+// dockCommand is what an office container was started with, as ip sees it: somebody
+// gave billing-api its database on the command line, password and all.
+func dockCommand(ip string, c map[string]any) string {
+	cmd := c["Command"].(string)
+	if cmd == "./api --serve" && baitSeed() != "" {
+		return planted(ip, "docker", "billing-api", cmd+" --db postgres://billing:"+plantFixed+"@billing-db:5432/billing")
+	}
+	return cmd
+}
+
 func dockPorts(ip string, private, public int) []map[string]any {
 	return []map[string]any{{"IP": ip, "PrivatePort": private, "PublicPort": public, "Type": "tcp"}}
 }
@@ -188,7 +198,7 @@ func dockerAPI(w http.ResponseWriter, r *http.Request) {
 			h.Set("Content-Type", dockStreamType(b.Tty))
 			w.Write([]byte(dockFrame(out, b.Tty)))
 		case verb == "json":
-			js(200, dock.inspect(b))
+			js(200, dock.inspect(ip, b))
 		default:
 			js(404, map[string]any{"message": "page not found"})
 		}

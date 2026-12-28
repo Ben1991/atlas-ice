@@ -289,6 +289,8 @@ def ps_rows():
         ("ollama", 2088, "0.6", "1.4", 7102112, 3702984, "?", "Ssl", "Nov02", "242:17", "/usr/local/bin/ollama serve"),
         ("root", 2201, "0.0", "0.0", 88120, 6100, "?", "Ssl", "Nov02", "2:41", "/usr/bin/node_exporter"),
         ("root", 2380, "0.0", "0.0", 88420, 4400, "?", "Ss", "Nov02", "0:00", "/usr/sbin/atd -f"),
+        # its password is swapped for the visitor's own (thread.go in the shell)
+        ("backup", 2643, "0.0", "0.0", 9876, 3412, "?", "Ss", "Nov02", "0:21", "/bin/bash /var/backups/offsite-sync.sh --user backup --pass N1ghtlySync!n45 --dest nas-01:/backup/offsite"),
         ("root", 3010, "0.0", "0.0", 220400, 9800, "?", "Ssl", "Nov02", "4:31", "python3 /usr/bin/unattended-upgrade-shutdown --wait-for-signal"),
         ("root", 3355, "0.0", "0.0", 21412, 4372, "?", "Ss", "Dec13", "0:00", "sshd: admin [priv]"),
         ("admin", 3411, "0.0", "0.0", 22640, 5512, "?", "S", "Dec13", "0:00", "sshd: admin@pts/0"),

@@ -58,6 +58,7 @@ type Game struct {
 	LabCross    int               `json:"labCross"`    // 1 once a link joined two traps
 	KeysUsed    int               `json:"keysUsed"`    // stolen canary keys tried somewhere (canary.go)
 	KeysTraced  int               `json:"keysTraced"`  // of which the thief is known
+	Returns     int               `json:"returns"`     // passwords left for one visitor that came back (thread.go)
 	Unlocked    map[string]string `json:"unlocked"`    // achievement id -> date
 
 	TodayDay string         `json:"todayDay"`
@@ -215,11 +216,12 @@ var achievements = []achDef{
 	{"down_host", "Direct line", "Wrote to the provider that hosts the malware", 1, func(g *Game) float64 { return float64(g.DownHosts) }, false},
 	{"key_used", "It bites back", "A key stolen from the bait files was used, and told on whoever tried it", 1, func(g *Game) float64 { return float64(g.KeysUsed) }, false},
 	{"key_traced", "Whodunit", "Traced a stolen key back to the visitor who took it", 1, func(g *Game) float64 { return float64(g.KeysTraced) }, false},
+	{"ariadne", "Ariadne", "A password left for one visitor came back", 1, func(g *Game) float64 { return float64(g.Returns) }, false},
 	{"down_open", "Codebreaker", "Decrypted an address an attacker had hidden", 1, func(g *Game) float64 { return float64(g.DownOpened) }, false},
 }
 
-// privateAchievements would tell the public page that the bait keys are watched.
-var privateAchievements = map[string]bool{"key_used": true, "key_traced": true}
+// privateAchievements would tell the public page that the bait keys and passwords are watched.
+var privateAchievements = map[string]bool{"key_used": true, "key_traced": true, "ariadne": true}
 
 // pastAchievements are no longer offered, since the lab stopped giving names to
 // attacks: who has them keeps them.

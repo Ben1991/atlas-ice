@@ -552,9 +552,13 @@ func bump(m map[string]int, k string) {
 	}
 }
 
-func (b *brain) wallPassword(pw string) { bump(b.wall().Passwords, cut(pw, 40)) }
-func (b *brain) wallCommand(c string)   { bump(b.wall().Commands, cut(c, 120)) }
-func (b *brain) wallSpecies(sp string)  { bump(b.wall().Species, sp) }
+func (b *brain) wallPassword(pw string) {
+	if !strings.Contains(pw, threadHidden) {
+		bump(b.wall().Passwords, cut(pw, 40))
+	}
+}
+func (b *brain) wallCommand(c string)  { bump(b.wall().Commands, cut(c, 120)) }
+func (b *brain) wallSpecies(sp string) { bump(b.wall().Species, sp) }
 func (b *brain) wallPatient(p *Profile, sec float64) {
 	w := b.wall()
 	if w.Patient == nil || sec > w.Patient.Sec {
