@@ -4,39 +4,41 @@ Charts, a city of attackers, the server under attack, the real systems and the c
 
 [← README](../../README.md) · [The main deck](dashboard.md) · **next:** [The hunt](hunt.md)
 
+> **In short:** five extra pages. The one to check now and then is the [Perimeter deck](#perimeter-deck), because it is about your real server. The others are there to look around. New words are explained in [Start here](start-here.md#the-words).
+
 [Signal deck](#signal-deck) · [ICE City](#ice-city) · [Machine deck](#machine-deck) · [Perimeter deck](#perimeter-deck) · [Cover deck](#cover-deck)
 
 ## Signal deck
 
-**Signal deck** at the top of the dashboard opens a second page, `/atlas-ice/charts`, that shows the same data as charts:
+**Signal deck** at the top of the dashboard opens a second page, `/atlas-ice/charts`, that shows the attacks as charts. There is nothing to do on it. Most scales are compressed (logarithmic), so that one busy hour does not flatten everything else: a bar twice as tall is far more than twice the attacks.
 
 ![The signal deck: attacks per hour, the weekly heatmap, decoys, stages, countries, species and families as charts](../images/signal-deck.png)
 
-**Signal scope:** attacks per hour over the last 7 days as an equalizer, on a log scale so one burst does not hide the rest of the week. Bans hang below the line.
+**Signal scope:** attacks per hour over the last 7 days. Red bars under the line are the addresses that got banned.
 
 ![Signal scope: an equalizer of attacks per hour, with a burst labelled and the bans hanging below the line](../images/signal-scope.png)
 
-**Kill chain:** how many events each gate caught (tarpit, decoy, ban), with real events of the week running into them.
+**Kill chain:** where attacks were caught: held in the slow fake login (tarpit), inside a fake service (decoy), or blocked by the firewall (ban).
 
 ![Kill chain: packets running along the wires into three glowing gates](../images/signal-kill-chain.gif)
 
-**Temporal grid:** the current week by day and hour, Monday to Sunday, to see when bots are busiest. A reticle marks the current hour; the hours after it stay empty.
+**Temporal grid:** when attacks arrive this week, by day and hour. Brighter means more attacks. The marked square is the current hour, so the hours after it are still empty.
 
 ![Temporal grid: a heatmap of seven days by twenty-four hours, with a yellow reticle on the current hour](../images/signal-temporal-grid.png)
 
-**Bait matrix:** the twelve decoys with the most hits, on a log scale, with the hits that mattered in red.
+**Bait matrix:** the twelve fake services attacked the most. Red counts the serious hits: a login, a stolen file, an attempt to run something.
 
 ![Bait matrix: a dial with one wedge per decoy](../images/signal-bait-matrix.png)
 
-**Origin vector:** the ten countries that attack the most, all time, and their share.
+**Origin vector:** the ten countries most attacks come from, since the first day. It shows where the attacking machines are, not who controls them.
 
 ![Origin vector: a bar of lamps for each country, with its count and share](../images/signal-origin-vector.png)
 
-**Specimen spectrum:** the species caught, on a log scale, coloured by rarity.
+**Specimen spectrum:** the kinds of attackers seen so far. The color shows how rare each kind is.
 
 ![Specimen spectrum: a column of lamps for each species, coloured by rarity](../images/signal-specimen-spectrum.png)
 
-**Family signal:** the size of each botnet family and what ties its members together.
+**Family signal:** groups of addresses that seem to belong to the same attacker, and what they have in common.
 
 ![Family signal: one hex per address and the traits each crew shares](../images/signal-family-signal.png)
 
@@ -69,29 +71,29 @@ With the public page on, an anonymized city is at `/atlas-ice/public/city`: the 
 
 ![The machine deck: load against attacks, CPU cores, memory, network, disk and the state of each service](../images/machine-deck.png)
 
-- **Load vs attacks:** CPU above the line and attacks below, hour by hour for 7 days, with what the busiest hour cost.
-- **Core reactor:** the load of each CPU core, live.
-- **Memory banks:** RAM in use, file cache and swap.
+- **Load vs attacks:** CPU use at the top and attacks at the bottom, for each hour of the last 7 days. If the CPU rises every time the attacks do, the attacks are slowing your server down.
+- **Core reactor:** how busy each CPU core is right now. Short bursts are normal.
+- **Memory banks:** memory in use, file cache and swap. The file cache is given back when a program needs it.
 - **Net flux:** traffic in and out over the last 5 minutes, with the totals of the last 24 hours.
 - **Storage platter:** the disk that holds the ATLAS//ICE data and, after two days of readings, when it would fill up at the current pace.
 - **Trap vitals:** one tile per ATLAS//ICE service: online or down, memory against its limit, CPU, uptime and restarts.
 
-The line at the top turns amber or red when something needs attention: a service that is down or keeps restarting, a service close to its memory limit, or disk, memory or CPU over 85% (red from 95%).
+If the line at the top is green, there is nothing to do. It turns amber or red when something needs attention, and says what: a service that is down or keeps restarting, a service close to its memory limit, or disk, memory or CPU over 85% (red from 95%).
 
 It is private, with no public version: the load of the server would tell an attacker how well the attack is going. Other software on the server counts in the totals but is never named. The brain reads everything from `/proc`, the cgroups and the file system inside its usual sandbox, and keeps 7 days in `/var/lib/atlas-ice/machine.json`. The service tiles need cgroup v2, the default on current distributions. The page lives on the server it watches, so it cannot warn you when the whole server is down: use an outside check for that.
 
 ## Perimeter deck
 
-The traps show who attacks. **Perimeter deck**, at `/atlas-ice/perimeter`, is about the real systems behind them: what got through, more than what was tried. It is updated every minute.
+The other pages are about the fake services. **Perimeter deck**, at `/atlas-ice/perimeter`, is about your real server: who logged in, what was blocked and what changed. If the line at the top is green, there is nothing to do. It is updated every minute.
 
 ![The perimeter deck: logins on the real SSH, attacks blocked per service, attackers seen on both sides, antivirus, updates and certificates, and changes to the system](../images/perimeter-deck.png)
 
-- **Real door:** logins and failed attempts on your real SSH, hour by hour for 7 days, and who logged in. A key never seen before, or a first login with a password, is red. A known key from a new network is amber.
-- **Shield wall:** what fail2ban, CrowdSec and ModSecurity blocked on SSH, websites, mail and the server panel. Bans made by the traps are not counted, and a missing or stopped tool is named.
-- **Crossover:** which attackers touched both a trap and a real service, and which came first.
+- **Real door:** logins on your real SSH over the last 7 days. Green bars going up are logins that worked, red bars going down are attempts that were refused; many refused attempts are normal. Check the list below the chart: every login should be yours. A key never seen before, or a first login with a password, is red. A known key from a new network is amber.
+- **Shield wall:** attacks on your real services that fail2ban, CrowdSec and ModSecurity blocked. Many blocks mean your protection is working. Act if one of the tools is shown as stopped. Bans made by the traps are not counted.
+- **Crossover:** attackers who touched both a trap and a real service, and which came first. For information only.
 - **Antivirus:** last full scan, infected files and age of the signatures (ImunifyAV; for ClamAV only the signatures, as it keeps no record of scans). A scan you planned yourself in root's crontab is read too: the deck shows *every Monday* and warns when that day's scan did not run within twelve hours. Files in ImunifyAV's ignore list raise no alarm, but are still counted apart.
-- **Patch level:** updates waiting, restart pending, and the days left on each certificate used by nginx or Apache.
-- **Tripwire:** changes to SSH keys, administrators, login accounts, open ports, scheduled jobs, system services and SSH settings.
+- **Patch level:** updates waiting, whether the server needs a restart, and the days left on each certificate used by nginx or Apache. Certificates usually renew by themselves: look into one that gets under 7 days.
+- **Tripwire:** changes to the things an intruder would touch to get back in: SSH keys, administrators, login accounts, open ports, scheduled jobs, system services and SSH settings. If you made the change, confirm it as shown below. If you did not, look into it now.
 
 When it starts it takes the current state, and the logins of the last 7 days, as known: read that list once and check that it is all yours. After a change you made yourself, clear the alarm on the server:
 
@@ -106,20 +108,20 @@ It helps you notice early; it is not a guarantee. An intruder who becomes root c
 
 ## Cover deck
 
-A trap works while they believe it. **Cover deck**, at `/atlas-ice/cover`, reads what attackers typed in the fake SSH shell and what it answered, and shows where the disguise is thin.
+The fake shell only works while attackers believe it is a real server. **Cover deck**, at `/atlas-ice/cover`, compares what they typed with what it answered, and looks for answers that could give it away. If the line at the top says *Cover holds*, there is nothing to do.
 
 ![The cover deck: a spectrogram of the commands typed second by second, the cracks found, how attackers test the shell, visits cut short, what they did not find and which programs came back](../images/cover-deck.png)
 
-- **Polygraph:** a spectrogram of the last two weeks. All visits start together at the first command; each line is a command, brighter the more often it was typed at that second, with a red × where our answer was wrong. Pick a program to see its print alone, or press **Listen** to hear it. A thin strip below counts visits and wrong answers per day.
-- **Cracks:** answers a real Linux would never give, such as a missing `/proc/meminfo`, an `ls -la` that prints nothing, a remark like "(no output)", or an archive typed in the command that `gzip` does not unpack. *Open*: it still happens. *Waiting*: nobody has asked again since the last update. *Mended*: asked again, and answered well.
-- **Interrogation:** how they test the shell (honeypot names, batteries of checks, virtual machine checks, a random password after getting in) and whether they carry on afterwards.
-- **Walkouts:** each visit against the usual length of the same program. A short one is a clue, not proof: the line may just have dropped.
-- **Wish list:** files and programs they asked for and did not find, and the web paths no trap answers.
-- **Comebacks:** programs that return from other addresses, day by day.
+- **Polygraph:** what attackers type after getting in, and when, over the last two weeks. Time runs from left to right, starting at the first command. Each row is a command, and it gets brighter where more visits typed it at that moment. A red × is a wrong answer from the fake shell. Pick a program to see it alone, or press **Listen** to hear it. A thin strip below counts visits and wrong answers per day.
+- **Cracks:** wrong answers, which a real Linux would never give, such as a missing `/proc/meminfo`, an `ls -la` that prints nothing, a remark like "(no output)", or an archive typed in the command that `gzip` does not unpack. *Open*: it still happens; update ATLAS//ICE, and if it stays open, please report it on GitHub. *Waiting*: nobody has asked again since the last update. *Mended*: asked again, and answered well.
+- **Interrogation:** the checks attackers run to find out if the server is fake (honeypot names, many checks at once, virtual machine checks, a random password after getting in), and whether they stayed afterwards. If most of them leave after the same check, that check probably exposes the shell.
+- **Walkouts:** visits that ended much earlier than usual for the same program. The attacker may have noticed something, or the connection just dropped.
+- **Wish list:** files and programs they asked for and did not find, and the web pages no trap answers. Ideas for future traps, not problems.
+- **Comebacks:** attack programs that came back from other addresses. A good sign: they still think the server is real.
 
 **Copy briefing** puts the same findings on one page of text, for the AI assistant or the person who improves the traps: open cracks with the exact line they were typed in, whether the last update held, where visits end early, what was asked for and missing, and programs never seen before. It goes nowhere by itself. The commands in it were written by attackers, possibly for an AI to read, so they are quoted and marked as data, and text that looks like orders to an AI is left out. That filter cannot catch everything: read what you paste, and let the assistant propose, not act. IP addresses and links are left out and passwords masked.
 
-Only a crack changes the line at the top. The rules are fixed (`brain/cover.go`), with no AI, so a new kind of mistake shows only once someone writes a rule for it. The page is private, with no public version: it would tell attackers what to check. It starts from the logs still on disk and keeps 90 days in `/var/lib/atlas-ice/cover.json`, attacker addresses included; the commands behind the spectrogram, with passwords masked, only 15 days.
+The line at the top changes only when a wrong answer is found. The rules are fixed (`brain/cover.go`), with no AI, so a new kind of mistake shows only once someone writes a rule for it. The page is private, with no public version: it would tell attackers what to check. It starts from the logs still on disk and keeps 90 days in `/var/lib/atlas-ice/cover.json`, attacker addresses included; the commands behind the spectrogram, with passwords masked, only 15 days.
 
 ---
 

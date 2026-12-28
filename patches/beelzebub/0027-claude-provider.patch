@@ -1,0 +1,348 @@
+diff --git a/internal/plugins/llm-integration.go b/internal/plugins/llm-integration.go
+index 5334b42..3404dad 100644
+--- a/internal/plugins/llm-integration.go
++++ b/internal/plugins/llm-integration.go
+@@ -100,6 +100,7 @@ type LLMProvider int
+ const (
+ 	Ollama LLMProvider = iota
+ 	OpenAI
++	Anthropic
+ )
+ 
+ func FromStringToLLMProvider(llmProvider string) (LLMProvider, error) {
+@@ -108,8 +109,10 @@ func FromStringToLLMProvider(llmProvider string) (LLMProvider, error) {
+ 		return Ollama, nil
+ 	case "openai":
+ 		return OpenAI, nil
++	case "anthropic":
++		return Anthropic, nil
+ 	default:
+-		return -1, fmt.Errorf("provider %s not found, valid providers: ollama, openai", llmProvider)
++		return -1, fmt.Errorf("provider %s not found, valid providers: ollama, openai, anthropic", llmProvider)
+ 	}
+ }
+ 
+@@ -480,8 +483,10 @@ func (llmHoneypot *LLMHoneypot) executeModel(prompt []Message) (string, error) {
+ 		return llmHoneypot.ollamaCaller(prompt)
+ 	case OpenAI:
+ 		return llmHoneypot.openAICaller(prompt)
++	case Anthropic:
++		return llmHoneypot.anthropicCaller(prompt)
+ 	default:
+-		return "", fmt.Errorf("provider %d not found, valid providers: ollama, openai", llmHoneypot.Provider)
++		return "", fmt.Errorf("provider %d not found, valid providers: ollama, openai, anthropic", llmHoneypot.Provider)
+ 	}
+ }
+ 
+diff --git a/internal/plugins/llm_anthropic.go b/internal/plugins/llm_anthropic.go
+new file mode 100644
+index 0000000..af3596a
+--- /dev/null
++++ b/internal/plugins/llm_anthropic.go
+@@ -0,0 +1,120 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package plugins
++
++import (
++	"encoding/json"
++	"errors"
++	"fmt"
++	"strings"
++
++	log "github.com/sirupsen/logrus"
++)
++
++const (
++	anthropicEndpoint = "https://api.anthropic.com/v1/messages"
++	anthropicVersion  = "2026-10-21"
++)
++
++type anthropicCache struct {
++	Type string `json:"type"`
++}
++
++type anthropicText struct {
++	Type         string          `json:"type"`
++	Text         string          `json:"text"`
++	CacheControl *anthropicCache `json:"cache_control,omitempty"`
++}
++
++type anthropicOutput struct {
++	Effort string `json:"effort"`
++}
++
++type anthropicRequest struct {
++	Model        string           `json:"model"`
++	MaxTokens    int              `json:"max_tokens"`
++	System       []anthropicText  `json:"system,omitempty"`
++	Messages     []Message        `json:"messages"`
++	OutputConfig *anthropicOutput `json:"output_config,omitempty"`
++}
++
++type anthropicResponse struct {
++	Content    []anthropicText `json:"content"`
++	StopReason string          `json:"stop_reason"`
++}
++
++type anthropicError struct {
++	Error struct {
++		Type    string `json:"type"`
++		Message string `json:"message"`
++	} `json:"error"`
++}
++
++// anthropicBody turns the chat into a Messages API request: the system prompt goes in its
++// own field, a turn without text is left out (the API refuses it) and the last turn is
++// always the user's (the output check ends on an assistant one).
++func anthropicBody(model string, messages []Message) anthropicRequest {
++	req := anthropicRequest{Model: model, MaxTokens: shellMaxTokens}
++	for _, m := range messages {
++		switch {
++		case strings.TrimSpace(m.Content) == "":
++		case m.Role == SYSTEM.String():
++			// the same long prompt on every command: cached, it costs a tenth
++			req.System = append(req.System, anthropicText{Type: "text", Text: m.Content, CacheControl: &anthropicCache{Type: "ephemeral"}})
++		default:
++			req.Messages = append(req.Messages, m)
++		}
++	}
++	if n := len(req.Messages); n > 0 {
++		req.Messages[n-1].Role = USER.String()
++	}
++	// A terminal answers at once: as little thinking as possible. The 4.5 models have no effort setting.
++	if !strings.HasPrefix(model, "claude-haiku-4") && !strings.HasPrefix(model, "claude-sonnet-4-5") {
++		req.OutputConfig = &anthropicOutput{Effort: "low"}
++	}
++	return req
++}
++
++func (llmHoneypot *LLMHoneypot) anthropicCaller(messages []Message) (string, error) {
++	if llmHoneypot.OpenAIKey == "" {
++		return "", errors.New("the Claude API key is empty")
++	}
++	if llmHoneypot.Host == "" {
++		llmHoneypot.Host = anthropicEndpoint
++	}
++	requestJSON, err := json.Marshal(anthropicBody(llmHoneypot.Model, messages))
++	if err != nil {
++		return "", err
++	}
++	response, err := llmHoneypot.client.R().
++		SetHeader("Content-Type", "application/json").
++		SetHeader("x-api-key", llmHoneypot.OpenAIKey).
++		SetHeader("anthropic-version", anthropicVersion).
++		SetBody(requestJSON).
++		SetResult(&anthropicResponse{}).
++		SetError(&anthropicError{}).
++		Post(llmHoneypot.Host)
++	if err != nil {
++		return "", err
++	}
++	if response.IsError() {
++		e := response.Error().(*anthropicError).Error
++		err := fmt.Errorf("claude answered %d %s: %s", response.StatusCode(), e.Type, e.Message)
++		log.Error(err) // a wrong key or no credit left: the operator must be able to see it
++		return "", err
++	}
++	res := response.Result().(*anthropicResponse)
++	if res.StopReason == "refusal" {
++		return "", errors.New("claude declined to answer")
++	}
++	var text strings.Builder
++	for _, c := range res.Content { // thinking blocks may come first
++		if c.Type == "text" {
++			text.WriteString(c.Text)
++		}
++	}
++	finish := res.StopReason
++	if finish == "max_tokens" {
++		finish = "length"
++	}
++	return tidyAnswer(removeQuotes(text.String()), finish), nil
++}
+diff --git a/internal/plugins/llm_anthropic_test.go b/internal/plugins/llm_anthropic_test.go
+new file mode 100644
+index 0000000..d747357
+--- /dev/null
++++ b/internal/plugins/llm_anthropic_test.go
+@@ -0,0 +1,129 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package plugins
++
++import (
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/beelzebub-labs/beelzebub/v3/internal/parser"
++	"github.com/beelzebub-labs/beelzebub/v3/internal/tracer"
++)
++
++// claudeServer refuses what the real API refuses, and keeps the last request.
++func claudeServer(t *testing.T, status int, answer string) (*httptest.Server, *map[string]any) {
++	t.Helper()
++	last := &map[string]any{}
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		w.Header().Set("content-type", "application/json")
++		var in map[string]any
++		json.NewDecoder(r.Body).Decode(&in)
++		*last = in
++		bad := func(msg string) {
++			w.WriteHeader(400)
++			w.Write([]byte(`{"type":"error","error":{"type":"invalid_request_error","message":"` + msg + `"}}`))
++		}
++		if r.Header.Get("x-api-key") != "sk-ant-test" || r.Header.Get("anthropic-version") == "" {
++			bad("headers")
++			return
++		}
++		ms, _ := in["messages"].([]any)
++		for i, m := range ms {
++			m := m.(map[string]any)
++			if m["role"] == "system" || m["content"] == "" || i == len(ms)-1 && m["role"] != "user" {
++				bad("messages")
++				return
++			}
++		}
++		if len(ms) == 0 || in["max_tokens"] == nil || in["temperature"] != nil {
++			bad("shape")
++			return
++		}
++		w.WriteHeader(status)
++		w.Write([]byte(answer))
++	}))
++	t.Cleanup(srv.Close)
++	return srv, last
++}
++
++func claudeShell(host string) *LLMHoneypot {
++	return InitLLMHoneypot(LLMHoneypot{Provider: Anthropic, OpenAIKey: "sk-ant-test", Model: "claude-haiku-5-5", Host: host,
++		Protocol: tracer.SSH, CustomPrompt: "You are a terminal.",
++		Histories: []Message{{Role: "user", Content: "cd /tmp"}, {Role: "assistant", Content: ""}}})
++}
++
++func TestClaudeAnswersACommand(t *testing.T) {
++	t.Setenv("OPEN_AI_SECRET_KEY", "")
++	srv, last := claudeServer(t, 200, `{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"/tmp\n"}],"stop_reason":"end_turn"}`)
++	got, err := claudeShell(srv.URL).ExecuteModel("pwd", "198.51.100.7")
++	if err != nil || got != "/tmp\n" {
++		t.Fatalf("%q %v", got, err)
++	}
++	raw, _ := json.Marshal(*last)
++	for _, want := range []string{`"effort":"low"`, `"cache_control":{"type":"ephemeral"}`, `"text":"You are a terminal."`} {
++		if !strings.Contains(string(raw), want) {
++			t.Errorf("request lacks %s: %s", want, raw)
++		}
++	}
++}
++
++func TestClaudeCutAnswerEndsOnAWholeLine(t *testing.T) {
++	t.Setenv("OPEN_AI_SECRET_KEY", "")
++	srv, _ := claudeServer(t, 200, `{"content":[{"type":"text","text":"one\ntwo\nthr"}],"stop_reason":"max_tokens"}`)
++	if got, err := claudeShell(srv.URL).ExecuteModel("cat x", ""); err != nil || got != "one\ntwo\n" {
++		t.Fatalf("%q %v", got, err)
++	}
++}
++
++func TestClaudeRefusalAndErrorsNeverReachTheAttacker(t *testing.T) {
++	t.Setenv("OPEN_AI_SECRET_KEY", "")
++	srv, _ := claudeServer(t, 200, `{"content":[{"type":"text","text":"I can't help with that"}],"stop_reason":"refusal"}`)
++	if got, err := claudeShell(srv.URL).ExecuteModel("x", ""); err == nil || got != "" {
++		t.Fatalf("refusal: %q %v", got, err)
++	}
++	srv, _ = claudeServer(t, 401, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
++	got, err := claudeShell(srv.URL).ExecuteModel("x", "")
++	if err == nil || got != "" || !strings.Contains(err.Error(), "401 authentication_error") {
++		t.Fatalf("error: %q %v", got, err)
++	}
++}
++
++func TestClaudeOutputCheckEndsOnTheUser(t *testing.T) {
++	t.Setenv("OPEN_AI_SECRET_KEY", "")
++	srv, _ := claudeServer(t, 200, `{"content":[{"type":"text","text":"not malicious"}],"stop_reason":"end_turn"}`)
++	if err := claudeShell(srv.URL).isOutputValid("total 8"); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestClaudeModelsWithoutEffort(t *testing.T) {
++	if anthropicBody("claude-haiku-4-5", nil).OutputConfig != nil {
++		t.Fatal("claude-haiku-4-5 refuses the effort setting")
++	}
++	if p, err := FromStringToLLMProvider("anthropic"); err != nil || p != Anthropic {
++		t.Fatal(p, err)
++	}
++}
++
++// Without this the whole shell refuses to start.
++func TestClaudePassesTheConfigurationCheck(t *testing.T) {
++	t.Setenv("OPEN_AI_SECRET_KEY", "")
++	conf := parser.BeelzebubServiceConfiguration{
++		FallbackCommand: parser.Command{Plugin: LLMPluginName},
++		Plugin:          parser.Plugin{LLMProvider: "anthropic", LLMModel: "claude-haiku-5-5"},
++	}
++	issues := (&LLMPluginValidator{}).Validate(conf)
++	if len(issues) != 1 || issues[0].Level != parser.LevelWarning {
++		t.Fatalf("want only the empty key warning: %+v", issues)
++	}
++	if issues := parser.ValidateConfigSchema(conf); strings.Contains(fmt.Sprint(issues), "llmProvider") {
++		t.Fatalf("schema: %+v", issues)
++	}
++	t.Setenv("OPEN_AI_SECRET_KEY", "sk-ant-test")
++	if issues := (&LLMPluginValidator{}).Validate(conf); len(issues) != 0 {
++		t.Fatalf("%+v", issues)
++	}
++}
+diff --git a/internal/plugins/llm_validator.go b/internal/plugins/llm_validator.go
+index 5b33b26..bf0f5d7 100644
+--- a/internal/plugins/llm_validator.go
++++ b/internal/plugins/llm_validator.go
+@@ -21,16 +21,16 @@ func (v *LLMPluginValidator) Validate(config parser.BeelzebubServiceConfiguratio
+ 	var issues []parser.ValidationIssue
+ 
+ 	switch config.Plugin.LLMProvider {
+-	case "ollama", "openai":
++	case "ollama", "openai", "anthropic":
+ 	case "":
+ 		issues = append(issues, parser.ValidationIssue{
+ 			Level:   parser.LevelError,
+-			Message: "plugin LLMHoneypot requires llmProvider (valid: ollama, openai)",
++			Message: "plugin LLMHoneypot requires llmProvider (valid: ollama, openai, anthropic)",
+ 		})
+ 	default:
+ 		issues = append(issues, parser.ValidationIssue{
+ 			Level:   parser.LevelError,
+-			Message: fmt.Sprintf("invalid llmProvider %q, valid: ollama, openai", config.Plugin.LLMProvider),
++			Message: fmt.Sprintf("invalid llmProvider %q, valid: ollama, openai, anthropic", config.Plugin.LLMProvider),
+ 		})
+ 	}
+ 
+@@ -41,10 +41,10 @@ func (v *LLMPluginValidator) Validate(config parser.BeelzebubServiceConfiguratio
+ 		})
+ 	}
+ 
+-	if config.Plugin.LLMProvider == "openai" && config.Plugin.OpenAISecretKey == "" && os.Getenv("OPEN_AI_SECRET_KEY") == "" {
++	if p := config.Plugin.LLMProvider; (p == "openai" || p == "anthropic") && config.Plugin.OpenAISecretKey == "" && os.Getenv("OPEN_AI_SECRET_KEY") == "" {
+ 		issues = append(issues, parser.ValidationIssue{
+ 			Level:   parser.LevelWarning,
+-			Message: "openAISecretKey is empty for openai provider, set OPEN_AI_SECRET_KEY env var at runtime or openAISecretKey in config",
++			Message: "openAISecretKey is empty for " + p + " provider, set OPEN_AI_SECRET_KEY env var at runtime or openAISecretKey in config",
+ 		})
+ 	}
+ 
+diff --git a/specs/runtime-config.schema.json b/specs/runtime-config.schema.json
+index f7c0db2..846d46c 100644
+--- a/specs/runtime-config.schema.json
++++ b/specs/runtime-config.schema.json
+@@ -579,7 +579,8 @@
+           "enum": [
+             "",
+             "ollama",
+-            "openai"
++            "openai",
++            "anthropic"
+           ]
+         },
+         "llmModel": {

@@ -38,7 +38,7 @@ func (b *brain) loginFrom(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	ip := net.ParseIP(host)
 	if ip != nil && ip.IsLoopback() {
-		ip = net.ParseIP(r.Header.Get("X-Real-IP"))
+		ip = net.ParseIP(behindCloudflare(r.Header.Get("X-Real-IP"), r.Header))
 	}
 	if ip == nil || ip.IsLoopback() {
 		return ""

@@ -130,6 +130,23 @@ class Env(unittest.TestCase):
         self.assertEqual(conf["AI_MODEL"], "", "the installer then picks the provider's default model")
         self.assertEqual(conf["AI_VALIDATE"], "")
 
+    def test_claude_needs_its_own_key(self):
+        self.request({"AI_PROVIDER": "claude"})  # the saved key is DeepSeek's
+        settings.apply(self.paths)
+        self.assertEqual(self.status()["result"], "error")
+        self.assertIn("another AI provider", self.status()["message"])
+        self.assertEqual(self.env(self.conf)["AI_PROVIDER"], "deepseek")
+        self.request({"AI_PROVIDER": "claude", "OPEN_AI_SECRET_KEY": "sk-ant-api03-test"})
+        settings.apply(self.paths)
+        self.assertEqual(self.status()["result"], "ok")
+        self.assertEqual(self.env(self.conf)["AI_PROVIDER"], "claude")
+        self.request({"AI_PROVIDER": "openai"})  # and Claude's does not go to OpenAI
+        settings.apply(self.paths)
+        self.assertEqual(self.status()["result"], "error")
+        self.request({"BAN_AFTER_CMDS": "9"})  # other settings are not held up by it
+        settings.apply(self.paths)
+        self.assertEqual(self.status()["result"], "ok")
+
     def test_installer_does_not_end_applying_early(self):
         # the installer writes the status near its end; while it runs for the dashboard that must not say "idle"
         probe = os.path.join(self.tmp.name, "seen")

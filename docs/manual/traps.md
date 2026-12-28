@@ -4,6 +4,8 @@ Every decoy, its port and what it gives you.
 
 [← README](../../README.md) · [Jack in](install.md) · **next:** [The fake shell](fake-shell.md)
 
+> **In short:** this is the list of the fake services, for whoever wants the details. The defaults are fine, and nothing here needs your attention. A **decoy** is a fake service; a **bait** is a file with fake passwords or keys. The other words are in [Start here](start-here.md#the-words).
+
 [Decoys](#decoys) · [Traps for AI attackers](#traps-for-ai-attackers) · [Quicksand](#quicksand)
 
 ## Decoys
@@ -71,7 +73,7 @@ The breadcrumbs only ask an agent to visit a URL and reveal itself. They never a
 
 ### Bait files on your websites
 
-On Plesk, the installer can add the bait files to websites you choose (`BAIT_DOMAINS`). Only those exact paths are sent to the decoy; nothing else on the site changes, and a real `.env` should never be public anyway. Check one after installing: `curl -s https://example.com/.env`.
+On Plesk, the installer can add the bait files to websites you choose (`BAIT_DOMAINS`). Only those exact paths are sent to the decoy; nothing else on the site changes, and a real `.env` should never be public anyway. Check one after installing: `curl -s https://example.com/.env`. If the website is behind Cloudflare, read [Behind Cloudflare](settings.md#behind-cloudflare).
 
 ### Canary keys
 

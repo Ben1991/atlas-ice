@@ -136,7 +136,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g12 cwrap">
-    <div class="sub"><h2>Load <em>vs attacks</em></h2><span class="small">CPU above the line, attacks below, hour by hour for 7 days. Does a wave weigh on the machine?</span></div>
+    <div class="sub"><h2>Load <em>vs attacks</em></h2><span class="small">CPU use (top) and number of attacks (bottom) for each hour of the last 7 days. If the CPU rises every time the attacks do, the attacks are slowing your server down.</span></div>
     <canvas class="chart" role="img" id="lva" style="--h:320px" aria-label="CPU load and attacks per hour over the last 7 days"></canvas>
     <div class="read" id="lvaRead"></div>
     <div class="legend" id="lvaLeg"><span><i style="color:var(--accent);background:var(--accent)"></i>CPU, hourly average</span><span><i style="color:var(--yellow);background:var(--yellow)"></i>CPU, highest 5 seconds</span><span><i style="color:var(--red);background:var(--red)"></i>attacks, log scale</span></div>
@@ -145,13 +145,13 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap">
-    <div class="sub"><h2>Core <em>reactor</em></h2><span class="small">One column per core, live. The scale is stretched at the bottom, so an idle core still shows.</span></div>
+    <div class="sub"><h2>Core <em>reactor</em></h2><span class="small">How busy each CPU core is right now. Short bursts are normal. The low end of the scale is stretched, so 5% looks taller than it is.</span></div>
     <canvas class="chart" role="img" id="cores" style="--h:260px" aria-label="Load of each CPU core"></canvas>
     <div class="read" id="coresRead"></div>
     <div class="legend" id="coresLeg"></div>
   </div>
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Memory <em>banks</em></h2><span class="small">Every cell is a slice of the RAM.</span></div>
+    <div class="sub"><h2>Memory <em>banks</em></h2><span class="small">How your server’s memory is being used. File cache is given back when a program needs it, so a lot of cache is fine.</span></div>
     <canvas class="chart" role="img" id="mem" style="--h:260px" aria-label="Memory in use"></canvas>
     <div class="read" id="memRead"></div>
     <div class="legend" id="memLeg"><span><i style="color:var(--accent);background:var(--accent)"></i>in use</span><span><i style="color:var(--blue);background:var(--blue)"></i>file cache</span><span><i style="color:var(--track);background:var(--track)"></i>free</span></div>
@@ -160,13 +160,13 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap">
-    <div class="sub"><h2>Net <em>flux</em></h2><span class="small">Traffic of the last 5 minutes. In above the line, out below.</span></div>
+    <div class="sub"><h2>Net <em>flux</em></h2><span class="small">Network traffic of the last 5 minutes. Incoming is above the line, outgoing below.</span></div>
     <canvas class="chart" role="img" id="net" style="--h:260px" aria-label="Network traffic in the last 5 minutes"></canvas>
     <div class="read" id="netRead"></div>
     <div class="legend" id="netLeg"></div>
   </div>
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Storage <em>platter</em></h2><span class="small">The disk that holds the ATLAS//ICE data.</span></div>
+    <div class="sub"><h2>Storage <em>platter</em></h2><span class="small">How full the disk that holds the ATLAS//ICE data is. Free some space if it goes over 85%.</span></div>
     <canvas class="chart" role="img" id="disk" style="--h:260px" aria-label="Disk space in use"></canvas>
     <div class="read" id="diskRead"></div>
     <div class="legend" id="diskLeg"></div>
@@ -174,7 +174,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 </div></section>
 
 <section class="wrap"><div class="box">
-  <div class="sub"><h2>Trap <em>vitals</em></h2><span class="small">The ATLAS//ICE services. Memory is shown against the limit of each one.</span></div>
+  <div class="sub"><h2>Trap <em>vitals</em></h2><span class="small">The programs that make up ATLAS//ICE. They should all be online. Memory is shown against the limit each one is allowed.</span></div>
   <div class="tiles" id="tiles"></div>
 </div></section>
 
@@ -425,13 +425,13 @@ const drawTiles=()=>{
     return`<div class="tile ${esc(s.state)}" style="--c:${c}"><div class="hd"><i></i><b>${esc(s.name)}</b><span>${{up:'online',down:'down',off:'not enabled'}[s.state]||''}</span></div>${up?`
       <div class="m"><span>RAM</span><div class="lamps" style="--v:${Math.min(100,mp).toFixed(1)}%;--mc:${level(mp)}"></div><b title="${s.limit?'limit '+size(s.limit):'no limit'}">${size(s.mem)}</b></div>
       <div class="m"><span>CPU</span><div class="lamps" style="--v:${(root(s.cpu)*100).toFixed(1)}%"></div><b title="percent of one core">${pc(s.cpu)}</b></div>
-      <p>up ${span(s.up)} · ${re?`${num(re)} restart${re===1?'':'s'} in 7 days`:'no restarts'}</p>`:`<p>${s.state==='down'?'Enabled, but no process is running.':'This decoy is turned off in the configuration.'}</p>`}</div>`}).join('')||'<div class="empty">this system does not show its services (cgroup v2 is needed)</div>';
+      <p>up ${span(s.up)} · ${re?`${num(re)} restart${re===1?'':'s'} in 7 days`:'no restarts'}</p>`:`<p>${s.state==='down'?'It should be running, but it is not. On the server, try: sudo atlas-ice restart':'This decoy is turned off in the configuration.'}</p>`}</div>`}).join('')||'<div class="empty">this system does not show its services (cgroup v2 is needed)</div>';
 };
 
 const drawSys=()=>{
   const a=S.alerts,bad=a.some(o=>o.level==='bad'),c=!S.ok?DIM:bad?RD:a.length?AMBER:GRN;
   $('sys').style.setProperty('--c',c);
-  const t=!S.ok?'No sensors on this system':a.length?(bad?'Attention needed':'Keep an eye on this'):'All systems nominal';
+  const t=!S.ok?'No sensors on this system':a.length?(bad?'Attention needed':'Keep an eye on this'):'All systems nominal: nothing to do';
   if($('sysT').textContent!==t)$('sysT').textContent=t; // a live region: speak only when it changes
   const h=a.map(o=>`<li style="--c:${o.level==='bad'?RD:AMBER}">${esc(o.text)}</li>`).join('');
   if($('sysL')._h!==h)$('sysL').innerHTML=$('sysL')._h=h;

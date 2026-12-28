@@ -4,6 +4,8 @@ The AI behind the shell and the machine it pretends to be.
 
 [← README](../../README.md) · [The traps](traps.md) · **next:** [The main deck](dashboard.md)
 
+> **In short:** when a bot gets past the fake SSH login, it finds a fake Linux server. Most answers are prepared; the others are written by an AI. The only choice you have to make is which AI to use, or none. The rest of the page explains how the illusion works.
+
 ## Choosing the AI behind the fake shell
 
 The fake shell only has to play an Ubuntu terminal, so a small, cheap model is enough.
@@ -12,12 +14,13 @@ The fake shell only has to play an Ubuntu terminal, so a small, cheap model is e
 |---------------|------|-------|
 | `deepseek` (default) | very low per command | OpenAI-compatible API; default model `deepseek-chat` |
 | `openai` | low with `gpt-4o-mini` | default model `gpt-4o-mini` |
+| `claude` | low with `claude-haiku-5-5` | Anthropic's API, with a key from the [Claude Console](https://platform.claude.com); default model `claude-haiku-5-5`. A claude.ai subscription is not an API key |
 | `ollama` | free | runs on the server. The installer can install Ollama on `127.0.0.1` only, capped at half a CPU and 4 GB of RAM so your websites stay fast. Default model `qwen2.5:1.5b`; `llama3.2:3b` is more convincing but heavier |
 | `none` | free | canned answers for a few common commands, `command not found` for the rest |
 
 With a cloud model, a second call checks every command for prompt injection before the model sees it (`AI_VALIDATE=true`). It is off by default with Ollama, to spare the CPU. Model names change over time: check your provider's current one.
 
-To switch later, run `sudo atlas-ice reconfigure`. Only the commands typed by attackers reach the provider: nothing from your server or your sites.
+To switch later, open **Settings** on the dashboard or run `sudo atlas-ice reconfigure`. Each provider needs its own key. Only the commands typed by attackers reach the provider: nothing from your server or your sites.
 
 ### The machine they find
 

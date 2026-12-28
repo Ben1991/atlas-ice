@@ -4,6 +4,8 @@ XP, levels, cards, bosses and the wall of shame.
 
 [← README](../../README.md) · [The hunt](hunt.md) · **next:** [Settings and rules](settings.md)
 
+> **In short:** points and cards for what the traps catch. It is only for fun: levels and unlocks change colors and sounds, never your protection.
+
 [Gamification](#gamification) · [Bestiary](#bestiary) · [Boss fights](#boss-fights) · [Wall of shame](#wall-of-shame)
 
 ## Gamification

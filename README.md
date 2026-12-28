@@ -21,6 +21,8 @@ curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh 
 
 One command, no Docker, updates itself from the GitHub releases.
 
+**In plain English:** it puts fake services next to your real ones. Only attackers use them. They lose time there, you see what they do, and whoever goes far enough is blocked. New to this? **[Start here](docs/manual/start-here.md)**.
+
 ![The ATLAS//ICE dashboard: a 3D globe with incoming attacks and the live counters, next to the fake shell replaying the last session](docs/images/dashboard-globe.png)
 
 <div align="center"><sub>The main deck in demo mode, with simulated traffic.</sub></div>
@@ -211,7 +213,7 @@ And sometimes the thing typing is not a script:
 
 ## Install
 
-You need Ubuntu 22.04 or 24.04 (amd64 or arm64), root, and about 300 MB of RAM. For the AI shell, add a DeepSeek or OpenAI key, or 2–4 GB of RAM for a local model. Without any of them the shell uses canned answers.
+You need Ubuntu 22.04 or 24.04 (amd64 or arm64), root, and about 300 MB of RAM. For the AI shell, add a DeepSeek, OpenAI or Claude key, or 2–4 GB of RAM for a local model. Without any of them the shell uses canned answers.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh | sudo bash
@@ -258,6 +260,7 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 
 | | |
 |---|---|
+| **[Start here](docs/manual/start-here.md)** | What it does, what the pages mean and what you have to do, in plain English |
 | **[Jack in](docs/manual/install.md)** | Requirements, installer, updates, uninstall, troubleshooting |
 | **[The traps](docs/manual/traps.md)** | Every decoy and port, traps for AI agents, canary keys, quicksand |
 | **[The fake shell](docs/manual/fake-shell.md)** | Choosing the AI, and the machine it pretends to be |
