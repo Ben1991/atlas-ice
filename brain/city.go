@@ -59,6 +59,7 @@ type city struct {
 	Blocks []cityBlock          `json:"blocks"` // in the order they were laid
 	Homes  map[string]*cityHome `json:"homes"`
 	Floors []map[string]int64   `json:"floors,omitempty"` // when each address was last on a floor of the tower (floors.go)
+	Rain   cityRain             `json:"rain"`             // hits by ten minutes, for the weather
 
 	doors map[string]int // the trap an address just knocked on, until its event comes
 	lots  map[[3]int]bool
@@ -66,6 +67,9 @@ type city struct {
 	saved time.Time
 	pub   []byte // the public answer, made at most every cityPubEvery
 	pubAt time.Time
+
+	rainAt   time.Time // when the weather was last looked at
+	rainLast string    // what the open pages were told
 }
 
 var cityDoors = []string{"Mail", "Databases", "Remote shell", "Web and AI", "Files", "Wallets"}
@@ -256,6 +260,7 @@ func (c *city) hit(ip, cc string, door int, at int64) *cityHome {
 		h.Door, h.First, h.Last = door, at, at
 	}
 	h.Hits++
+	c.Rain.hit(at)
 	h.First, h.Last = min(h.First, at), max(h.Last, at)
 	c.dirty = true
 	return h
@@ -431,7 +436,8 @@ func (b *brain) cityView(public bool) map[string]any {
 		types = append(types, []any{s.Name, cityGroup[s.ID]})
 	}
 	v := map[string]any{"now": now, "since": since / 60 * 60, "public": public, "doors": cityDoors,
-		"groups": cityGroups, "types": types, "homes": rows, "ice": b.iceView(public, time.Now())}
+		"groups": cityGroups, "types": types, "homes": rows, "ice": b.iceView(public, time.Now()),
+		"weather": b.city.Rain.view(now)}
 	if !public {
 		v["floors"] = b.floorsView(time.Now())
 	}

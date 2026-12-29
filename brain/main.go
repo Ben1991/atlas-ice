@@ -1423,6 +1423,7 @@ func main() {
 			b.broadcast("wall", b.wallsView(false), b.wallsView(true))
 		}
 		b.iceTick(time.Now())
+		b.weatherTick(time.Now())
 		b.floorsTick(time.Now())
 		b.mu.Unlock()
 	})
