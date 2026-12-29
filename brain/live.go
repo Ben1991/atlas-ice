@@ -206,6 +206,9 @@ func (b *brain) finish(ip, client string, start, end time.Time, cmds []Cmd, oneO
 	b.S.Replay, b.S.ReplayIP = r, ip
 	b.S.ReplayInfo = &ReplayInfo{IP: ip, Country: c, CC: cc, Client: b.clientOf(ip, client),
 		Start: start.UTC().Format(time.RFC3339), End: end.UTC().Format(time.RFC3339), Cmds: len(cmds), OneOff: oneOff, Intents: intentsOfCmds(cmds)}
+	t := newTape(ip, c, start, end, cmds)
+	t.OneOff = oneOff
+	b.keepTape(t)
 	b.broadcast("replay", map[string]any{"replay": r, "ip": ip, "info": b.replayInfoView(false)},
 		map[string]any{"replay": publicCmds(r), "ip": maskIP(ip), "info": b.replayInfoView(true)})
 }

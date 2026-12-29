@@ -113,6 +113,7 @@ A live console in your browser, private and behind a password.
 | **[Main](docs/manual/dashboard.md)** | Who is attacking now, and what are they typing? |
 | **[Signal](docs/manual/decks.md#signal-deck)** | When, from where, on which traps? |
 | **[ICE City](docs/manual/decks.md#ice-city)** | What does everyone who ever attacked look like, as a skyline? |
+| **[Braindance](docs/manual/decks.md#braindance)** | What did a visitor do in the fake shell, step by step, and what was it after? |
 | **[Machine](docs/manual/decks.md#machine-deck)** | How is the server doing while it takes the hits? |
 | **[Perimeter](docs/manual/decks.md#perimeter-deck)** | Are the **real** systems safe: SSH, firewall, antivirus, updates, certificates? |
 | **[Cover](docs/manual/decks.md#cover-deck)** | Do they still believe the fake server, and what gives it away? |

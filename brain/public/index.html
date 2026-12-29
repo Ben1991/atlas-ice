@@ -241,6 +241,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
     <h2>Fake <em>shell</em> <span class="livebadge" id="liveBadge" hidden></span></h2>
     <div class="ltabs" id="liveTabs" role="tablist" aria-label="Attackers inside the fake shell"></div>
     <div class="thead mono" id="termHead" aria-live="polite"></div>
+    <a class="navlink" id="bdLink" href="braindance" hidden style="align-self:flex-start;margin-bottom:8px">Braindance: play the visits back</a>
     <div class="term mono" id="term"></div>
     <div class="pfoot"><div><b id="pBan">0</b><span>banned</span></div><div><b id="pAi">0</b><span>shell sessions</span></div><div><b id="pTime">0 h</b><span>wasted</span></div></div>
   </aside>
@@ -2415,7 +2416,7 @@ const live=st=>{
     $('note').textContent='A real server, live. Every attack shown here hit a trap.'}
   B=st.bestiary||null;WALLS=st.walls||null;BOSSES=st.bosses||[];DEC=st.decoys||null;ARMED=Array.isArray(st.armed)?st.armed:null;FAM=st.families||null;LIVE=true;drawBestiary();drawWall();drawBosses();drawDecoys();drawFamilies();drawReports();loadCanary();
   if(!PUBLIC&&st.version){$('ver').textContent=st.version;$('ver').hidden=false} // not on the public page: no need to tell visitors
-  if(!PUBLIC){$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('logLink').hidden=false;$('labLink').hidden=false;$('setBtn').hidden=false;openHash()}
+  if(!PUBLIC){$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('logLink').hidden=false;$('labLink').hidden=$('bdLink').hidden=false;$('setBtn').hidden=false;openHash()}
   LIVES=st.live||[];if(!S.replay||!S.replay.length){replay=[];play()}setReplay(S.replay,S.replayIp,st.replayInfo);onLive(LIVES);
   const es=new EventSource('api/events');
   es.addEventListener('ev',m=>{const d=JSON.parse(m.data);Object.assign(S,{now:d.now,seconds:d.seconds,bans:d.bans,ai:d.ai,community:d.community});onEvent(d.ev,true);logLive(d.ev)});
