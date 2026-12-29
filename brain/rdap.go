@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/netip"
@@ -224,19 +225,50 @@ func publicAddr(ip string) (netip.Addr, bool) {
 	return a, true
 }
 
-// cachedNet answers the fresh cached network holding ip. Caller holds b.mu.
+// netSpan is how many addresses a network has after its first, nil when it is none.
+func netSpan(n *NetInfo) *big.Int {
+	s, err1 := netip.ParseAddr(n.Start)
+	e, err2 := netip.ParseAddr(n.End)
+	if err1 != nil || err2 != nil || s.Is4() != e.Is4() || e.Less(s) {
+		return nil
+	}
+	return new(big.Int).Sub(new(big.Int).SetBytes(e.AsSlice()), new(big.Int).SetBytes(s.AsSlice()))
+}
+
+// tooWide: nobody owns a network this large. A registry that knows nothing about an
+// address answers with the whole Internet, or with all it was ever given; the largest
+// networks with one owner are a /8 of IPv4 and a /16 of IPv6.
+func tooWide(n *NetInfo) bool {
+	span, bits := netSpan(n), uint(24)
+	if strings.Contains(n.Start, ":") {
+		bits = 112
+	}
+	return span != nil && span.BitLen() > int(bits)
+}
+
+// rdapNobody is the name registries give to that answer. It owns nothing.
+const rdapNobody = "IANA-BLOCK"
+
+// cachedNet answers the fresh cached network holding ip, the narrowest when they
+// lie inside one another. Caller holds b.mu.
 func (b *brain) cachedNet(a netip.Addr) *NetInfo {
+	var best *NetInfo
+	var span *big.Int
 	for _, n := range b.S.Nets {
-		s, err1 := netip.ParseAddr(n.Start)
-		e, err2 := netip.ParseAddr(n.End)
-		if err1 != nil || err2 != nil || s.Is4() != a.Is4() {
-			continue
-		}
-		if s.Compare(a) <= 0 && a.Compare(e) <= 0 && time.Since(mustRFC(n.At)) < rdapTTL {
-			return n
+		if n.holds(a) && time.Since(mustRFC(n.At)) < rdapTTL {
+			if x := netSpan(n); x != nil && (best == nil || x.Cmp(span) < 0) {
+				best, span = n, x
+			}
 		}
 	}
-	return nil
+	return best
+}
+
+// holds tells whether a network has this address in it.
+func (n *NetInfo) holds(a netip.Addr) bool {
+	s, err1 := netip.ParseAddr(n.Start)
+	e, err2 := netip.ParseAddr(n.End)
+	return err1 == nil && err2 == nil && s.Is4() == a.Is4() && s.Compare(a) <= 0 && a.Compare(e) <= 0
 }
 
 // lookupNet answers the network of ip: from the cache, else one RDAP query
@@ -267,6 +299,9 @@ func (b *brain) lookupNet(ip string) *NetInfo {
 		if resp.StatusCode == 200 {
 			ni = parseNet(body)
 			ni.Source = "rdap"
+			if tooWide(&ni) || ni.Start != "" && ni.End != "" && !ni.holds(a) {
+				ni = NetInfo{} // not about this address: its name and mailbox neither
+			}
 		}
 	}
 	if ni.Abuse == "" {
@@ -320,6 +355,10 @@ func (b *brain) queueNet(ip string) {
 // provider from what these lookups cached.
 func (b *brain) rdapTick() {
 	b.mu.Lock()
+	for len(b.rdapQueue) == 0 && len(b.rdapLater) > 0 {
+		b.queueNet(b.rdapLater[0]) // nothing when a neighbour's lookup covered it
+		b.rdapLater = b.rdapLater[1:]
+	}
 	if len(b.rdapQueue) == 0 {
 		b.mu.Unlock()
 		return
@@ -328,7 +367,57 @@ func (b *brain) rdapTick() {
 	b.rdapQueue = b.rdapQueue[1:]
 	delete(b.rdapQueued, ip)
 	b.mu.Unlock()
-	b.lookupNet(ip)
+	if ni := b.lookupNet(ip); ni != nil {
+		b.mu.Lock()
+		b.rehost(ip, ni)
+		b.mu.Unlock()
+	}
+}
+
+// netsRepair drops, at the start, the answers an older version should have refused,
+// and what was copied from them. Addresses that lost their owner are asked again.
+func (b *brain) netsRepair() {
+	for k, n := range b.S.Nets {
+		if n == nil || tooWide(n) || n.Name == rdapNobody {
+			delete(b.S.Nets, k)
+		}
+	}
+	for _, n := range b.S.URLInfo {
+		if n.Host == nil || n.Host.Name != rdapNobody && !n.Host.waiting() {
+			continue
+		}
+		ip := n.Host.IP
+		n.Host = &urlHost{IP: ip}
+		if a, ok := publicAddr(ip); ok {
+			if ni := b.cachedNet(a); ni != nil {
+				b.rehost(ip, ni)
+			}
+			b.queueNet(ip)
+		}
+	}
+	for ip, p := range b.S.Profiles {
+		if p.NetName == rdapNobody {
+			p.NetName, p.AbuseContact, p.RDAPAt = "", "", ""
+			b.queueNet(ip)
+		}
+	}
+	for ip := range b.wk.IPs {
+		if a, ok := publicAddr(ip); ok && b.cachedNet(a) == nil {
+			b.rdapLater = append(b.rdapLater, ip)
+		}
+	}
+}
+
+// waiting: its wrong owner was taken off, and the right one is not known yet.
+func (h *urlHost) waiting() bool { return h.Name == "" && h.Abuse == "" && h.At == "" }
+
+// rehost fills in the owner where one is waited for. Caller holds b.mu.
+func (b *brain) rehost(ip string, ni *NetInfo) {
+	for _, n := range b.S.URLInfo {
+		if n.Host != nil && n.Host.IP == ip && n.Host.waiting() {
+			n.Host = &urlHost{IP: ip, Name: ni.Name, Abuse: ni.Abuse, At: time.Now().UTC().Format(time.RFC3339)}
+		}
+	}
 }
 
 // ProviderRow is one provider of the weekly report: one email for all its IPs.

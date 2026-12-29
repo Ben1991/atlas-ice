@@ -352,6 +352,9 @@ func (b *brain) downView(u string, n *urlNote, attackers int, now time.Time) dow
 	v := downView{URL: u, State: n.state(now), Kind: downKind(u), Attackers: max(attackers, len(n.IPs), 1), Traps: append([]string{}, n.Traps...),
 		Run: n.Run, Idle: urlIdleWhy[n.Idle], Hidden: n.Hidden, Cmd: n.Cmd, Typed: n.Typed, Partial: urlHoles(u), Layers: append([]downLayer{}, n.layers...), First: n.First, Used: n.Used,
 		Checked: n.Checked, Listed: n.Listed, Malware: n.Malware, Larted: n.Larted, Sent: n.Sent, Told: n.Told, Reported: n.reported(), Nudge: n.Nudge, Host: n.Host}
+	if v.Host != nil && v.Host.waiting() {
+		v.Host = nil
+	}
 	if v.First == "" {
 		v.First = n.Seen
 	}
