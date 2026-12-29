@@ -86,8 +86,9 @@ var (
 	// cannot change while somebody is in
 	coverFixed = map[string]bool{"uname -r": true, "uname -m": true, "uname -a": true, "nproc": true, "cat /proc/version": true, "cat /etc/os-release": true, "cat /proc/cpuinfo": true}
 
-	reCoverNoCmd  = regexp.MustCompile(`^(?:-?(?:ba)?sh: )?(?:line \d+: )?([\w./+-]{1,40}): (?:command )?not found$`)
-	reCoverNoFile = regexp.MustCompile(`^(?:-?bash|[\w.-]{1,20}): (?:line \d+: )?(?:cannot (?:access|open|stat|statx) )?(?:'([^']{1,120})'|([^:'\s]{1,120})):? .*No such file or directory\)?$|^([\w.-]{1,20}): (?:cannot \w+ )?'?([^:']{1,120})'?: No such file or directory$`)
+	reCoverNoCmd  = regexp.MustCompile(`^(?:-?(?:ba)?sh: |\S{1,80}: (?:line )?\d+: )?(?:line \d+: )?([\w./+-]{1,40}): (?:command )?not found$`)
+	reCoverNoFile = regexp.MustCompile(`^\S{1,80}: \d+: cannot open ([^\s:]{1,120}): No such file$|^(?:-?bash|[\w.-]{1,20}|\S{1,80}: line \d+): (?:line \d+: )?(?:cannot (?:access|open|stat|statx) )?(?:'([^']{1,120})'|([^:'\s]{1,120})):? .*No such file or directory\)?$|^([\w.-]{1,20}): (?:cannot \w+ )?'?([^:']{1,120})'?: No such file or directory$`)
+	reCoverShell  = regexp.MustCompile(`^\S{1,80}: (?:line )?\d+: `)
 	reCoverNotArg = regexp.MustCompile(`^(?:%.*|[<>|]|-\w+)$`)
 	reCoverSecret = regexp.MustCompile(`(?i)((?:pass(?:word)?|pwd|secret|token|api_?key)["']?\s*[=:]\s*["']?|passwd["']?\s*=\s*["']?|\bsshpass -p ?["']?|\bmysql(?:dump)?\b.* -p)[^\s"'&;|]+`)
 	reCoverPiped  = regexp.MustCompile(`(\becho\s+(?:-\w+\s+)*)[^'"|;&\s][^|;&\n]*?(\s*\|\s*(?:sudo\s+)?(?:/\S*/)?(?:ch)?passwd\b)`) // echo NEW | passwd
@@ -150,8 +151,10 @@ func missedFile(line string) (tool, file string) {
 	if m == nil {
 		return "", ""
 	}
-	tool, _, _ = strings.Cut(line, ":")
-	return strings.TrimPrefix(tool, "-"), m[1] + m[2] + m[4]
+	if tool, _, _ = strings.Cut(line, ":"); reCoverShell.MatchString(line) {
+		tool = "bash" // the shell itself, under the name of its script
+	}
+	return strings.TrimPrefix(tool, "-"), m[1] + m[2] + m[3] + m[5]
 }
 
 // coverSegs are the simple commands of a line or script.

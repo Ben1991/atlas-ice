@@ -953,7 +953,7 @@ func (b *brain) onShell(line string) {
 		b.gameCommand(e.Command, e.CommandOutput)
 		b.wk.cmd(e.Command)
 		b.sampleHosts(e.Command)
-		b.bestCommand(ip, e.Command, reInjection.MatchString(e.Command) && strings.TrimSpace(e.CommandOutput) == "command not found")
+		b.bestCommand(ip, e.Command, reInjection.MatchString(e.Command) && refused(e.CommandOutput))
 		b.seeURLs(strings.ToLower(e.Protocol), ip, e.Command)
 		b.shellFacts(ip, e.Metadata)
 		b.checkAIOperator(s, e.Command)
