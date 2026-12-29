@@ -51,6 +51,8 @@ It refreshes every 15 seconds and wears the color theme you picked on the dashbo
 ![ICE City: a wireframe skyline of attackers around the ATLAS//ICE tower, one district per country, inside the red wall of the Black ICE](../images/ice-city.jpg)
 
 - **Districts are countries.** An address gets its lot the first time it shows up and keeps it, so the city looks the same tomorrow, with more in it.
+- **The weather is the traffic.** The brain compares the hits of the last ten minutes with the usual ten minutes of the last day. Far fewer than usual is a clear sky, the usual is steady rain, twice as much is heavy rain, about five times is a storm with lightning. The line under the title and the airship over the city say it in words. During the first hour there is no "usual" yet, so it just rains. Nothing to do about it: a storm means that a lot is being caught.
+- **Music and Sounds.** Two switches at the top, off until you press them. The music is made in the browser, nothing is downloaded, and it follows the weather: slow at night, hard in a storm. **Sounds** adds the rain, the thunder, each hit as it lands, the bans and the wall.
 - **Colors.** **Door** is the trap it came through first: mail, databases, remote shell, web and AI, files, wallets. **Type** is what the bestiary made of it. Click an entry of the legend to light up only those.
 - **Lights.** A building is lit while its owner is around, and fades to a dark outline in the days after its last hit.
 - **Live.** Each hit flies from the building to the tower, and the building grows. A new address breaks ground in its district.
@@ -58,15 +60,15 @@ It refreshes every 15 seconds and wears the color theme you picked on the dashbo
 - **What the firewall stops.** The wall ripples at the pace of the packets the CrowdSec rules drop. `atlas-ice-sync` reads their counters every 5 minutes and leaves only the total in `/run/atlas-ice-wall/stopped`. The firewall does not say whose packets they were, so the ripples come from anywhere, at most 40 a minute. With a bouncer that does not use iptables this part stays off.
 - **Something is looking back.** When a visitor in the fake shell looks like an AI (a clue, not a proof), an eye opens in the wall. If it is still there after 5 minutes, the wall cracks; when it leaves or is banned, the wall closes. Only on the private page: on the public one the visitor would learn it was recognised.
 - **The tower.** Tap the tower, or press **Tower**, to see how far attackers got inside the fake company: floor 1 is the first fake server (`office`), 2 is `nas-01`, 3 is `vault-01`, and the floor above is closed. Each floor says how many are there now and how many came in the last 7 days, and lights up while someone is on it. Tap a floor for the list, and a name for its dossier. There is nothing to do here, it is only to look at. Private page only.
-- **Replay.** The page opens by growing the city from the first day in 16 seconds. Drag the timeline to any day, or press **Live** to come back to now. A replay grows each building evenly between its first and its last hit, and shows only the bans that hold now.
+- **Replay.** The page opens by growing the city from the first day in 16 seconds. Drag the timeline to any day, or press **Live** to come back to now. A replay grows each building evenly between its first and its last hit, and shows only the bans that hold now. There the weather follows the bars of the timeline: the more newcomers that day, the more it rains.
 
 ![The tower panel: how many reached each floor of the fake company, with the visitors of nas-01 listed](../images/ice-city-tower.jpg)
 
-Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it and see its floors. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay and nothing flies.
+Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it and see its floors. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay, no falling rain, no lightning and nothing flies. On a slow device the page draws fewer drops and drops the reflections by itself. The signs on the buildings, the cars, the steam and the searchlights are only scenery.
 
 Bans and reports are not hits, and neither are the addresses you allowed. The first time it starts, the brain builds the city from the events of the last 90 days; from then on it keeps it in `/var/lib/atlas-ice/city.json`. At 8,000 buildings it pulls down the 400 least worth keeping, small ones not seen for long, and their lots go to the next arrivals.
 
-With the public page on, an anonymized city is at `/atlas-ice/public/city`: the same skyline, with made-up names, times to the minute, the wall with the banned outside it, no eye, and no addresses. The browser needs WebGL, and three.js comes from the same CDN as the globe.
+With the public page on, an anonymized city is at `/atlas-ice/public/city`: the same skyline, with made-up names, times to the minute, the wall with the banned outside it, the same weather, no eye, and no addresses. The browser needs WebGL, and three.js comes from the same CDN as the globe.
 
 ## Braindance
 
