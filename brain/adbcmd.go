@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // What the commands on the fake Android Debug Bridge are worth: some only ask whether
@@ -44,6 +45,45 @@ func adbHarmless(cmd string) bool {
 		}
 	}
 	return seen
+}
+
+// How many mere checks an address gets into the feed and its dossier in a day: a bot
+// that asks the same thing forever is never banned, and would push out everything else.
+const (
+	adbSameMax   = 3
+	adbChecksMax = 30 // all its checks, for the bots that change a number every time
+	adbAskersMax = 2000
+)
+
+type adbAsker struct {
+	since time.Time
+	all   int
+	same  map[string]int
+}
+
+// adbQuiet tells whether a command is one check too many, only to be counted. A command
+// that does something is never quiet. Must be called with b.mu held.
+func (b *brain) adbQuiet(now time.Time, ip, cmd string) bool {
+	if !adbHarmless(cmd) {
+		return false
+	}
+	a := b.adbAsked[ip]
+	if a == nil || now.Sub(a.since) >= 24*time.Hour {
+		if len(b.adbAsked) >= adbAskersMax { // rare: at worst a few lines show up again
+			b.adbAsked = nil
+		}
+		if b.adbAsked == nil {
+			b.adbAsked = map[string]*adbAsker{}
+		}
+		a = &adbAsker{since: now, same: map[string]int{}}
+		b.adbAsked[ip] = a
+	}
+	if a.all >= adbChecksMax || a.same[cmd] >= adbSameMax {
+		return true
+	}
+	a.all++
+	a.same[cmd]++
+	return false
 }
 
 // adbRecruits tells whether a command downloads, installs or starts something: the

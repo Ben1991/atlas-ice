@@ -86,11 +86,12 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 #heatTableToggle:hover{border-color:var(--accent)}
 /* A keyboard-focused heatmap must not wait for the section reveal animation. */
 .rv .cwrap:has(#heatTableToggle:focus,#heatTableView:focus-within){opacity:1;transform:none;transition:none}
-#heatTableView{max-width:100%;overflow-x:auto;margin-top:8px}
+#heatTableView{max-width:100%;overflow-x:auto;margin-top:8px;container-type:inline-size}
 #heatTable{border-collapse:collapse;font-size:13px;white-space:nowrap}
-#heatTable caption{text-align:left;color:var(--dim);white-space:normal}
+/* as wide as what is on screen, not as the table: on a phone it stays readable while the hours scroll */
+#heatTable caption{position:sticky;left:0;max-width:100cqw;padding-bottom:4px;text-align:left;color:var(--dim);white-space:normal}
 #heatTable th,#heatTable td{padding:4px 8px;border:1px solid var(--line-control);text-align:right}
-#heatTable th[scope="row"]{text-align:left}
+#heatTable th:first-child{text-align:left}
 
 .kstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:var(--space-8)}
 .k{background:var(--panel);border:1px solid var(--line);padding:10px 12px;position:relative;min-width:0}

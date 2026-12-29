@@ -94,7 +94,7 @@ Thousands of bots pass through every week, so the bestiary keeps counts, not eve
 - **Latest cards**: the 24 most recent attackers that did something worth a card. The plain door knockers, the vast majority, only add to the count.
 - The brain keeps at most 300 cards, so memory and the state file stay small.
 
-![The bestiary: 22 species to discover, the trophy case and the latest attacker cards](../images/bestiary.png)
+![The bestiary: 23 species to discover, the trophy case and the latest attacker cards](../images/bestiary.png)
 
 ## Boss fights
 

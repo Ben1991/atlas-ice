@@ -323,6 +323,7 @@ type brain struct {
 	labRecount    bool                  // only counting who came back (labload.go)
 	labMemo       map[string]labClosest // set while recounting
 	labOpen       map[string]*labVisit  // visits still going on, by trap|ip
+	adbAsked      map[string]*adbAsker  // who only asks questions on the fake ADB (adbcmd.go)
 	labToks       map[string]map[string]bool
 	labLogs       sync.Mutex // one reading of the logs at a time
 	labDirty      bool

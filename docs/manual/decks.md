@@ -22,7 +22,7 @@ Charts, a city of attackers, the server under attack, the real systems and the c
 
 ![Kill chain: packets running along the wires into three glowing gates](../images/signal-kill-chain.gif)
 
-**Temporal grid:** when attacks arrive this week, by day and hour. Brighter means more attacks. The marked square is the current hour, so the hours after it are still empty.
+**Temporal grid:** when attacks arrive this week, by day and hour. Brighter means more attacks. The marked square is the current hour, so the hours after it are still empty. **Show as table** gives the same numbers as a table, easier with a screen reader or when you want the exact count; **Hide table** closes it.
 
 ![Temporal grid: a heatmap of seven days by twenty-four hours, with a yellow reticle on the current hour](../images/signal-temporal-grid.png)
 
@@ -59,6 +59,8 @@ It refreshes every 15 seconds and wears the color theme you picked on the dashbo
 - **Something is looking back.** When a visitor in the fake shell looks like an AI (a clue, not a proof), an eye opens in the wall. If it is still there after 5 minutes, the wall cracks; when it leaves or is banned, the wall closes. Only on the private page: on the public one the visitor would learn it was recognised.
 - **The tower.** Tap the tower, or press **Tower**, to see how far attackers got inside the fake company: floor 1 is the first fake server (`office`), 2 is `nas-01`, 3 is `vault-01`, and the floor above is closed. Each floor says how many are there now and how many came in the last 7 days, and lights up while someone is on it. Tap a floor for the list, and a name for its dossier. There is nothing to do here, it is only to look at. Private page only.
 - **Replay.** The page opens by growing the city from the first day in 16 seconds. Drag the timeline to any day, or press **Live** to come back to now. A replay grows each building evenly between its first and its last hit, and shows only the bans that hold now.
+
+![The tower panel: how many reached each floor of the fake company, with the visitors of nas-01 listed](../images/ice-city-tower.jpg)
 
 Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it and see its floors. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay and nothing flies.
 
