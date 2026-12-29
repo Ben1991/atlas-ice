@@ -68,6 +68,21 @@ Bans and reports are not hits, and neither are the addresses you allowed. The fi
 
 With the public page on, an anonymized city is at `/atlas-ice/public/city`: the same skyline, with made-up names, times to the minute, the wall with the banned outside it, no eye, and no addresses. The browser needs WebGL, and three.js comes from the same CDN as the globe.
 
+## Braindance
+
+**Braindance: play the visits back**, above the fake shell on the dashboard, opens `/atlas-ice/braindance`. It plays a visit to the fake shell as a walk through a room made of light. Each thing a command looks at has its place: the network cards, the logs, the safe with the passwords, the SMS modem. The rest of the room, the rain and the city outside are only scenery. The visitor is a swarm of light: it flies from one to the next with a tail behind it, searches the place with two rings, and turns red around a bait it found. A tidy swarm is the normal case. A loose, restless one marks a visitor that looks human, which is a clue and not a proof. There is nothing to do here, it is only to look at.
+
+![Braindance: the visitor, a swarm of light points, wraps the fake SMS modem in red, next to the fake Telegram folder](../images/braindance.jpg)
+
+- **Commands** shows what was typed, the answer and the ICE comment. **Network** shows what came in and what went out: the command flies in from the door, which carries the visitor's address, and the answer flows back, thicker when it has more lines. A download it asks for is a red thread that breaks on a wall, because the shell is fake and fetches nothing. The line counts and addresses are real. The shape and speed of the streams are only a drawing. **Intent** says in plain words what it was after.
+- **Baits found** lists the fake files it noticed, and whether it only saw that they were there or read them. This is worked out from its commands with fixed rules: a good guess, not a proof.
+- **The tape.** Drag it to any moment, or use the arrows to go one command at a time. The clock shows the real time. Quick commands last longer on the tape than they really did, so you can read them, and long pauses are shortened.
+- **Music and Sounds.** Two switches at the top, off until you turn them on, and remembered in your browser. The browser makes both by itself: nothing is downloaded. The music changes a little with the layer and goes quiet when the tape stops. The sounds follow the visit: keys for a command, a low hit for a bait, a crash for a blocked download.
+- **Which visits.** The last 20 different ones with at least two commands, or that found a bait. When bots repeat the same commands, only the newest visit is kept, with a count. The first 80 commands of a visit are kept.
+- **Older visits.** For the last visit and the human ones from before this page existed, the time of each command is estimated, and the page says so.
+
+Private page only: it shows which files are bait. With *reduce motion* turned on it starts paused and nothing floats.
+
 ## Machine deck
 
 **Machine deck** at the top of the dashboard opens `/atlas-ice/machine`: how the server itself is doing, in the same style and updated every 5 seconds.

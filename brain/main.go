@@ -48,6 +48,9 @@ var coverHTML []byte
 //go:embed public/city.html
 var cityHTML []byte
 
+//go:embed public/braindance.html
+var braindanceHTML []byte
+
 var version = "dev"
 
 // ---------- config ----------
@@ -205,6 +208,9 @@ type Cmd struct {
 	Trunc bool   `json:"trunc,omitempty"` // part of the output was dropped to save memory
 	Host  string `json:"host,omitempty"`  // user@host when typed on a fake server behind the first
 	Ice   string `json:"ice,omitempty"`   // what the dashboard says about it (quips.go)
+
+	at   time.Time // when it was typed, and up to fullCmd bytes of it: for the tapes (braindance.go)
+	full string
 }
 
 type State struct {
@@ -217,6 +223,7 @@ type State struct {
 	Countries    map[string]*Country     `json:"countries"`
 	Feed         []Event                 `json:"feed"`
 	Replay       []Cmd                   `json:"replay"`
+	Tapes        []Tape                  `json:"tapes,omitempty"` // braindance.go
 	ReplayIP     string                  `json:"replayIp"`
 	ReplayInfo   *ReplayInfo             `json:"replayInfo,omitempty"`
 	Community    int                     `json:"community"`
@@ -832,7 +839,7 @@ func (b *brain) directCommand(ip, cmd, out, proto string, nas bool) {
 	if len(d.cmds) == 0 {
 		d.first = now
 	}
-	c := Cmd{Cmd: cut(cmd, 200)}
+	c := Cmd{Cmd: cut(cmd, 200), at: now, full: cut(cmd, fullCmd)}
 	c.Out, c.Trunc = b.keepOut(out, &d.outLen)
 	c.Ice = b.quip(cmd, out, d.cmds)
 	d.cmds = append(lastN(d.cmds, liveCmds-1), c)
@@ -940,7 +947,7 @@ func (b *brain) onShell(line string) {
 			b.sessions[e.ID] = s
 		}
 		b.labSee(time.Now(), strings.ToLower(e.Protocol), ip, e.Command)
-		c := Cmd{Cmd: cut(e.Command, 200), Host: shellHost(e.Metadata["host"])}
+		c := Cmd{Cmd: cut(e.Command, 200), Host: shellHost(e.Metadata["host"]), at: time.Now(), full: cut(e.Command, fullCmd)}
 		s.nas, s.at = s.nas || e.Metadata["reached"] != "", shellHost(e.Metadata["at"])
 		if e.Protocol == "SSH" {
 			b.floorSeen(ip, floorOf(s.at), time.Now())
@@ -953,7 +960,7 @@ func (b *brain) onShell(line string) {
 		b.gameCommand(e.Command, e.CommandOutput)
 		b.wk.cmd(e.Command)
 		b.sampleHosts(e.Command)
-		b.bestCommand(ip, e.Command, reInjection.MatchString(e.Command) && strings.TrimSpace(e.CommandOutput) == "command not found")
+		b.bestCommand(ip, e.Command, reInjection.MatchString(e.Command) && refused(e.CommandOutput))
 		b.seeURLs(strings.ToLower(e.Protocol), ip, e.Command)
 		b.shellFacts(ip, e.Metadata)
 		b.checkAIOperator(s, e.Command)
@@ -1229,6 +1236,7 @@ func (b *brain) routes() http.Handler {
 	mux.HandleFunc("/api/perimeter", auth(b.perimeterAPI)) // nor for this one
 	mux.HandleFunc("/api/cover", auth(b.coverAPI))         // least of all here: it says where the disguise is thin
 	mux.HandleFunc("/api/cover/briefing", auth(b.coverBriefAPI))
+	mux.HandleFunc("/api/braindance", auth(b.braindanceAPI)) // it names our baits: private too
 	b.labRoutes(mux, auth)
 	b.canaryRoutes(mux, auth)
 	mux.HandleFunc("/api/events", auth(b.stream(false)))
@@ -1256,7 +1264,7 @@ func (b *brain) routes() http.Handler {
 	mux.HandleFunc("/public/api/state", publicOn(state(true)))
 	mux.HandleFunc("/public/api/events", publicOn(b.stream(true)))
 	pubIndex, pubCharts, pubCity := servePage(indexHTML, true), servePage(chartsHTML, true), servePage(cityHTML, true)
-	privCity := servePage(cityHTML, false)
+	privCity, privBrain := servePage(cityHTML, false), servePage(braindanceHTML, false)
 	privIndex, privCharts, privLab := servePage(indexHTML, false), servePage(chartsHTML, false), servePage(labHTML, false)
 	privMachine, privPerimeter, privCover := servePage(machineHTML, false), servePage(perimeterHTML, false), servePage(coverHTML, false)
 	mux.HandleFunc("/globe/", auth(globeDots))
@@ -1283,6 +1291,10 @@ func (b *brain) routes() http.Handler {
 		}
 		if r.URL.Path == "/city" || r.URL.Path == "/city.html" {
 			privCity(w, r)
+			return
+		}
+		if r.URL.Path == "/braindance" || r.URL.Path == "/braindance.html" {
+			privBrain(w, r)
 			return
 		}
 		if r.URL.Path == "/machine" || r.URL.Path == "/machine.html" {

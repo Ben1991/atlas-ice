@@ -481,7 +481,7 @@ func (b *brain) gameCommand(cmd, out string) {
 	if strings.Contains(cmd, "bank_credentials") {
 		g.Bait = true
 	}
-	if reInjection.MatchString(cmd) && strings.TrimSpace(out) == "command not found" {
+	if reInjection.MatchString(cmd) && refused(out) {
 		g.Injection = true
 	}
 	if reFetchCmd.MatchString(cmd) {
@@ -601,3 +601,8 @@ func (b *brain) gameView() map[string]any {
 		"unlocks": unlocks, "stolen": stolen, "holder": holder,
 	}
 }
+
+var reRefused = regexp.MustCompile(`^(?:-?bash: (?:line \d+: )?\S+: )?command not found$`)
+
+// refused: the shell answered that there is no such command, and nothing else.
+func refused(out string) bool { return reRefused.MatchString(strings.TrimSpace(out)) }

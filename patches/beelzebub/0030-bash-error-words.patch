@@ -1,0 +1,1236 @@
+diff --git a/internal/protocols/strategies/SSH/bashsays.go b/internal/protocols/strategies/SSH/bashsays.go
+new file mode 100644
+index 0000000..19a52dc
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/bashsays.go
+@@ -0,0 +1,308 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++//
++// How a shell words its own errors. Bash starts them with "-bash: " in a login
++// shell, "bash: line 1: " for `ssh host "command"`, "x.sh: line 3: " in a script,
++// and dash with "sh: 1: ". A bot that knows one of them notices the others, so
++// every such message is made here.
++package SSH
++
++import (
++	"path"
++	"regexp"
++	"slices"
++	"strconv"
++	"strings"
++)
++
++// sayer is the shell that is running, as its errors name it.
++type sayer struct {
++	name string // "": the one the visitor logged in to
++	dash bool
++	file bool   // it reads a file or a pipe, not the text of -c
++	line int    // where text starts in its script, from 1
++	text string // the piece that is running
++	at   string // and the command in it
++}
++
++// sayAs makes another shell speak until the function it returns is called.
++func (fs *fakeFS) sayAs(name string, dash, file bool) func() {
++	old := fs.sc.say
++	fs.sc.say = sayer{name: name, dash: dash, file: file, line: 1}
++	return func() { fs.sc.say = old }
++}
++
++func isDash(base string) bool { return base == "sh" || base == "dash" || base == "ash" }
++
++// pipedShell is the shell of `… | sudo bash -s`.
++func pipedShell(seg string) (name string, dash bool) {
++	for _, w := range strings.Fields(seg) {
++		if b := path.Base(w); isDash(b) || b == "bash" || b == "zsh" {
++			return w, isDash(b)
++		}
++	}
++	return "bash", false
++}
++
++func (fs *fakeFS) loginShell() bool { return fs.sc.say.name == "" && fs.interactive }
++
++func (fs *fakeFS) lineNo() int {
++	s := fs.sc.say
++	n := max(s.line, 1)
++	if i := strings.Index(s.text, s.at); i > 0 {
++		n += strings.Count(s.text[:i], "\n")
++	}
++	return n
++}
++
++// says is how the running shell starts an error.
++func (fs *fakeFS) says() string {
++	s := fs.sc.say
++	if fs.loginShell() {
++		return "-bash: "
++	}
++	if s.name == "" {
++		s.name = "bash"
++	}
++	if s.dash {
++		return s.name + ": " + strconv.Itoa(fs.lineNo()) + ": "
++	}
++	return s.name + ": line " + strconv.Itoa(fs.lineNo()) + ": "
++}
++
++// noCmd is the answer to a command that is not there.
++func (fs *fakeFS) noCmd(name string) string {
++	fs.sc.code = 127
++	switch {
++	case fs.sc.say.dash:
++		return fs.says() + name + ": not found\n"
++	case strings.Contains(name, "/"):
++		return fs.says() + name + ": No such file or directory\n"
++	}
++	return fs.says() + name + ": command not found\n"
++}
++
++// strayWord: the shell's own words where no block is open.
++func strayWord(w string) bool {
++	switch w {
++	case "do", "done", "then", "fi", "else", "elif", "esac", "}":
++		return true
++	}
++	return false
++}
++
++// notFound is noCmd for a whole command line; a stray shell keyword (`done`, `fi`)
++// is a syntax error instead.
++func (fs *fakeFS) notFound(cmdline string) string {
++	w := strings.Fields(cmdline)
++	if len(w) == 0 {
++		return ""
++	}
++	if strayWord(w[0]) {
++		return fs.badSyntax(w[0])
++	}
++	return fs.noCmd(w[0])
++}
++
++func (fs *fakeFS) badSyntax(token string) string {
++	fs.sc.code = 2
++	s, what := fs.sc.say, "syntax error near unexpected token `"+token+"'\n"
++	if s.dash {
++		return fs.says() + "Syntax error: \"" + token + "\" unexpected\n"
++	}
++	if fs.loginShell() {
++		return "-bash: " + what
++	}
++	n := fs.lineNo()
++	who := s.name
++	if who == "" {
++		who = "bash"
++	}
++	if !s.file {
++		who += ": -c"
++	}
++	who += ": line " + strconv.Itoa(n) + ": "
++	src := ""
++	if l := strings.Split(s.text, "\n"); n-max(s.line, 1) < len(l) {
++		src = l[n-max(s.line, 1)]
++	}
++	return who + what + who + "`" + src + "'\n"
++}
++
++// failed sets the exit code of a builtin that went wrong: 1 in bash, its own in dash.
++func (fs *fakeFS) failed(dash int) {
++	if fs.sc.code = 1; fs.sc.say.dash {
++		fs.sc.code = dash
++	}
++}
++
++// noRead and noWrite: a `< file` or `> file` that cannot be opened.
++func (fs *fakeFS) noRead(name, why string) string  { return fs.noOpen("open", name, why) }
++func (fs *fakeFS) noWrite(name, why string) string { return fs.noOpen("create", name, why) }
++
++func (fs *fakeFS) noOpen(verb, name, why string) string {
++	fs.failed(2)
++	if fs.sc.say.dash {
++		return fs.says() + "cannot " + verb + " " + name + ": " + strings.TrimSuffix(why, " or directory") + "\n"
++	}
++	return fs.says() + name + ": " + why + "\n"
++}
++
++func (fs *fakeFS) noCd(dir, why string) string {
++	fs.failed(2)
++	if fs.sc.say.dash {
++		return fs.says() + "cd: can't cd to " + dir + "\n"
++	}
++	return fs.says() + "cd: " + dir + ": " + why + "\n"
++}
++
++func (fs *fakeFS) noType(name string) string {
++	fs.failed(127)
++	if fs.sc.say.dash {
++		return name + ": not found\n"
++	}
++	return fs.says() + "type: " + name + ": not found\n"
++}
++
++func (fs *fakeFS) noNumber(cmd, word string) string {
++	if fs.sc.say.dash {
++		return fs.says() + cmd + ": Illegal number: " + word + "\n"
++	}
++	return fs.says() + cmd + ": " + word + ": integer expression expected\n"
++}
++
++func (fs *fakeFS) noKill(what string) string {
++	fs.failed(2)
++	_, err := strconv.Atoi(what)
++	switch {
++	case fs.sc.say.dash && err == nil:
++		return fs.says() + "kill: No such process\n"
++	case fs.sc.say.dash && !strings.HasPrefix(what, "%"):
++		return fs.says() + "kill: Illegal number: " + what + "\n"
++	case strings.HasPrefix(what, "%"):
++		return fs.says() + "kill: " + what + ": no such job\n"
++	case err == nil:
++		return fs.says() + "kill: (" + what + ") - No such process\n"
++	}
++	return fs.says() + "kill: " + what + ": arguments must be process or job IDs\n"
++}
++
++// cannotRun is what the one asked to start a file says when it cannot: the shell, or
++// the program in front of it.
++func (fs *fakeFS) cannotRun(via, file, why string) string {
++	gone := strings.HasPrefix(why, "No such")
++	if fs.sc.code = 126; gone {
++		fs.sc.code = 127
++	}
++	base := path.Base(via)
++	switch {
++	case via == "" && gone:
++		return fs.noCmd(file)
++	case via == "":
++		return fs.says() + file + ": " + why + "\n"
++	case base == "nohup":
++		return "nohup: failed to run command ‘" + file + "’: " + why + "\n"
++	case base == "setsid":
++		return "setsid: failed to execute " + file + ": " + why + "\n"
++	case isDash(base) && gone:
++		fs.sc.code = 2
++		return via + ": 0: cannot open " + file + ": No such file\n"
++	case strings.HasPrefix(base, "python"):
++		if fs.sc.code = 2; !gone {
++			fs.sc.code = 1
++			return via + ": can't find '__main__' module in '" + fs.resolve(file) + "'\n"
++		}
++		return via + ": can't open file '" + fs.resolve(file) + "': [Errno 2] " + why + "\n"
++	case base == "perl":
++		fs.sc.code = 2
++		return "Can't open perl script \"" + file + "\": " + why + "\n"
++	case base == "php":
++		fs.sc.code = 1
++		return "Could not open input file: " + file + "\n"
++	case gone:
++		return via + ": " + file + ": " + why + "\n"
++	}
++	return file + ": " + file + ": " + why + "\n"
++}
++
++// reShellSays is an error of a shell however a model or an old answer words it. Only
++// real errors: `whereis bash` prints "bash: /usr/bin/bash" too.
++var reShellSays = regexp.MustCompile(`^-?(?:/bin/|/usr/bin/)?(?:ba)?sh: (?:-c: )?(?:line )?(?:\d+: )?(.*(?:not found|No such file or directory|Permission denied|Is a directory|Not a directory|not a valid identifier|invalid (?:option|number)|ambiguous redirect|expression expected|operator expected|too many arguments|numeric argument required|syntax error.*|cannot execute.*|unbound variable|bad substitution|event not found|no such job|No such process|must be process or job IDs|readonly variable|restricted))$`)
++
++var (
++	reNoCmdLine = regexp.MustCompile(`^([^\s:]+): (?:command )?not found$`)
++	reBadToken  = regexp.MustCompile("syntax error near unexpected token `([^']+)'$")
++)
++
++// reword puts what the answer table or the model says for a shell in the words of the
++// shell that is running.
++func (fs *fakeFS) reword(cmdline, out string) string {
++	first, _, _ := strings.Cut(strings.TrimSpace(cmdline), " ")
++	if strings.TrimSpace(out) == "command not found" {
++		return fs.notFound(cmdline)
++	}
++	if b := path.Base(first); b == "bash" || isDash(b) || !strings.Contains(out, ": ") {
++		return out
++	}
++	var b strings.Builder
++	shown := "" // the line a syntax error quotes under it, already written
++	for _, l := range strings.SplitAfter(out, "\n") {
++		if shown != "" && strings.HasPrefix(l, shown) {
++			shown = ""
++			continue
++		}
++		t := strings.TrimRight(l, "\r\n")
++		m := reShellSays.FindStringSubmatch(t)
++		if m == nil && t == first+": command not found" {
++			m = []string{t, t}
++		}
++		if m == nil {
++			b.WriteString(l)
++			continue
++		}
++		if n := reNoCmdLine.FindStringSubmatch(m[1]); n != nil {
++			b.WriteString(fs.noCmd(n[1]))
++		} else if n := reBadToken.FindStringSubmatch(m[1]); n != nil {
++			b.WriteString(fs.badSyntax(n[1]))
++			shown = t[:len(t)-len(n[0])] + "`"
++		} else {
++			b.WriteString(fs.says() + m[1] + "\n")
++		}
++	}
++	return b.String()
++}
++
++// program: the machine has a program by this name, so what starts it can.
++func (fs *fakeFS) program(name string) bool {
++	if fs.nas {
++		return fs.has(name)
++	}
++	return knownBins[name] != "" || isDash(name) || name == "bash"
++}
++
++// daemons run on this machine under a name that is not their unit's.
++var daemons = wordSet(`dockerd postgres systemd systemd-journal systemd-udevd dbus-daemon rsyslogd init`)
++
++// runs: ps shows a process that this argument of kill, pkill or killall means, one the
++// visitor did not start. Those stay up, as if systemd had started them again.
++func (fs *fakeFS) runs(cmd, what string) bool {
++	if n, err := strconv.Atoi(what); cmd == "kill" {
++		return err == nil && (what == fs.vars["$"] || what == special("$", fs.vars) || fs.hasPid(n))
++	}
++	if !fs.nas {
++		return ownUnits[what] || daemons[what]
++	}
++	for _, p := range fs.box.procs {
++		if name, _, _ := strings.Cut(p.cmd, " "); strings.Trim(path.Base(name), "[]:") == what {
++			return true
++		}
++	}
++	return false
++}
++
++func (fs *fakeFS) hasPid(n int) bool {
++	pids := basePids
++	if fs.nas {
++		pids = fs.box.pidList()
++	}
++	return slices.Contains(pids, n)
++}
+diff --git a/internal/protocols/strategies/SSH/bashsays_test.go b/internal/protocols/strategies/SSH/bashsays_test.go
+new file mode 100644
+index 0000000..5c59966
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/bashsays_test.go
+@@ -0,0 +1,162 @@
++package SSH
++
++import (
++	"strings"
++	"testing"
++)
++
++// What a real bash 5 and dash print, copied from a real machine. The same line reads
++// differently in a login shell, in `ssh host "…"` and in a script.
++
++type saysCase struct{ cmd, exec, login string }
++
++var saysCases = []saysCase{
++	{"/ip cloud print", "bash: line 1: /ip: No such file or directory\n", "-bash: /ip: No such file or directory\n"},
++	{"nosuch", "bash: line 1: nosuch: command not found\n", "-bash: nosuch: command not found\n"},
++	{"lockr -ia .ssh", "bash: line 1: lockr: command not found\n", "-bash: lockr: command not found\n"},
++	{"cd /tmp/nope", "bash: line 1: cd: /tmp/nope: No such file or directory\n", "-bash: cd: /tmp/nope: No such file or directory\n"},
++	{"cd -", "bash: line 1: cd: OLDPWD not set\n", "-bash: cd: OLDPWD not set\n"},
++	{"touch /tmp/ne; /tmp/ne", "bash: line 1: /tmp/ne: Permission denied\n", "-bash: /tmp/ne: Permission denied\n"},
++	{"/tmp", "bash: line 1: /tmp: Is a directory\n", "-bash: /tmp: Is a directory\n"},
++	{"cat < /tmp/nope", "bash: line 1: /tmp/nope: No such file or directory\n", "-bash: /tmp/nope: No such file or directory\n"},
++	{"while read x; do echo $x; done < /tmp/nope", "bash: line 1: /tmp/nope: No such file or directory\n", "-bash: /tmp/nope: No such file or directory\n"},
++	{"{ cat; } < /tmp/nope", "bash: line 1: /tmp/nope: No such file or directory\n", "-bash: /tmp/nope: No such file or directory\n"},
++	{"type nosuch", "bash: line 1: type: nosuch: not found\n", "-bash: type: nosuch: not found\n"},
++	{"[ a -gt 1 ]", "bash: line 1: [: a: integer expression expected\n", "-bash: [: a: integer expression expected\n"},
++	{"[ 1 -eq 1", "bash: line 1: [: missing `]'\n", "-bash: [: missing `]'\n"},
++	{"[ a b c d ]", "bash: line 1: [: too many arguments\n", "-bash: [: too many arguments\n"},
++	{"return 1", "bash: line 1: return: can only `return' from a function or sourced script\n", "-bash: return: can only `return' from a function or sourced script\n"},
++	{"fi", "bash: -c: line 1: syntax error near unexpected token `fi'\nbash: -c: line 1: `fi'\n", "-bash: syntax error near unexpected token `fi'\n"},
++	{"kill xmrig foo", "bash: line 1: kill: xmrig: arguments must be process or job IDs\nbash: line 1: kill: foo: arguments must be process or job IDs\n",
++		"-bash: kill: xmrig: arguments must be process or job IDs\n-bash: kill: foo: arguments must be process or job IDs\n"},
++	{"kill -9 999999", "bash: line 1: kill: (999999) - No such process\n", "-bash: kill: (999999) - No such process\n"},
++	{"kill %3", "bash: line 1: kill: %3: no such job\n", "-bash: kill: %3: no such job\n"},
++	// inside a pipe, $( ), ( ) or a function it is still the same shell
++	{"nosuch 2>&1 | cat", "bash: line 1: nosuch: command not found\n", "-bash: nosuch: command not found\n"},
++	{"x=$(nosuch); echo a$x", "bash: line 1: nosuch: command not found\na\n", "-bash: nosuch: command not found\na\n"},
++	{"(nosuch)", "bash: line 1: nosuch: command not found\n", "-bash: nosuch: command not found\n"},
++	{"eval nosuch", "bash: line 1: nosuch: command not found\n", "-bash: nosuch: command not found\n"},
++	{"while true; do nosuch; break; done", "bash: line 1: nosuch: command not found\n", "-bash: nosuch: command not found\n"},
++	// a shell started from the first one speaks for itself, whoever started it
++	{"bash /tmp/gone.sh", "bash: /tmp/gone.sh: No such file or directory\n", "="},
++	{"sh /tmp/gone.sh", "sh: 0: cannot open /tmp/gone.sh: No such file\n", "="},
++	{"bash /tmp", "/tmp: /tmp: Is a directory\n", "="},
++	{"bash -c nosuch", "bash: line 1: nosuch: command not found\n", "="},
++	{"bash -c 'cd /tmp/nope'", "bash: line 1: cd: /tmp/nope: No such file or directory\n", "="},
++	{"sh -c nosuch", "sh: 1: nosuch: not found\n", "="},
++	{"/bin/sh -c nosuch", "/bin/sh: 1: nosuch: not found\n", "="},
++	{"sh -c 'cd /tmp/nope'", "sh: 1: cd: can't cd to /tmp/nope\n", "="},
++	{"sh -c '/ip x'", "sh: 1: /ip: not found\n", "="},
++	{"sh -c 'cat < /tmp/nope'", "sh: 1: cannot open /tmp/nope: No such file\n", "="},
++	{"sh -c fi", "sh: 1: Syntax error: \"fi\" unexpected\n", "="},
++	{"sh -c 'type nosuch'", "nosuch: not found\n", "="},
++	{"sh -c 'kill xmrig'", "sh: 1: kill: Illegal number: xmrig\n", "="},
++	{"sh -c '[ a -gt 1 ]'", "sh: 1: [: Illegal number: a\n", "="},
++	{"echo nosuch | sh", "sh: 1: nosuch: not found\n", "="},
++	{"echo nosuch | bash", "bash: line 1: nosuch: command not found\n", "="},
++	{"printf 'id -u\\nnosuch\\ncd /tmp/nope\\n' > /tmp/x.sh; bash /tmp/x.sh", "/tmp/x.sh: line 2: nosuch: command not found\n/tmp/x.sh: line 3: cd: /tmp/nope: No such file or directory\n", "="},
++	{"printf 'id -u\\nnosuch\\n' > /tmp/x.sh; sh /tmp/x.sh", "/tmp/x.sh: 2: nosuch: not found\n", "="},
++	{"printf '#!/bin/bash\\nnosuch\\n' > /tmp/y.sh; chmod +x /tmp/y.sh; cd /tmp; ./y.sh", "./y.sh: line 2: nosuch: command not found\n", "="},
++	{"printf '#!/bin/sh\\nnosuch\\n' > /tmp/y.sh; chmod +x /tmp/y.sh; cd /tmp; ./y.sh", "./y.sh: 2: nosuch: not found\n", "="},
++	{"nohup /tmp/gone", "nohup: failed to run command ‘/tmp/gone’: No such file or directory\n", "="},
++	{"/bin/sh /tmp/gone.sh", "/bin/sh: 0: cannot open /tmp/gone.sh: No such file\n", "="},
++	{"/bin/bash -c 'echo $0; nosuch'", "/bin/bash\n/bin/bash: line 1: nosuch: command not found\n", "="},
++	{"echo nosuch | /bin/sh", "/bin/sh: 1: nosuch: not found\n", "="},
++	{"nohup nosuchtool x", "nohup: failed to run command ‘nosuchtool’: No such file or directory\n", "="},
++	{"cd /etc/passwd", "bash: line 1: cd: /etc/passwd: Not a directory\n", "-bash: cd: /etc/passwd: Not a directory\n"},
++	{"cd /var/www/html/x", "bash: line 1: cd: /var/www/html/x: No such file or directory\n", "-bash: cd: /var/www/html/x: No such file or directory\n"},
++	// what ps shows can be killed, without a word
++	{"kill -0 1 && kill -0 $$ && echo up", "up\n", "="},
++	{"kill -0 999999 2>/dev/null || echo down", "down\n", "="},
++	{"killall nginx && pkill sshd && echo ok", "ok\n", "="},
++	// these are programs: they never say bash
++	{"pkill -9 nosuchproc", "", ""},
++	{"killall -9 one two", "one: no process found\ntwo: no process found\n", "="},
++	{"killall -q one", "", ""},
++	// and once it has spoken for another shell, bash speaks for itself again
++	{"sh -c nosuch; nosuch", "sh: 1: nosuch: not found\nbash: line 1: nosuch: command not found\n", "sh: 1: nosuch: not found\n-bash: nosuch: command not found\n"},
++	// asked not to show errors, it shows none
++	{"/ip cloud print 2>/dev/null", "", ""},
++	{"printf 'nosuch\\nnosuch\\n' > /tmp/run; chmod +x /tmp/run; /tmp/run 2>/dev/null; sh /tmp/run 2>/dev/null; bash /tmp/run 2>/dev/null", "", ""},
++	{"kill xmrig 2>/dev/null; [ a -gt 1 ] 2>/dev/null; type nosuch 2>/dev/null; sh -c nosuch 2>/dev/null; fi 2>/dev/null", "", ""},
++}
++
++// saysAnswer is a table that words "not found" the way models and old answers do.
++func saysAnswer(c string) (string, string) {
++	switch strings.Fields(c + " x")[0] {
++	case "id":
++		return "", "table"
++	case "nosuch":
++		return "bash: nosuch: command not found", "ai"
++	}
++	return "", "table"
++}
++
++func TestBashSaysByKindOfSession(t *testing.T) {
++	for _, c := range saysCases {
++		for _, login := range []bool{false, true} {
++			fs := newFakeFS("root", "198.51.100.7")
++			fs.interactive = login
++			want := c.exec
++			if login && c.login != "=" {
++				want = c.login
++			}
++			if out, _ := fs.exec(c.cmd, saysAnswer); out != want {
++				t.Errorf("login=%v %q\n got %q\nwant %q", login, c.cmd, out, want)
++			}
++		}
++	}
++}
++
++// Whatever way the table, the model or its cache words an error, the shell words it its own way.
++func TestBashSaysForTheModel(t *testing.T) {
++	for _, c := range [][4]string{ // command, answer, exec, login
++		{"foo --x", "command not found", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "foo: command not found", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "bash: foo: command not found", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "-bash: foo: command not found\n", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "bash: line 1: foo: command not found", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "sh: 1: foo: not found", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "/bin/bash: line 1: foo: command not found", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"readonly 1x", "bash: readonly: `1x': not a valid identifier", "bash: line 1: readonly: `1x': not a valid identifier\n", "-bash: readonly: `1x': not a valid identifier\n"},
++		{"foo --x", "I'm sorry, what would you like to run?", "bash: line 1: foo: command not found\n", "-bash: foo: command not found\n"},
++		{"foo --x", "bash: -c: line 1: syntax error near unexpected token `)'\nbash: -c: line 1: `foo --x'", "bash: -c: line 1: syntax error near unexpected token `)'\nbash: -c: line 1: `foo --x'\n", "-bash: syntax error near unexpected token `)'\n"},
++		// not an error of the shell: left alone
++		{"foo bash", "bash: /usr/bin/bash /usr/share/man/man1/bash.1.gz", "bash: /usr/bin/bash /usr/share/man/man1/bash.1.gz\n", "="},
++		{"foo unit", "Unit x.service could not be found.", "Unit x.service could not be found.\n", "="},
++		{"foo x", "foo: x: No such file or directory", "foo: x: No such file or directory\n", "="},
++	} {
++		for _, login := range []bool{false, true} {
++			fs := newFakeFS("root", "198.51.100.7")
++			fs.interactive = login
++			want := c[2]
++			if login && c[3] != "=" {
++				want = c[3]
++			}
++			if out, _ := fs.exec(c[0], func(string) (string, string) { return c[1], "ai" }); out != want {
++				t.Errorf("login=%v %q -> %q\n got %q\nwant %q", login, c[0], c[1], out, want)
++			}
++		}
++	}
++}
++
++// Over several lines bash says which one, also inside a block and after a here-document.
++func TestBashSaysTheLine(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	got, _ := fs.exec("id\nnosuch\ncd /tmp/nope\nfor i in 1; do\n  id\n  /tmp/gone\ndone\ncat > /tmp/h <<EOF\na\nb\nEOF\nnosuch\nif true; then\n  id\nfi; fi", saysAnswer)
++	want := "bash: line 2: nosuch: command not found\nbash: line 3: cd: /tmp/nope: No such file or directory\nbash: line 6: /tmp/gone: No such file or directory\nbash: line 12: nosuch: command not found\n" +
++		"bash: -c: line 15: syntax error near unexpected token `fi'\nbash: -c: line 15: `fi; fi'\n"
++	if got != want {
++		t.Errorf("got %q\nwant %q", got, want)
++	}
++}
++
++func TestBashSaysExitCodes(t *testing.T) {
++	for c, want := range map[string]int{"/ip cloud print": 127, "nosuch": 127, "lockr x": 127, "/tmp": 126, "touch /tmp/ne; /tmp/ne": 126, "bash /tmp/gone.sh": 127, "sh /tmp/gone.sh": 2, "fi": 2, "nohup /tmp/gone": 127,
++		"cd /tmp/nope": 1, "sh -c 'cd /tmp/nope'": 2, "kill xmrig": 1, "kill -0 1": 0, "pkill nosuchproc": 1, "killall one": 1, "killall nginx one": 1, "killall nginx": 0, "type nosuch": 1, "cat < /tmp/nope": 1, "[ a -gt 1 ]": 2, "cd /tmp/nope; true": 0, "cd /tmp/nope || true": 0} {
++		s := newShellSession("says"+c, "root", "198.51.100.7")
++		if s.exec(c, saysAnswer); s.code != want {
++			t.Errorf("%q: exit %d, want %d", c, s.code, want)
++		}
++	}
++}
+diff --git a/internal/protocols/strategies/SSH/fakefs.go b/internal/protocols/strategies/SSH/fakefs.go
+index 870af5c..abe4146 100644
+--- a/internal/protocols/strategies/SSH/fakefs.go
++++ b/internal/protocols/strategies/SSH/fakefs.go
+@@ -987,6 +987,7 @@ func (fs *fakeFS) runSteps(steps []step, answer func(string) (string, string), b
+ 			}
+ 			continue
+ 		}
++		fs.sc.say.at = st.text
+ 		out, ok2, n, exact := fs.execPipe(st.text, answer)
+ 		ok = ok2
+ 		fs.setStatus(ok)
+@@ -1017,7 +1018,7 @@ var rePasswdSays = regexp.MustCompile(`^(?:(?:New|Current|Changing) password|pas
+ // reShStdin is a shell that reads its script from the pipe.
+ var reShStdin = regexp.MustCompile(`^(?:sudo\s+)?(?:\S*/)?(?:sh|bash|dash|ash|zsh|busybox\s+sh)(?:\s+-[a-z]*)*(?:\s+-)?$`)
+ 
+-var reShellPipe = regexp.MustCompile(`^(?:sudo\s+)?(?:sh|bash|dash|ash|zsh|perl|python\d*|php|ruby|busybox\s+sh)\b`)
++var reShellPipe = regexp.MustCompile(`^(?:sudo\s+)?(?:/(?:usr/)?bin/)?(?:sh|bash|dash|ash|zsh|perl|python\d*|php|ruby|busybox\s+sh)\b`)
+ 
+ // execPipe evaluates a pipeline: the leftmost command produces output, each
+ // | stage either really filters it (grep, cut, awk...) or is a fresh command
+@@ -1027,7 +1028,10 @@ var reShellPipe = regexp.MustCompile(`^(?:sudo\s+)?(?:sh|bash|dash|ash|zsh|perl|
+ func (fs *fakeFS) execPipe(s string, answer func(string) (string, string)) (string, bool, string, bool) {
+ 	parts := splitPipe(s)
+ 	for i, p := range parts[1:] {
+-		parts[i+1] = fs.plainName(strings.TrimSpace(p))
++		if p = strings.TrimSpace(p); !reShStdin.MatchString(p) { // that one says its name as it was called
++			p = fs.plainName(p)
++		}
++		parts[i+1] = p
+ 	}
+ 	if len(parts) == 1 {
+ 		return fs.execOne(parts[0], answer, fs.stdin)
+@@ -1078,7 +1082,10 @@ func (fs *fakeFS) pipeStages(stages []string, out string, ok, exact bool, answer
+ 		if reShellPipe.MatchString(seg) {
+ 			time.Sleep(700 * time.Millisecond)
+ 			if src := out; reShStdin.MatchString(seg) && !rePasswdSays.MatchString(src) && strings.TrimSpace(src) != "" { // the script it is given
++				name, dash := pipedShell(seg)
++				hush := fs.sayAs(name, dash, true)
+ 				out, ok = fs.subshell(src, nil, answer)
++				hush()
+ 				if quiet {
+ 					out = dropErrLines(out)
+ 				}
+@@ -1320,12 +1327,16 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 		if hasVar(cmdline) { // the table and the model do not know what $f is
+ 			cmdline = shShow(tk)
+ 		}
+-		out, name = answer(cmdline)
++		if fs.sc.code = 0; len(tk) > 0 && strayWord(tk[0]) { // no need to ask
++			out, name = fs.badSyntax(tk[0]), "atlas-fakefs"
++		} else {
++			out, name = answer(cmdline)
++		}
+ 		out = dropRemarks(out)
+ 		fs.sc.waited += time.Since(asked)
+ 		ok = !fs.nas || out == ""
+ 		if modelChatter(out) { // a chat assistant's sentence would give the box away
+-			out, ok, name = notFound(cmdline), false, "atlas-fakefs"
++			out, ok, name = fs.notFound(cmdline), false, "atlas-fakefs"
+ 		}
+ 		if len(fs.lsAsked) > 0 && strings.TrimSpace(out) == "" { // a silent ls would be a giveaway
+ 			if miss, any := fs.lsMissing(); any {
+@@ -1337,8 +1348,13 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 		if out != "" && !strings.HasSuffix(out, "\n") {
+ 			out += "\n"
+ 		}
+-		if reNoSuchCmd.MatchString(out) {
+-			ok, fs.sc.code = false, 127
++		if name != "atlas-fakefs" {
++			out = fs.reword(cmdline, out)
++		}
++		if fs.sc.code > 0 || reNoSuchCmd.MatchString(out) {
++			if ok = false; fs.sc.code == 0 {
++				fs.sc.code = 127
++			}
+ 		}
+ 		exact = true
+ 	} else {
+@@ -1363,7 +1379,7 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 			return "", ok, "atlas-fakefs", false
+ 		}
+ 		if fs.denied(p, true) {
+-			return "-bash: " + target + ": Permission denied\n", false, "atlas-fakefs", true
++			return fs.noWrite(target, "Permission denied"), false, "atlas-fakefs", true
+ 		}
+ 		// stdout went to a file: whatever it printed lands there instead,
+ 		// with the final newline the terminal would have shown
+@@ -1411,7 +1427,7 @@ func (fs *fakeFS) runCmd(seg string, bg bool, answer func(string) (string, strin
+ 	}
+ 	sudo := args[0] == "sudo"
+ 	// unwrap env prefixes: sudo, env, nohup, setsid, timeout, busybox, stdbuf
+-	nohup := false
++	nohup, wrap := false, ""
+ 	for len(args) > 1 {
+ 		switch args[0] {
+ 		case "sudo", "stdbuf":
+@@ -1422,9 +1438,9 @@ func (fs *fakeFS) runCmd(seg string, bg bool, answer func(string) (string, strin
+ 				args = args[1:]
+ 			}
+ 		case "nohup":
+-			nohup, args = true, args[1:]
++			nohup, wrap, args = true, args[0], args[1:]
+ 		case "setsid":
+-			nohup, args = true, args[1:]
++			nohup, wrap, args = true, args[0], args[1:]
+ 		case "timeout":
+ 			if len(args) > 2 {
+ 				args = args[2:]
+@@ -1487,13 +1503,16 @@ unwrapped:
+ 	}
+ 
+ 	// direct or interpreted execution of a tracked file
+-	if strings.Contains(argv0, "/") || nohup {
+-		target := argv0
+-		if nohup && !strings.Contains(argv0, "/") {
+-			target = fs.cwd + "/" + argv0
++	if strings.Contains(argv0, "/") {
++		return fs.launch(argv0, args[1:], bg || nohup, wrap)
++	}
++	if nohup {
++		if e := fs.ents[fs.resolve(argv0)]; e != nil && !e.dir { // what they brought
++			return fs.launch(fs.cwd+"/"+argv0, args[1:], true, wrap)
+ 		}
+-		if strings.Contains(target, "/") {
+-			return fs.launch(target, args[1:], bg || nohup, false)
++		if !fs.program(base) {
++			fs.exact, fs.stderr = true, true
++			return fs.cannotRun(wrap, argv0, "No such file or directory"), false, "atlas-fakefs", true
+ 		}
+ 	}
+ 	if globbed[base] {
+@@ -1501,18 +1520,22 @@ unwrapped:
+ 	}
+ 	switch base {
+ 	case "sh", "bash", "dash", "ash", "zsh":
++		if path.Base(fs.sc.shell) == base {
++			argv0 = fs.sc.shell
++		}
+ 		for i, a := range args[1:] {
+ 			if len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.HasSuffix(a, "c") { // -c, -lc, -xc
+ 				if i+2 >= len(args) {
+ 					fs.exact = true
+ 					return base + ": -c: option requires an argument\n", false, "atlas-fakefs", true
+ 				}
+-				argv := append([]string{base}, args[i+3:]...)
++				argv := append([]string{argv0}, args[i+3:]...)
+ 				if len(args) > i+3 {
+ 					argv = args[i+3:]
+ 				}
+-				back := fs.newShell(base)
++				back, hush := fs.newShell(base), fs.sayAs(argv[0], isDash(base), false)
+ 				o, good := fs.subshell(args[i+2], argv, answer)
++				hush()
+ 				back()
+ 				fs.exact = true
+ 				return o, good, "atlas-fakefs", true
+@@ -1521,15 +1544,16 @@ unwrapped:
+ 				break
+ 			}
+ 			if !strings.HasPrefix(a, "-") {
+-				if o, good, hit := fs.ownScript(a, args[1+i+1:], bg || nohup, answer); hit {
++				if o, good, hit := fs.ownScript(a, isDash(base), args[1+i+1:], bg || nohup, answer); hit {
+ 					return o, good, "atlas-fakefs", true
+ 				}
+-				return fs.launch(a, args[1+i+1:], bg || nohup, true)
++				return fs.launch(a, args[1+i+1:], bg || nohup, argv0)
+ 			}
+ 		}
+ 		if strings.TrimSpace(stdin) != "" { // bash <<EOF
+-			back := fs.newShell(base)
+-			o, good := fs.subshell(stdin, []string{base}, answer)
++			back, hush := fs.newShell(base), fs.sayAs(argv0, isDash(base), true)
++			o, good := fs.subshell(stdin, []string{argv0}, answer)
++			hush()
+ 			back()
+ 			fs.exact = true
+ 			return o, good, "atlas-fakefs", true
+@@ -1547,7 +1571,7 @@ unwrapped:
+ 				return "", true, "atlas-fakefs", true
+ 			}
+ 			if !strings.HasPrefix(a, "-") {
+-				return fs.launch(a, args[1+i+1:], bg || nohup, true)
++				return fs.launch(a, args[1+i+1:], bg || nohup, argv0)
+ 			}
+ 		}
+ 		return "", true, "atlas-fakefs", true
+@@ -1605,7 +1629,8 @@ unwrapped:
+ 		return fs.lsattrCmd(args[1:])
+ 	case "lockr":
+ 		// not a real command on any distro: answer like bash does
+-		return "bash: line 1: lockr: command not found", false, "atlas-fakefs", true
++		fs.exact = true
++		return fs.noCmd(argv0), false, "atlas-fakefs", true
+ 	case "dd":
+ 		return fs.ddCmd(args[1:])
+ 	case "tee":
+@@ -1759,7 +1784,8 @@ func (fs *fakeFS) cdCmd(args []string) (string, bool, string, bool) {
+ 	dst, back := fs.home(), false
+ 	if len(args) > 0 && args[0] == "-" {
+ 		if dst, back = fs.vars["OLDPWD"], true; dst == "" {
+-			return "bash: cd: OLDPWD not set", false, "atlas-fakefs", true
++			fs.exact = true
++			return fs.says() + "cd: OLDPWD not set\n", false, "atlas-fakefs", true
+ 		}
+ 	} else if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+ 		dst = args[0]
+@@ -1768,7 +1794,12 @@ func (fs *fakeFS) cdCmd(args []string) (string, bool, string, bool) {
+ 	fs.growPath(p)
+ 	e := fs.ents[p]
+ 	if (e == nil || !e.dir) && !(e == nil && sysDir(p)) {
+-		return "bash: cd: " + dst + ": No such file or directory", false, "atlas-fakefs", true
++		fs.exact = true
++		why := "No such file or directory"
++		if e != nil || tabledFiles[p] {
++			why = "Not a directory"
++		}
++		return fs.noCd(dst, why), false, "atlas-fakefs", true
+ 	}
+ 	fs.vars["OLDPWD"], fs.vars["PWD"], fs.cwd = fs.cwd, p, p
+ 	if back {
+@@ -2182,12 +2213,12 @@ func (fs *fakeFS) echoCmd(cmd string, args []string) (string, bool, string, bool
+ }
+ 
+ func (fs *fakeFS) testCmd(args []string) (string, bool, string, bool) {
+-	t := &testArgs{fs: fs, a: args[1:], double: args[0] == "[["}
++	t := &testArgs{fs: fs, name: args[0], a: args[1:], double: args[0] == "[["}
+ 	fs.exact, fs.testErr = true, ""
+ 	if end := map[string]string{"[": "]", "[[": "]]"}[args[0]]; end != "" {
+ 		if len(args) < 2 || args[len(args)-1] != end {
+ 			fs.sc.code = 2
+-			return "-bash: " + args[0] + ": missing `" + end + "'\n", false, "atlas-fakefs", true
++			return fs.says() + args[0] + ": missing `" + end + "'\n", false, "atlas-fakefs", true
+ 		}
+ 		t.a = args[1 : len(args)-1]
+ 	}
+@@ -2197,7 +2228,7 @@ func (fs *fakeFS) testCmd(args []string) (string, bool, string, bool) {
+ 	v := t.or()
+ 	if t.bad || len(t.a) > 0 {
+ 		fs.sc.code = 2
+-		return "-bash: " + args[0] + ": too many arguments\n", false, "atlas-fakefs", true
++		return fs.says() + args[0] + ": too many arguments\n", false, "atlas-fakefs", true
+ 	}
+ 	if fs.testErr != "" {
+ 		fs.sc.code = 2
+@@ -2910,14 +2941,19 @@ func (fs *fakeFS) jobsCmd() (string, bool, string, bool) {
+ 
+ func (fs *fakeFS) killCmd(cmd string, args []string) (string, bool, string, bool) {
+ 	var pats []string
+-	for _, a := range args {
+-		if strings.HasPrefix(a, "-") && a != "-9" {
++	probe, quiet := false, false // kill -0 only asks
++	for i := 0; i < len(args); i++ {
++		a := args[i]
++		if !strings.HasPrefix(a, "-") {
++			pats = append(pats, a)
+ 			continue
+ 		}
+-		if a == "-9" || a == "-9." {
+-			continue
++		if cmd != "pgrep" && cmd != "pidof" && (a == "-s" || a == "-n" && cmd == "kill") && i+1 < len(args) {
++			i++
++			a = "-" + args[i]
+ 		}
+-		pats = append(pats, a)
++		probe = probe || a == "-0"
++		quiet = quiet || a == "-q"
+ 	}
+ 	if len(pats) == 0 {
+ 		return "", true, "", false
+@@ -2933,18 +2969,22 @@ func (fs *fakeFS) killCmd(cmd string, args []string) (string, bool, string, bool
+ 	}
+ 	var left []*fakeProc
+ 	var matched []string
++	hit := map[string]bool{}
++	for _, pt := range pats {
++		hit[pt] = cmd != "pgrep" && cmd != "pidof" && fs.runs(cmd, pt)
++	}
+ 	for _, p := range fs.procs {
+ 		gone := false
+ 		for _, pt := range pats {
+ 			if strings.HasPrefix(pt, "%") {
+ 				if j, err := strconv.Atoi(pt[1:]); err == nil && jobOf[j] == p {
+-					gone = true
++					hit[pt], gone = true, true
+ 					break
+ 				}
+ 				continue
+ 			}
+-			if strconv.Itoa(p.pid) == pt || strings.Contains(p.cmd, pt) || path.Base(strings.Fields(p.cmd)[0]) == pt {
+-				gone = true
++			if strconv.Itoa(p.pid) == pt || cmd != "kill" && (strings.Contains(p.cmd, pt) || path.Base(strings.Fields(p.cmd)[0]) == pt) {
++				hit[pt], gone = true, true
+ 				break
+ 			}
+ 		}
+@@ -2958,11 +2998,29 @@ func (fs *fakeFS) killCmd(cmd string, args []string) (string, bool, string, bool
+ 	case "pgrep", "pidof":
+ 		return strings.Join(matched, "\n"), len(matched) > 0, "atlas-fakefs", true
+ 	default:
+-		if len(matched) == 0 {
+-			return "bash: kill: " + pats[0] + ": no such process", false, "atlas-fakefs", true
++		if !probe {
++			fs.procs = left
+ 		}
+-		fs.procs = left
+-		return "", true, "atlas-fakefs", true
++		var b strings.Builder
++		ok, all := false, true
++		for _, pt := range pats {
++			switch {
++			case hit[pt]:
++				ok = true
++			case cmd == "pkill" || quiet: // pkill has nothing to say
++			case cmd == "killall": // 0 only when every name was found
++				all = false
++				b.WriteString(pt + ": no process found\n")
++			default:
++				b.WriteString(fs.noKill(pt))
++			}
++		}
++		if fs.exact, fs.stderr = true, true; !ok || !all {
++			fs.sc.code = max(fs.sc.code, 1)
++		} else {
++			fs.sc.code = 0
++		}
++		return b.String(), ok && all, "atlas-fakefs", true
+ 	}
+ }
+ 
+@@ -3404,24 +3462,30 @@ func (fs *fakeFS) land(p, url string) int64 {
+ 
+ // launch runs a tracked file: a process joins the table; output is the usual
+ // silent success droppers produce. interp=true means it runs through an
+-// interpreter (`sh x`) so the exec bit is not required.
+-func (fs *fakeFS) launch(file string, rest []string, bg, interp bool) (string, bool, string, bool) {
++// interpreter (`sh x`) so the exec bit is not required; via names it, or the
++// nohup in front, and is empty when the shell itself starts the file.
++func (fs *fakeFS) launch(file string, rest []string, bg bool, via string) (string, bool, string, bool) {
+ 	rp := fs.resolve(file)
+ 	e := fs.ents[rp]
++	interp := via != "" && via != "nohup" && via != "setsid"
++	cannot := func(why string) (string, bool, string, bool) {
++		fs.exact, fs.stderr = true, true
++		return fs.cannotRun(via, file, why), false, "atlas-fakefs", true
++	}
+ 	if e == nil {
+ 		if fs.fsZone(rp) {
+-			return "bash: " + file + ": No such file or directory", false, "atlas-fakefs", true
++			return cannot("No such file or directory")
+ 		}
+ 		return "", true, "", false
+ 	}
+ 	if e.dir {
+-		return "bash: " + file + ": Is a directory", false, "atlas-fakefs", true
++		return cannot("Is a directory")
+ 	}
+ 	if !e.exec && !interp {
+-		return "bash: " + file + ": Permission denied", false, "atlas-fakefs", true
++		return cannot("Permission denied")
+ 	}
+ 	if !interp && reShebang.MatchString(e.data) {
+-		if o, good, hit := fs.ownScript(file, rest, bg, fs.ans); hit {
++		if o, good, hit := fs.ownScript(file, reDashBang.MatchString(e.data), rest, bg, fs.ans); hit {
+ 			return o, good, "atlas-fakefs", true
+ 		}
+ 	}
+@@ -4094,17 +4158,3 @@ func modelChatter(out string) bool {
+ 	}
+ 	return false
+ }
+-
+-// notFound is what bash says for a command it does not have; a stray shell
+-// keyword (`done`, `fi`) is a syntax error instead.
+-func notFound(cmdline string) string {
+-	w := strings.Fields(cmdline)
+-	if len(w) == 0 {
+-		return ""
+-	}
+-	switch w[0] {
+-	case "do", "done", "then", "fi", "else", "elif", "esac", "}":
+-		return "-bash: syntax error near unexpected token `" + w[0] + "'\n"
+-	}
+-	return "-bash: " + w[0] + ": command not found\n"
+-}
+diff --git a/internal/protocols/strategies/SSH/fakefs_checks.go b/internal/protocols/strategies/SSH/fakefs_checks.go
+index dcc1ea5..1ce607f 100644
+--- a/internal/protocols/strategies/SSH/fakefs_checks.go
++++ b/internal/protocols/strategies/SSH/fakefs_checks.go
+@@ -164,7 +164,7 @@ func (fs *fakeFS) readsStdin(cmdline string, answer func(string) (string, string
+ 	e := fs.ents[p]
+ 	switch {
+ 	case e == nil && fs.fsZone(p):
+-		return "-bash: " + name[0] + ": No such file or directory\n", false, true
++		return fs.noRead(name[0], "No such file or directory"), false, true
+ 	case e == nil:
+ 		in, errs := fs.inputOf(name[0], answer) // shellpid.go
+ 		if errs != "" {
+diff --git a/internal/protocols/strategies/SSH/fakefs_checks_test.go b/internal/protocols/strategies/SSH/fakefs_checks_test.go
+index 9470a53..367edb1 100644
+--- a/internal/protocols/strategies/SSH/fakefs_checks_test.go
++++ b/internal/protocols/strategies/SSH/fakefs_checks_test.go
+@@ -72,7 +72,7 @@ func TestChecksReadTheSameFile(t *testing.T) {
+ 		"stat --printf='%s\\n' /bin/ls":               "138208",
+ 		"stat -c %s /bin/ls /tmp/none":                "138208\nstat: cannot statx '/tmp/none': No such file or directory",
+ 		"stat -c %s /tmp/none 2>/dev/null || echo no": "no",
+-		"wc -c < /tmp/none":                           "-bash: /tmp/none: No such file or directory",
++		"wc -c < /tmp/none":                           "bash: line 1: /tmp/none: No such file or directory",
+ 	} {
+ 		var q []string
+ 		out, _ := checksFS().exec(cmd, tabled(&q))
+diff --git a/internal/protocols/strategies/SSH/fakefs_proc.go b/internal/protocols/strategies/SSH/fakefs_proc.go
+index ad50e07..58c3ed2 100644
+--- a/internal/protocols/strategies/SSH/fakefs_proc.go
++++ b/internal/protocols/strategies/SSH/fakefs_proc.go
+@@ -322,7 +322,7 @@ func (fs *fakeFS) typeCmd(args []string) (string, bool) {
+ 		case !found:
+ 			ok = false
+ 			if !short {
+-				b.WriteString("-bash: type: " + n + ": not found\n")
++				b.WriteString(fs.noType(n))
+ 			}
+ 			continue
+ 		}
+@@ -479,7 +479,7 @@ func bareStep(t string) string {
+ var reStderrNull = regexp.MustCompile(`(?:^|\s)(?:2>\s*/dev/null|&>\s*/dev/null|>\s*/dev/null\s+2>&1)`)
+ 
+ // reErrLine is a line a command writes to stderr: "cat: x: No such file…".
+-var reErrLine = regexp.MustCompile(`^(?:-?bash: )?(?:line \d+: )?[^\s:]+: (?:.*: )?(?:No such file or directory|Permission denied|Is a directory|Not a directory|command not found|Operation not permitted|cannot access .*|cannot open .*|cannot stat .*|invalid option.*|unrecognized option.*|missing operand.*)$`)
++var reErrLine = regexp.MustCompile(`^(?:-bash|[^\s:]+: (?:-c: )?line \d+): .+$|^[^\s:]+: \d+: .*(?:not found|cannot (?:open|create) .*|can't cd to .*|Syntax error: .*|Permission denied|Is a directory|No such file|No such process|Illegal number: .*)$|^(?:-?bash: )?(?:line \d+: )?[^\s:]+: (?:.*: )?(?:No such file or directory|Permission denied|Is a directory|Not a directory|command not found|Operation not permitted|cannot access .*|cannot open .*|cannot stat .*|invalid option.*|unrecognized option.*|missing operand.*)$`)
+ 
+ func dropErrLines(out string) string {
+ 	if out == "" || !strings.Contains(out, ": ") {
+diff --git a/internal/protocols/strategies/SSH/loops.go b/internal/protocols/strategies/SSH/loops.go
+index e64373e..ccd7b05 100644
+--- a/internal/protocols/strategies/SSH/loops.go
++++ b/internal/protocols/strategies/SSH/loops.go
+@@ -158,7 +158,7 @@ func (fs *fakeFS) execWhile(steps []step, i *int, answer func(string) (string, s
+ 			f = tt[0]
+ 		}
+ 		if e := fs.ents[fs.resolve(f)]; e == nil {
+-			b.WriteString("-bash: " + f + ": No such file or directory\n")
++			b.WriteString(fs.noRead(f, "No such file or directory"))
+ 			return true, false
+ 		}
+ 		in, _ = fs.catOne(f)
+diff --git a/internal/protocols/strategies/SSH/nas.go b/internal/protocols/strategies/SSH/nas.go
+index 4fd7af6..1d58977 100644
+--- a/internal/protocols/strategies/SSH/nas.go
++++ b/internal/protocols/strategies/SSH/nas.go
+@@ -482,7 +482,7 @@ func (fs *fakeFS) nasAnswer(cmdline string) (string, string) {
+ 	if b := path.Base(f[0]); fs.box.bins[b] || shellBuiltins[b] || nasShell[b] {
+ 		return "", "atlas-fakefs"
+ 	}
+-	return notFound(cmdline), "atlas-fakefs"
++	return fs.notFound(cmdline), "atlas-fakefs"
+ }
+ 
+ // ---------------- permissions ----------------
+@@ -569,15 +569,15 @@ func (fs *fakeFS) nasGate(args []string) (string, bool) {
+ 	if strings.Contains(name, "/") {
+ 		if !sysDir(path.Dir(name)) {
+ 			if fs.denied(fs.resolve(name), false) {
+-				return "-bash: " + name + ": Permission denied\n", true
++				return fs.says() + name + ": Permission denied\n", true
+ 			}
+ 			return "", false
+ 		}
+ 		if !fs.box.bins[base] {
+-			return "-bash: " + name + ": No such file or directory\n", true
++			return fs.noCmd(name), true
+ 		}
+ 	} else if !fs.has(base) && !shellBuiltins[base] && !nasShell[base] {
+-		return notFound(name), true
++		return fs.notFound(name), true
+ 	}
+ 	if fs.user == "root" {
+ 		return "", false
+@@ -632,7 +632,7 @@ func (fs *fakeFS) nasGate(args []string) (string, bool) {
+ 		dir := fs.ents[p] != nil && fs.ents[p].dir
+ 		switch {
+ 		case base == "cd":
+-			return no("-bash: cd: " + f)
++			return no(fs.says() + "cd: " + f)
+ 		case base == "ls" && dir:
+ 			return no("ls: cannot open directory '" + f + "'")
+ 		case base == "ls" && path.Dir(p) != "/root":
+@@ -644,7 +644,7 @@ func (fs *fakeFS) nasGate(args []string) (string, bool) {
+ 		case base == "find" || base == "du":
+ 			return no(base + ": ‘" + f + "’")
+ 		case base == "source" || base == ".":
+-			return no("-bash: " + f)
++			return no(fs.says() + f)
+ 		}
+ 		return no(base + ": " + f)
+ 	}
+@@ -921,7 +921,7 @@ func (fs *fakeFS) nasCmd(base string, args []string, stdin string) (out string,
+ 	switch base {
+ 	case "exit", "logout", "quit":
+ 		if base == "quit" {
+-			return fail("-bash: quit: command not found")
++			return fail(strings.TrimSuffix(fs.noCmd("quit"), "\n"))
+ 		}
+ 		fs.leave = fs.interactive
+ 		return "", true, true
+@@ -1265,7 +1265,7 @@ func (fs *fakeFS) nasWhich(how string, names []string) (string, bool, bool) {
+ 		default:
+ 			ok = false
+ 			if how == "type" {
+-				b.WriteString("-bash: type: " + n + ": not found\n")
++				b.WriteString(fs.noType(n))
+ 			}
+ 		}
+ 	}
+diff --git a/internal/protocols/strategies/SSH/nas_test.go b/internal/protocols/strategies/SSH/nas_test.go
+index 35ef032..3b8456b 100644
+--- a/internal/protocols/strategies/SSH/nas_test.go
++++ b/internal/protocols/strategies/SSH/nas_test.go
+@@ -73,7 +73,7 @@ func TestSSHOneCommand(t *testing.T) {
+ 	if out := sessRun(s, "ssh -o StrictHostKeyChecking=no -i /root/.ssh/id_ed25519 backup@nas-01 cat /etc/hostname | tr a-z A-Z"); out != "NAS-01\n" {
+ 		t.Fatalf("%q", out)
+ 	}
+-	if out := sessRun(s, "ssh backup@10.20.0.12 nosuch || echo failed"); out != "-bash: nosuch: command not found\nfailed\n" {
++	if out := sessRun(s, "ssh backup@10.20.0.12 nosuch || echo failed"); out != "bash: line 1: nosuch: command not found\nfailed\n" {
+ 		t.Fatalf("%q", out)
+ 	}
+ 	// without a terminal
+diff --git a/internal/protocols/strategies/SSH/script_run.go b/internal/protocols/strategies/SSH/script_run.go
+index 382784b..00bd0ee 100644
+--- a/internal/protocols/strategies/SSH/script_run.go
++++ b/internal/protocols/strategies/SSH/script_run.go
+@@ -32,6 +32,8 @@ type scriptState struct {
+ 	catch  int // somebody wants stderr apart, and gets it in errs
+ 	errs   string
+ 	waited time.Duration // for their answers
++	shell  string        // the shell being started, when called by its full path
++	say    sayer         // who words the errors (bashsays.go)
+ 	quit   bool          // an exit on its way to its shell
+ 	ret    bool          // a return on its way to its function
+ 	code   int           // the status they give
+@@ -53,15 +55,19 @@ func (fs *fakeFS) runText(src string, answer func(string) (string, string)) (str
+ 	if reOurScript.MatchString(src) {
+ 		return "", name
+ 	}
++	old, line := fs.sc.say, fs.lineNo()
++	defer func() { fs.sc.say = old }()
++	fs.sc.say.line, fs.sc.say.text, fs.sc.say.at = line, src, ""
+ 	if !strings.Contains(src, "\n") {
+ 		fs.runSteps(splitShell(src), answer, &b, &name)
+ 		return b.String(), name
+ 	}
+-	chunks := scriptChunks(strings.ReplaceAll(src, "\r\n", "\n"), func(body string, raw bool) string {
++	chunks, at := scriptChunks(strings.ReplaceAll(src, "\r\n", "\n"), func(body string, raw bool) string {
+ 		fs.sc.docs = append(fs.sc.docs, hereDoc{body, raw})
+ 		return "\x01" + strconv.Itoa(len(fs.sc.docs)-1)
+ 	})
+ 	for i, c := range chunks {
++		fs.sc.say.line, fs.sc.say.text, fs.sc.say.at = line+at[i], c, ""
+ 		if fs.pend != nil || fs.hd != nil { // an answer, or the text of a here-document
+ 			o, _ := fs.feedLine(c, answer)
+ 			b.WriteString(o)
+@@ -139,16 +145,20 @@ func (fs *fakeFS) hereDoc(k int) string {
+ // (fakefs.go): run for real it would leave marks nobody made.
+ var reOurScript = regexp.MustCompile(`(?m)^dl\(\) \{ curl -sL "\$1" -o "\$2" 2>/dev/null \|\| wget -qO "\$2" "\$1"; \}$`)
+ 
++// reDashBang is a script whose first line asks for sh: dash runs it, not bash.
++var reDashBang = regexp.MustCompile(`^#!\s*(?:/usr/bin/env\s+|\S*/)(?:da|a)?sh\b`)
++
+ var reShebang = regexp.MustCompile(`^#!\s*(?:/usr/bin/env\s+|\S*/)(?:ba|da|a)?sh\b`)
+ 
+ // ownScript runs a script the visitor wrote here. What came from a download is
+ // invented and only looks like it runs (launch).
+-func (fs *fakeFS) ownScript(file string, args []string, bg bool, answer func(string) (string, string)) (string, bool, bool) {
++func (fs *fakeFS) ownScript(file string, dash bool, args []string, bg bool, answer func(string) (string, string)) (string, bool, bool) {
+ 	e := fs.ents[fs.resolve(file)]
+ 	if e == nil || e.dir || e.bin || bg || strings.TrimSpace(e.data) == "" || int64(len(e.data)) != e.size || strings.Contains(e.data, "\x00") || reOurScript.MatchString(e.data) ||
+ 		strings.HasPrefix(e.data, "#!") && !reShebang.MatchString(e.data) {
+ 		return "", false, false
+ 	}
++	defer fs.sayAs(file, dash, true)()
+ 	out, ok := fs.subshell(e.data, append([]string{file}, args...), answer)
+ 	fs.exact = true
+ 	return out, ok, true
+@@ -249,7 +259,7 @@ func (fs *fakeFS) leaveCmd(cmd string, args []string) (string, bool, string, boo
+ 	s := &fs.sc
+ 	fs.exact = true
+ 	if cmd == "return" && s.fn == 0 {
+-		return "-bash: return: can only `return' from a function or sourced script\n", false, "atlas-fakefs", true
++		return fs.says() + "return: can only `return' from a function or sourced script\n", false, "atlas-fakefs", true
+ 	}
+ 	if len(args) == 0 {
+ 		args = []string{fs.vars["?"]}
+@@ -991,6 +1001,7 @@ func arithDo(s string, vars map[string]string) (int64, bool) {
+ // testArgs works out [ … ] and [[ … ]]; known is false for a test it cannot do.
+ type testArgs struct {
+ 	fs     *fakeFS
++	name   string // [ or test
+ 	a      []string
+ 	double bool
+ 	bad    bool
+@@ -1097,9 +1108,9 @@ func (t *testArgs) two(x, op, y string) bool {
+ 	a, e1 := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+ 	b, e2 := strconv.ParseInt(strings.TrimSpace(y), 10, 64)
+ 	if e1 != nil || e2 != nil {
+-		t.fs.testErr = "-bash: [: " + x + ": integer expression expected\n"
++		t.fs.testErr = t.fs.noNumber(t.name, x)
+ 		if e1 == nil {
+-			t.fs.testErr = "-bash: [: " + y + ": integer expression expected\n"
++			t.fs.testErr = t.fs.noNumber(t.name, y)
+ 		}
+ 		return false
+ 	}
+@@ -1188,7 +1199,7 @@ func (fs *fakeFS) blockTail(tail, res string, ok bool, answer func(string) (stri
+ 			errs = ""
+ 		}
+ 		if fs.denied(fs.resolve(target), true) {
+-			return "-bash: " + target + ": Permission denied\n", false
++			return fs.noWrite(target, "Permission denied"), false
+ 		}
+ 		if errs != "" {
+ 			res = dropErrLines(res)
+@@ -1238,6 +1249,7 @@ func (fs *fakeFS) execShFile(raw string, answer func(string) (string, string)) (
+ 	}
+ 	src, errs, _ := fs.apart(func() (string, bool) { return fs.subshell(string(rs[1:end]), nil, answer) })
+ 	time.Sleep(700 * time.Millisecond)
++	defer fs.sayAs("/dev/fd/63", isDash(m[1]), true)()
+ 	out, ok = fs.subshell(src, append([]string{"/dev/fd/63"}, tokensVars(string(rs[end+1:]), fs.vars)...), answer)
+ 	return errs + out, ok, true
+ }
+@@ -1259,7 +1271,7 @@ func (fs *fakeFS) execGroup(raw, stdin string, answer func(string) (string, stri
+ 	} else if m := reTailIn.FindStringSubmatch(tail); m != nil {
+ 		if tt := tokensVars(m[1], fs.vars); len(tt) == 1 {
+ 			if e := fs.ents[fs.resolve(tt[0])]; e == nil && tt[0] != "/dev/null" {
+-				return "-bash: " + tt[0] + ": No such file or directory\n", false, true
++				return fs.noRead(tt[0], "No such file or directory"), false, true
+ 			} else if e != nil {
+ 				stdin = e.data
+ 			}
+diff --git a/internal/protocols/strategies/SSH/script_scan.go b/internal/protocols/strategies/SSH/script_scan.go
+index b3b085b..1bd4d06 100644
+--- a/internal/protocols/strategies/SSH/script_scan.go
++++ b/internal/protocols/strategies/SSH/script_scan.go
+@@ -314,19 +314,18 @@ func groupOf(raw string) (kind byte, body, tail string, ok bool) {
+ // scriptChunks cuts a script into pieces that can run one after the other: a
+ // line, or the lines of a whole block. The text of a here-document inside a
+ // block goes to doc, which returns the word that stands for it.
+-func scriptChunks(src string, doc func(body string, raw bool) string) []string {
++func scriptChunks(src string, doc func(body string, raw bool) string) (out []string, at []int) {
+ 	lines := strings.Split(src, "\n")
+-	var out []string
+ 	for i := 0; i < len(lines); {
+ 		if h := findHere(lines[i]); wholeScript(lines[i]) && (h == nil || h.until(lines, i+1) == len(lines)) {
+-			out = append(out, lines[i])
++			out, at = append(out, lines[i]), append(at, i)
+ 			i++
+ 			if h == nil {
+ 				continue
+ 			}
+ 			// the text that follows is no script: it goes on as it is
+ 			for end := h.until(lines, i); i <= end && i < len(lines); i++ {
+-				out = append(out, lines[i])
++				out, at = append(out, lines[i]), append(at, i)
+ 			}
+ 			continue
+ 		}
+@@ -353,12 +352,15 @@ func scriptChunks(src string, doc func(body string, raw bool) string) []string {
+ 			}
+ 		}
+ 		if !whole { // it never closes: line by line, as it comes
+-			return append(out, lines[i:]...)
++			for ; i < len(lines); i++ {
++				out, at = append(out, lines[i]), append(at, i)
++			}
++			return out, at
+ 		}
+-		out = append(out, piece)
++		out, at = append(out, piece), append(at, i)
+ 		i = j
+ 	}
+-	return out
++	return out, at
+ }
+ 
+ // wholeScript: nothing in it waits for another line.
+diff --git a/internal/protocols/strategies/SSH/script_test.go b/internal/protocols/strategies/SSH/script_test.go
+index ea2d312..ec6a928 100644
+--- a/internal/protocols/strategies/SSH/script_test.go
++++ b/internal/protocols/strategies/SSH/script_test.go
+@@ -89,7 +89,7 @@ func TestWholeScriptPieces(t *testing.T) {
+ 		{"while read l; do echo \"<$l>\"; done <<EOF\na\nb\nEOF", "<a>\n<b>\n"},
+ 		{"true || while read i; do echo $i; done; echo x", "x\n"},
+ 		{"false && if true; then for i in 1; do echo $i; done; fi || echo y", "y\n"},
+-		{"type nosuchthing || echo $?", "-bash: type: nosuchthing: not found\n1\n"},
++		{"type nosuchthing || echo $?", "bash: line 1: type: nosuchthing: not found\n1\n"},
+ 	} {
+ 		run, _, _ := scriptFS(t)
+ 		if got := run(c[0]); got != c[1] {
+diff --git a/internal/protocols/strategies/SSH/shellpid.go b/internal/protocols/strategies/SSH/shellpid.go
+index 638c9c3..6d43a48 100644
+--- a/internal/protocols/strategies/SSH/shellpid.go
++++ b/internal/protocols/strategies/SSH/shellpid.go
+@@ -106,6 +106,9 @@ var reBinPath = regexp.MustCompile(`^((?:/usr)?/s?bin(?:/\.)*)/([\w.+-]+)(?:\s|$
+ // rest of the shell knows its commands by name.
+ func (fs *fakeFS) plainName(cmdline string) string {
+ 	m := reBinPath.FindStringSubmatch(cmdline)
++	if fs.sc.shell = ""; m != nil && (m[2] == "bash" || isDash(m[2])) {
++		fs.sc.shell = m[1] + "/" + m[2] // it says its name as it was called
++	}
+ 	if m == nil || fs.nas {
+ 		return cmdline
+ 	}
+@@ -167,23 +170,23 @@ func (fs *fakeFS) readFrom(cmdline string, answer func(string) (string, string))
+ // inputOf is what `< file` gives a command, or bash's complaint. A system file only
+ // the answer table knows is asked there.
+ func (fs *fakeFS) inputOf(name string, answer func(string) (string, string)) (text, errs string) {
+-	const gone, no = ": No such file or directory\n", ": Permission denied\n"
++	const gone, no = "No such file or directory", "Permission denied"
+ 	p := fs.resolve(name)
+ 	e := fs.ents[p]
+ 	switch {
+ 	case p == "/dev/null":
+ 	case e == nil && fs.fsZone(p):
+-		return "", "-bash: " + name + gone
++		return "", fs.noRead(name, gone)
+ 	case e == nil:
+ 		text, _ = answer("cat " + p)
+ 		if text = strings.TrimRight(text, "\n"); strings.HasPrefix(text, "cat: ") {
+-			return "", "-bash: " + name + gone
++			return "", fs.noRead(name, gone)
+ 		}
+ 		if text != "" {
+ 			text += "\n"
+ 		}
+ 	case fs.denied(p, false):
+-		return "", "-bash: " + name + no
++		return "", fs.noRead(name, no)
+ 	case !e.dir:
+ 		text = e.data
+ 	}
+diff --git a/internal/protocols/strategies/SSH/shellpid_test.go b/internal/protocols/strategies/SSH/shellpid_test.go
+index ceb1d2d..63044fa 100644
+--- a/internal/protocols/strategies/SSH/shellpid_test.go
++++ b/internal/protocols/strategies/SSH/shellpid_test.go
+@@ -24,8 +24,8 @@ func TestShellIsAProcess(t *testing.T) {
+ 		"cat /proc/self/stat >/dev/null; read -r a < /proc/self/stat; echo ${a%% *}": `^4212\n$`,
+ 		"sh -c 'exit 3'; echo $?":                                                    `^3\n$`,
+ 		"sh -c 'set' | grep -c '^[$]='":                                              `^0\n$`,
+-		"cut -c1-3 < /tmp/nope || echo no":                                           `^-bash: /tmp/nope: No such file or directory\nno\n$`,
+-		"read x < /tmp/nope; echo $?":                                                `^-bash: /tmp/nope: No such file or directory\n1\n$`,
++		"cut -c1-3 < /tmp/nope || echo no":                                           `^bash: line 1: /tmp/nope: No such file or directory\nno\n$`,
++		"read x < /tmp/nope; echo $?":                                                `^bash: line 1: /tmp/nope: No such file or directory\n1\n$`,
+ 		"echo one > /tmp/f; read x < /tmp/f; echo $x":                                `^one\n$`,
+ 	} {
+ 		if got := run(c); !regexp.MustCompile(want).MatchString(got) {
