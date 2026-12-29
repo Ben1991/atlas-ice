@@ -267,6 +267,7 @@ type brain struct {
 	rdapNext    time.Time // earliest next RDAP query
 	rdapQueue   []string
 	rdapQueued  map[string]bool
+	rdapLater   []string      // this week's addresses without an owner, asked when nobody waits
 	verifyDelay time.Duration // 0: defaultVerifyDelay
 	cfg         config
 	hist        *history // the full event log (history.go)
@@ -372,6 +373,7 @@ func newBrain(cfg config) *brain {
 	b.tlLoad()
 	b.machine = newMachine("", cfg.DataDir)
 	b.weekLoad()
+	b.netsRepair()
 	b.labLoad()
 	b.coverLoad()
 	b.canaryLoad()
