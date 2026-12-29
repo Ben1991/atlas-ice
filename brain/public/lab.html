@@ -126,7 +126,7 @@ textarea{display:block;width:100%;height:196px;padding:11px 12px;resize:vertical
 .tl .btn{min-height:28px;padding:0 9px;font-size:12px;height:28px;border:1px solid var(--red);color:var(--red);text-align:center}
 @media(max-width:700px){.gates{grid-template-columns:1fr 1fr}.gate b{font-size:32px}.gate::after{display:none}.q{max-height:330px}.tgt{height:230px}.tgt div{right:16px}.stamp{right:18px;top:158px;font-size:26px}.tl{grid-template-columns:1fr 96px;gap:0 10px}.tl>button,.tl .hd:first-child{grid-column:1/-1;height:24px}.tl .hd:first-child{display:none}.bar{height:28px}.bar i{top:8px}.bar s{top:3px;height:22px}.tl .z{align-self:center}.box.box>.sub>h2::after{width:70px}}
 h4 .ok{color:var(--green)}.act .btn[aria-pressed=true]{border-color:var(--green);color:var(--green)}
-.gone,.old,.skip,.covered{--c:var(--dim)}.unsure{--c:var(--violet)}
+.gone,.old,.skip,.covered,.filed{--c:var(--dim)}.unsure{--c:var(--violet)}
 .cmd{max-height:300px;overflow:auto}
 .left{margin-top:12px}.left .q{margin-top:10px;max-height:300px}
 summary{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;font:600 13px/1.2 "JetBrains Mono",monospace;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary:hover{border-color:var(--accent)}summary::before{content:"▸";margin-right:8px;color:var(--accent)}details[open]>summary::before{content:"▾"}
@@ -239,9 +239,9 @@ const post=async(path,body)=>{
   return r.ok?j:{error:j.error||'error '+r.status}};
 
 /* ---------- one address ---------- */
-const NAME={new:'New to URLhaus',wait:'Not checked yet',known:'Already listed, still up',unsure:'Listed, state unknown',covered:'Already in good hands',old:'Too old to report',gone:'Already offline',skip:'Set aside',sent:'Reported',up:'Still up',down:'Offline',unknown:'State unknown'};
+const NAME={new:'New to URLhaus',wait:'Not checked yet',known:'Already listed, still up',unsure:'Listed, state unknown',covered:'Already in good hands',old:'Too old to report',gone:'Already offline',skip:'Set aside',sent:'Reported',up:'Still up',down:'Offline',unknown:'State unknown',filed:'Archived'};
 const KIND={box:'A bare server',site:'Probably a hacked site',shared:'A well-known site',odd:'Cannot tell what it is yet'};
-const TODO=['new','wait','known','unsure'],DONE=['sent','up','down','unknown'],LEFT=['old','gone','covered','skip'];
+const TODO=['new','wait','known','unsure'],DONE=['sent','up','down','unknown'],LEFT=['old','gone','covered','skip','filed'];
 const T={}; // by address: what this page alone knows (busy, layer reached, edited texts, message)
 const my=u=>T[u]??={text:{}};
 let SEL='',TAB='url',FLT='all',OFF=0,LOCK=0;
@@ -317,20 +317,22 @@ const drawQueue=()=>{
   $('q').replaceChildren(...(open.length?open.map(row):[el('p',{className:'note'},'Nothing here. When an attacker downloads something, the address shows up by itself.')]));
   $('left').hidden=!left.length;
   const n=k=>left.filter(c=>c.state===k).length;
-  $('leftT').textContent='Left out: '+[['old','too old'],['gone','already offline'],['covered','already told to the provider'],['skip','set aside']].filter(x=>n(x[0])).map(x=>`${n(x[0])} ${x[1]}`).join(', ');
+  $('leftT').textContent='Left out: '+[['old','too old'],['gone','already offline'],['covered','already told to the provider'],['skip','set aside'],['filed','archived']].filter(x=>n(x[0])).map(x=>`${n(x[0])} ${x[1]}`).join(', ');
   $('leftQ').replaceChildren(...left.map(row));
   if(had)[...document.querySelectorAll('.u')].find(x=>x.dataset.u===had)?.focus({preventScroll:true});
   const a=D.auto;$('auto').setAttribute('aria-pressed',a.on);$('auto').disabled=!a.key;$('auto').textContent='Automatic check: '+(a.on?'on':'off');
   $('autoT').textContent=a.on?`${a.used} of ${a.max} questions used today. It never sends a report.`:'You press Check for each address, and for each report you want to follow.'};
 
 const command=c=>{ // what they typed, with the address marked
-  const m=my(c.url),steps=[c.cmd,...c.layers.map(l=>l.text)],text=vis(c.locked&&!m.open?steps[m.lvl||0]:steps[steps.length-1]),lk=locked(c),u=vis(c.url),i=text.indexOf(u);
+  const m=my(c.url),steps=[c.cmd,...c.layers.map(l=>l.text)],text=vis(c.locked&&!m.open?steps[m.lvl||0]:steps[steps.length-1]),lk=locked(c),u=vis(c.typed||c.url),i=text.indexOf(u);
   if(!text)return el('p',{className:'why'},'The command was too long to keep. The address was in it.');
   const run=c.run&&!lk&&i>=0?text.slice(i+u.length).match(/\|\s*(?:sudo\s+)?(?:\S*\/)?(?:ba|da|a|z)?sh\b|(?:^|[\s;&])(?:sh|bash|\.\/|\/[\w./-]+\/)\S*(?:\s+[\w./-]+)?$/):null,rest=i<0?'':text.slice(i+u.length);
   return el('pre',{className:'cmd'+(lk?' enc':'')+(m.fresh?' open':''),id:'cmd',tabIndex:0,'aria-label':'Command'},lk||i<0?text:[text.slice(0,i),el('mark',{},u),run?[rest.slice(0,run.index),el('u',{},run[0]),rest.slice(run.index+run[0].length)]:rest])};
 const reasons=c=>{const lk=locked(c),x=[];
   if(c.run)x.push(['','The script ',b_('runs the file'),' as soon as it lands.']);
   x.push([c.attackers>1?'':'no','Used by ',b_(plural(c.attackers,'different attacker')),c.traps.length?` on ${c.traps.map(trap).join(', ')}.`:'.']);
+  if(!lk&&c.typed)x.push(['no','The script writes it with a ',b_('variable'),`: ${vis(c.typed)}. This is one of the addresses it stands for.`]);
+  if(!lk&&c.partial)x.push(['no',b_('Not a complete address. '),'The script fills in the rest when it runs, so nobody can check it or take it down.']);
   if(c.hidden)x.push(['','The address was ',b_(c.layers.length?`hidden under ${plural(c.layers.length,'layer')} of ${[...new Set(c.layers.map(l=>l.how))].join(' and ')}`:'hidden under encoding'),'. That hides the whole script: it says nothing about this file.']);
   if(c.idle&&!c.malware)x.push(['no',b_('Probably not malware. '),c.idle]);
   else if(!c.run)x.push(['no','Only a download: we never saw it run. Look twice before reporting.']);
@@ -365,11 +367,15 @@ const tell=c=>{const m=my(c.url),tabs=TABS(c);if(!tabs.some(t=>t[0]===TAB))TAB='
     const again=TAB==='host'&&late(c);
     act.push(el('button',{type:'button',className:'btn',id:'mark','aria-pressed':String(did(TAB)&&!again),onclick:()=>mark(c.url,TAB,again||!did(TAB))},again?'I sent the reminder':did(TAB)?'Marked as sent ✓':'I sent it'));
   }
+  if(['sent','up','unknown'].includes(c.state))act.push(el('button',{type:'button',className:'btn',id:'file',title:'Only in this lab: nothing is withdrawn from the services',onclick:()=>archive(c.url)},'Archive here'));
   if(c.state==='skip')act.push(el('button',{type:'button',className:'btn',id:'skip',onclick:()=>mark(c.url,'skip',false)},'Put it back'));
   else if(TODO.includes(c.state)||c.state==='old')act.push(el('button',{type:'button',className:'btn',id:'skip',onclick:()=>aside(c.url)},'Not malware, set aside'));
   return[el('h4',{},'Who to tell'),el('div',{className:'tabs',role:'group','aria-label':'Who to tell'},tabs.map(t=>el('button',{type:'button',className:'btn',id:'t_'+t[0],'aria-pressed':String(t[0]===TAB),onclick:()=>{TAB=t[0];m.said='';drawCase()}},t[1],did(t[0])&&el('i',{},' ✓')))),el('p',{className:'why'},WHY[TAB](c)),body,el('div',{className:'act'},...act,msg)]};
+// a report the operator does not want to follow any more: only this list changes
+const filed=c=>[el('h4',{},'Archived'),el('p',{className:'why'},`Reported ${ago(c.reported)}, archived by you. It no longer waits for an answer here, and nothing is checked by itself. What you sent has not been withdrawn: to have a report removed, write to the service that got it.`),
+  el('div',{className:'act'},el('button',{type:'button',className:'btn',id:'file',onclick:()=>mark(c.url,'file',false)},'Follow it again'),el('span',{id:'am',role:'status'},my(c.url).said||''))];
 const shot=(c,s,i)=>{const v=SVC[s.id],m=my(c.url),mine=m.busy&&m.gun===s.id;
-  const say={none:'It has no category for malware links: only servers reached by IP can go, and this one has a name.',off:s.id==='netcraft'?'Needs your email, it takes no anonymous reports: add it in the settings of the main deck.':'Needs a free key: add it in the settings of the main deck.',closed:c.state==='skip'?'You set the address aside.':['down','gone'].includes(c.state)?'The server is already offline.':'Nobody used the address in the last 48 hours: too old to report.',ready:v.who,
+  const say={none:'It has no category for malware links: only servers reached by IP can go, and this one has a name.',off:s.id==='netcraft'?'Needs your email, it takes no anonymous reports: add it in the settings of the main deck.':'Needs a free key: add it in the settings of the main deck.',closed:c.partial?'The address is not complete: it cannot be reported.':c.state==='skip'?'You set the address aside.':['down','gone'].includes(c.state)?'The server is already offline.':'Nobody used the address in the last 48 hours: too old to report.',ready:v.who,
     hit:`Sent ${since(s.at)}.${s.note?` It says: ${vis(s.note)}.`:' Nothing back yet.'}`,known:s.id==='urlhaus'?'It lists it already.':'It was told about it before.'}[s.state];
   return el('li',{className:s.state+(m.now===s.id?' now':''),'--k':`var(--${['off','closed','none'].includes(s.state)?'dim':v.col})`},el('b',{'aria-hidden':'true'},String(i+1)),
     el('div',{},el('h5',{},v.n,isHit(s)&&el('em',{},s.state==='hit'?'HIT':'KNOWS IT')),el('p',{},say)),
@@ -387,6 +393,7 @@ const drawCase=hit=>{
   if(lk)$('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,el('div',{className:'dec'},m.busy?m.busy():el('button',{type:'button',className:'btn pk',id:'open',onclick:()=>decrypt(c.url)},'Decrypt')),...why,el('p',{className:'why'},'The attacker hid the address. Decode it to see where it points and who to tell.'));
   else if(c.state==='down')$('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,...why,el('h4',{},'Closed'),el('p',{className:'why'},c.after?`Reported ${ago(c.reported)}, last seen online ${ago(c.off)}: it took ${spell(c)}. The report may have helped, but nothing proves it was the cause.`:'Offline, says URLhaus, and nobody saw it work after your report. It is not counted among the ones that went offline after it.'),
     m.busy?m.busy():el('div',{className:'act'},el('button',{type:'button',className:'btn',id:'again',disabled:!D.auto.key,onclick:()=>ask(c.url)},'Check again'),el('span',{role:'status'},m.err||'checked '+since(c.checked))));
+  else if(c.state==='filed')$('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,...why,...filed(c));
   else $('cb').replaceChildren(...[bounty(c)].filter(Boolean),...typed,...why,el('h4',{},'Does URLhaus know it?'),verdict(c),...tell(c).flat());
   if(inside&&had){const f=$(had);f?.focus({preventScroll:true});if(had==='msg')f?.setSelectionRange(caret,caret)}
   if(STILL)scene(0)};
@@ -436,9 +443,10 @@ const who=async u=>{const m=my(u);if(m.busy)return;m.said='Looking…';m.busy=()
 const mark=async(u,what,on)=>{const was=find(u).state,had=find(u).decided,r=await post('mark',{url:u,what,on});
   if(r.error){my(u).said='Not saved: '+r.error+'.';show(u);return}
   if(on)delete my(u).text[what];put(r.url);show(u,r.url.state!==was);
-  if(what!=='skip'&&!had&&r.url.decided)toast(`+${r.url.decided} XP`,'Noted. The bounty is locked and in play.');
+  if(what!=='skip'&&what!=='file'&&!had&&r.url.decided)toast(`+${r.url.decided} XP`,'Noted. The bounty is locked and in play.');
   await load()};
 const aside=async u=>{const had=find(u).decided;await mark(u,'skip',true);const c=find(u);if(c?.state!=='skip')return;SEL='';draw();const won=!had&&c.decided;toast(won?`+${won} XP`:'Set aside',(won?'Set aside: a good call pays the same as a report. ':'')+'It is under "Left out" if you change your mind.',()=>mark(u,'skip',false).then(()=>pick(u)))};
+const archive=async u=>{await mark(u,'file',true);if(find(u)?.state!=='filed')return;SEL='';draw();toast('Archived','Only here: what you sent stays with the services. The XP you earned stays too. It is under "Left out".',()=>mark(u,'file',false).then(()=>pick(u)))};
 const copy=async()=>{const t=$('msg'),m=my(SEL);let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true}catch{t.select();try{ok=document.execCommand('copy')}catch{}}
   $('am').textContent=m.said=ok?'Copied. Paste it in your mail.':'Selected: copy it with your keyboard.'};
 $('auto').onclick=async()=>{const r=await post('auto',{on:!D.auto.on});if(r.error)toast('Not saved',r.error);else D.auto=r.auto;drawQueue()};

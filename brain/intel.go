@@ -171,7 +171,7 @@ func (p *Profile) trackAs(label, cmd string) {
 	}
 	for _, u := range publicURLs(full) {
 		if !slices.Contains(p.URLs, u) {
-			p.URLs = addUnique(p.URLs, u, 20)
+			p.URLs = addUnique(p.URLs, u, urlsPerText)
 		}
 	}
 	for _, e := range reEmail.FindAllString(cmd, 4) {

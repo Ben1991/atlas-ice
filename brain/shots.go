@@ -52,7 +52,7 @@ var (
 
 // canShoot: a public download that still works as far as anyone knows.
 func (n *urlNote) canShoot(u string, now time.Time) bool {
-	return shareable(u) && !n.idle() && n.Skip == "" && (n.Listed == "online" || n.fresh(now) && (n.Listed != "offline" || n.Used > n.Checked))
+	return shareable(u) && !n.idle() && n.Skip == "" && n.Filed == "" && (n.Listed == "online" || n.fresh(now) && (n.Listed != "offline" || n.Used > n.Checked))
 }
 
 // ipHost is the server of an address when it is written as an IP, or nothing.

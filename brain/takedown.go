@@ -62,6 +62,8 @@ type downView struct {
 	Idle      string            `json:"idle,omitempty"` // why it is no download, when the script says so
 	Hidden    bool              `json:"hidden"`
 	Cmd       string            `json:"cmd"`
+	Typed     string            `json:"typed,omitempty"`   // how the command spells the address, when that is another way
+	Partial   bool              `json:"partial,omitempty"` // an older version took it with a variable in it
 	Layers    []downLayer       `json:"layers"`
 	Locked    bool              `json:"locked"` // encoded, and not opened yet
 	First     string            `json:"first"`
@@ -98,6 +100,7 @@ type downStats struct {
 	Gone     int `json:"gone"`
 	Covered  int `json:"covered"`
 	Skipped  int `json:"skipped"`
+	Filed    int `json:"filed"`
 	Won      int `json:"won"`  // XP, all time
 	Play     int `json:"play"` // XP of the bounties locked in
 }
@@ -129,13 +132,15 @@ func (n *urlNote) fresh(now time.Time) bool {
 
 func (n *urlNote) state(now time.Time) string {
 	if n.reported() != "" {
-		switch n.Listed {
-		case "":
-			return "sent"
-		case "online":
-			return "up"
-		case "offline":
+		switch {
+		case n.Listed == "offline":
 			return "down"
+		case n.Filed != "":
+			return "filed"
+		case n.Listed == "":
+			return "sent"
+		case n.Listed == "online":
+			return "up"
 		}
 		return "unknown"
 	}
@@ -295,6 +300,8 @@ func (b *brain) downViews(now time.Time) ([]downView, downStats) {
 			st.Covered++
 		case "skip":
 			st.Skipped++
+		case "filed":
+			st.Filed++
 		case "up":
 			st.Up++
 		case "down":
@@ -304,7 +311,7 @@ func (b *brain) downViews(now time.Time) ([]downView, downStats) {
 		}
 		if rep != "" {
 			st.Reported++
-			if v.State != "down" && !v.Paid {
+			if v.State != "down" && v.State != "filed" && !v.Paid {
 				st.Play += v.Worth
 			}
 		}
@@ -340,10 +347,10 @@ func (b *brain) downViews(now time.Time) ([]downView, downStats) {
 
 func (b *brain) downView(u string, n *urlNote, attackers int, now time.Time) downView {
 	if n.Hidden && !n.peeled {
-		n.layers, n.peeled = downLayers(n.Cmd, u), true
+		n.layers, n.peeled = downLayers(n.Cmd, n.typed(u)), true
 	}
 	v := downView{URL: u, State: n.state(now), Kind: downKind(u), Attackers: max(attackers, len(n.IPs), 1), Traps: append([]string{}, n.Traps...),
-		Run: n.Run, Idle: urlIdleWhy[n.Idle], Hidden: n.Hidden, Cmd: n.Cmd, Layers: append([]downLayer{}, n.layers...), First: n.First, Used: n.Used,
+		Run: n.Run, Idle: urlIdleWhy[n.Idle], Hidden: n.Hidden, Cmd: n.Cmd, Typed: n.Typed, Partial: urlHoles(u), Layers: append([]downLayer{}, n.layers...), First: n.First, Used: n.Used,
 		Checked: n.Checked, Listed: n.Listed, Malware: n.Malware, Larted: n.Larted, Sent: n.Sent, Told: n.Told, Reported: n.reported(), Nudge: n.Nudge, Host: n.Host}
 	if v.First == "" {
 		v.First = n.Seen
@@ -363,9 +370,9 @@ func (b *brain) downView(u string, n *urlNote, attackers int, now time.Time) dow
 	return v
 }
 
-// canSend: a public download nobody listed, not sent, and used lately.
+// canSend: a public download nobody listed, not sent, not archived, and used lately.
 func (n *urlNote) canSend(u string, now time.Time) bool {
-	return shareable(u) && !n.idle() && n.Listed == "" && n.Sent == "" && n.fresh(now)
+	return shareable(u) && !n.idle() && n.Listed == "" && n.Sent == "" && n.Filed == "" && n.fresh(now)
 }
 
 // downOne is the answer to every click: the address as it is now.
@@ -538,7 +545,7 @@ func (b *brain) downSend(ctx context.Context, u string) error {
 // ---------- the operator's marks ----------
 
 // downMark records what the operator says of an address: told its host or its
-// owner, not malware, or opened from under its encoding. Caller holds b.mu.
+// owner, not malware, archived, or opened from under its encoding. Caller holds b.mu.
 func (b *brain) downMark(u, what string, on bool) error {
 	n := b.S.URLInfo[u]
 	if n == nil {
@@ -561,6 +568,11 @@ func (b *brain) downMark(u, what string, on bool) error {
 		}
 	case "skip":
 		n.Skip = at
+	case "file": // only here: what was sent stays with who got it
+		if on && (n.reported() == "" || before == "down") {
+			return errLabInput
+		}
+		n.Filed = at
 	case "open":
 		n.Opened = at
 	case "seen": // watched it go dark
