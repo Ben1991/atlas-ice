@@ -611,6 +611,10 @@ func (b *brain) onLure(line string) {
 	case "adb/open":
 		b.event(2, ip, "opened "+cut(d, 40)+" on the fake ADB")
 	case "adb/exec":
+		if b.adbQuiet(time.Now(), ip, d) {
+			b.decoy(e.Trap, false, 0, ip, "")
+			return
+		}
 		p.Tags["recon"] = true
 		if adbRecruits(d) {
 			p.Tags["botnet"] = true
