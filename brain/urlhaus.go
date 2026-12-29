@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,6 +48,7 @@ type urlNote struct {
 	Traps  []string          `json:"traps,omitempty"`
 	IPs    []string          `json:"ips,omitempty"`    // who used it: their profiles are forgotten sooner
 	Cmd    string            `json:"cmd,omitempty"`    // the command it was in
+	Typed  string            `json:"typed,omitempty"`  // how it is written there, when that is another way: see urlvars.go
 	Tried  string            `json:"tried,omitempty"`  // a question URLhaus did not answer
 	Added  string            `json:"added,omitempty"`  // when URLhaus listed it
 	LastOn string            `json:"lastOn,omitempty"` // and last saw it online
@@ -56,6 +58,7 @@ type urlNote struct {
 	Told   map[string]string `json:"told,omitempty"`   // host, owner: when the operator wrote to them
 	Nudge  string            `json:"nudge,omitempty"`  // the last of those mails
 	Skip   string            `json:"skip,omitempty"`   // set aside: not malware
+	Filed  string            `json:"filed,omitempty"`  // reported, and no longer followed
 	Opened string            `json:"opened,omitempty"` // its encoding was opened in the lab
 	Prize  []downPart        `json:"prize,omitempty"`  // its bounty, as it was on the day of the report
 	Paid   string            `json:"paid,omitempty"`   // when the bounty was given
@@ -81,10 +84,10 @@ type urlView struct {
 }
 
 // shareable tells whether a URL is a real download worth reporting: http(s),
-// a public host and a file to fetch.
+// a public host and a file to fetch, with nothing left for a script to fill in.
 func shareable(u string) bool {
 	pu, err := url.Parse(u)
-	if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Hostname() == "" {
+	if err != nil || urlHoles(u) || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Hostname() == "" {
 		return false
 	}
 	if net.ParseIP(pu.Hostname()) != nil {
@@ -100,21 +103,11 @@ func shareable(u string) bool {
 
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
-// publicURLs finds the http(s) URLs of a text, without those that point home.
+// publicURLs is foundURLs without how each address is spelled.
 func publicURLs(text string) []string {
 	var out []string
-	for _, u := range reURLFull.FindAllString(text, 40) {
-		u = strings.TrimRight(u, ".,;)]}`")
-		pu, err := url.Parse(u)
-		if err != nil || len(u) > urlMax || pu.Hostname() == "" || pu.Hostname() == "localhost" {
-			continue
-		}
-		if ip := net.ParseIP(pu.Hostname()); ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified()) {
-			continue
-		}
-		if !slices.Contains(out, u) {
-			out = append(out, u)
-		}
+	for _, f := range foundURLs(text) {
+		out = append(out, f.URL)
 	}
 	return out
 }
@@ -127,6 +120,7 @@ var (
 	reURLSubst  = regexp.MustCompile(`(?:sh|eval|source)\s+(?:-c\s+)?["']?(?:\$\(|<\(|` + "`" + `)`)
 	reURLOut    = regexp.MustCompile(`(?:\s-\w*[oO]\s*|>\s*)([^\s;|&>]+)`)
 	reURLRunner = regexp.MustCompile(`(?:^|[\s(])(?:chmod\s+\S+|nohup|source|` + reShell + `)\s`)
+	reURLHeld   = regexp.MustCompile(`(?:\bfor\s+([A-Za-z_]\w*)\s+in\s[^;\n]*|(?:^|[\s;&|(])([A-Za-z_]\w*)=["']?)$`)
 	reURLTwice  = regexp.MustCompile(`\|\s*(?:ba)?sh\s*\|\s*(?:ba)?sh\b`)
 )
 
@@ -134,11 +128,27 @@ var (
 func urlRuns(text, u string) bool {
 	names := []string{}
 	if pu, err := url.Parse(u); err == nil {
-		names = append(names, path.Base(pu.Path))
+		names = append(names, strings.Trim(path.Base(pu.Path), `"'`))
 	}
-	parts := reURLSplit.Split(text, -1)
+	parts, rest := reURLSplit.Split(text, -1), text
+	held := []*regexp.Regexp{} // the variables it is put in: for u in http://…, U=http://…
+	for i := 0; i < 8; i++ {
+		before, after, ok := strings.Cut(rest, u)
+		if !ok {
+			break
+		}
+		if m := reURLHeld.FindStringSubmatch(before); m != nil {
+			held = append(held, regexp.MustCompile(`\$(?:`+cmp.Or(m[1], m[2])+`\b|\{`+cmp.Or(m[1], m[2])+`\})`))
+		}
+		rest = after
+	}
 	for _, s := range parts {
 		before, after, ok := strings.Cut(s, u)
+		for _, re := range held {
+			if at := re.FindStringIndex(s); !ok && at != nil {
+				before, after, ok = s[:at[0]], s[at[1]:], true
+			}
+		}
 		if !ok {
 			continue
 		}
@@ -173,25 +183,42 @@ func runsFile(cmd, name string) bool {
 	return false
 }
 
-func newURLNote(n urlNote, text, u string) urlNote {
-	if !n.Run {
-		n.Idle = urlIdle(text, u)
+// newURLNote reads what a text does with an address, however it spells it.
+func newURLNote(n urlNote, text string, f foundURL) urlNote {
+	as := f.As[0]
+	for i, x := range f.As {
+		idle := urlIdle(text, x)
+		if urlRuns(text, x) {
+			n.Run, as = true, x
+		}
+		if i == 0 || idle == "" {
+			n.Idle = idle
+		}
+	}
+	if n.Run {
+		n.Idle = ""
+	}
+	if as != f.URL {
+		n.Typed = as
 	}
 	return n
 }
 
+// typed is the address u as its command spells it.
+func (n *urlNote) typed(u string) string { return cmp.Or(n.Typed, u) }
+
 // urlsUnder finds the URLs of a text and of what is encoded in it.
 func urlsUnder(text string) map[string]urlNote {
 	out := map[string]urlNote{}
-	for _, u := range publicURLs(text) {
-		out[u] = newURLNote(urlNote{Run: urlRuns(text, u)}, text, u)
+	for _, f := range foundURLs(text) {
+		out[f.URL] = newURLNote(urlNote{}, text, f)
 	}
 	if len(text) <= labPeelMax && labEncoded(text) {
 		under := strings.TrimPrefix(labPeelAuto(text), text)
-		for _, u := range publicURLs(under) {
-			if _, plain := out[u]; !plain {
+		for _, f := range foundURLs(under) {
+			if _, plain := out[f.URL]; !plain {
 				// piped to a shell twice: the second one runs what was downloaded
-				out[u] = newURLNote(urlNote{Hidden: true, Run: urlRuns(under, u) || reURLTwice.MatchString(text)}, under, u)
+				out[f.URL] = newURLNote(urlNote{Hidden: true, Run: reURLTwice.MatchString(text)}, under, f)
 			}
 		}
 	}
@@ -224,7 +251,7 @@ func (b *brain) keepURLs(at time.Time, trap, ip, text string, found map[string]u
 			continue
 		}
 		if p != nil {
-			if p.URLs = addUnique(p.URLs, u, 20); !slices.Contains(p.URLs, u) {
+			if p.URLs = addUnique(p.URLs, u, urlsPerText); !slices.Contains(p.URLs, u) {
 				continue
 			}
 		}
@@ -243,8 +270,8 @@ func (b *brain) keepURLs(at time.Time, trap, ip, text string, found map[string]u
 			b.S.URLInfo[u] = k
 		}
 		if k.Cmd == "" || n.Run && !k.Run {
-			if c := downCmd(text, u); c != "" {
-				k.Cmd, k.peeled = c, false
+			if c := downCmd(text, n.typed(u)); c != "" {
+				k.Cmd, k.Typed, k.peeled = c, n.Typed, false
 			}
 		}
 		if k.First == "" || now < k.First {
@@ -341,6 +368,11 @@ func (b *brain) urlViews(p *Profile) []urlView {
 			host = strings.ToLower(pu.Hostname())
 		}
 		v := urlView{URL: u, Hidden: n.Hidden, Sent: n.Sent, Label: "unclear"}
+		if urlHoles(u) {
+			v.Why = "The address is not complete: the script fills in the rest when it runs. It cannot be reported."
+			out = append(out, v)
+			continue
+		}
 		switch {
 		case n.Listed != "":
 			v.Label, v.Why = "malware", "URLhaus lists it"

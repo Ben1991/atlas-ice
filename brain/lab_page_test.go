@@ -44,7 +44,7 @@ func TestLabPageNamesEveryState(t *testing.T) {
 	if names == nil {
 		t.Fatal("no names")
 	}
-	for _, x := range []string{"new", "wait", "known", "unsure", "covered", "old", "gone", "skip", "sent", "up", "down", "unknown"} {
+	for _, x := range []string{"new", "wait", "known", "unsure", "covered", "old", "gone", "skip", "sent", "up", "down", "unknown", "filed"} {
 		if !strings.Contains(string(names[1]), x+":'") {
 			t.Errorf("no words for %q", x)
 		}
@@ -56,6 +56,16 @@ func TestLabLinkIsHiddenOnPublicPages(t *testing.T) {
 	for name, page := range map[string][]byte{"index": indexHTML, "charts": chartsHTML} {
 		if !regexp.MustCompile(`<a class="navlink" id="labLink" href="lab" hidden>`).Match(page) {
 			t.Errorf("%s: no hidden link to the lab", name)
+		}
+	}
+}
+
+// Archiving a report changes only the operator's list, and the page says so.
+func TestLabPageArchives(t *testing.T) {
+	page := string(labHTML)
+	for _, x := range []string{"mark(u,'file',true)", "mark(c.url,'file',false)", "has not been withdrawn", "c.typed||c.url", "Not a complete address"} {
+		if !strings.Contains(page, x) {
+			t.Errorf("lab.html: no %q", x)
 		}
 	}
 }
