@@ -489,7 +489,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 @keyframes in{from{opacity:0;transform:translateX(-8px)}}
 .flink{flex:none;display:inline-flex;align-items:center;gap:8px;margin-left:12px;vertical-align:middle;font:600 12px/1 "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);text-decoration:none;text-shadow:none;padding:7px 10px 7px 12px;background:var(--tile);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));transition:background .15s,border-color .15s,box-shadow .15s}
 .flink i{font-style:normal;transition:translate .15s}
-.flink:hover{background:color-mix(in srgb,var(--accent) 8%,#0000);border-color:var(--accent);box-shadow:0 0 14px color-mix(in srgb,var(--accent) 20%,#0000)}
+.flink:hover{background:color-mix(in srgb,var(--accent) 8%,var(--tile));border-color:var(--accent);box-shadow:0 0 14px color-mix(in srgb,var(--accent) 20%,#0000)}
 .flink:hover i{translate:3px 0}
 #logv{z-index:19}
 .sets fieldset{border:1px solid var(--line);margin:0 0 14px;padding:10px 14px 14px}
@@ -718,9 +718,10 @@ body.boss>header,body.boss>section,body.boss>details{animation:hit .5s}
 #boot.grid{background:linear-gradient(color-mix(in srgb,var(--accent) 13%,#0000) 1px,#0000 1px) 0 0/100% 36px,linear-gradient(90deg,color-mix(in srgb,var(--accent) 13%,#0000) 1px,#0000 1px) 0 0/36px 100%,var(--well)}
 @media (prefers-reduced-motion:reduce){#sweep{display:none}}
 @keyframes hit{20%{transform:translate(4px,-2px);filter:hue-rotate(90deg)}40%{transform:translate(-4px,2px)}60%{transform:translate(2px,1px);filter:hue-rotate(-60deg)}}
-body.crt{filter:contrast(1.08) saturate(1.2)}
+/* effects: unlocked with the levels, worn by every deck; keep the block the same on each page */
+/* on the root: a filter on the body would unpin everything fixed */
+html:has(body.crt){filter:contrast(1.08) saturate(1.2)}
 body.crt::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:8;border-radius:32px;box-shadow:inset 0 0 140px #000,inset 0 0 0 6px #000;background:radial-gradient(ellipse at center,#0000 62%,#0008 100%)}
-/* unlocks from level 11: scanlines, frost, bloom, a pulsing grid, digital rain, a chromatic split on bans */
 body.fx-scan::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(#0000 0 2px,#0000002e 2px 3px)}
 body.fx-frost .box{box-shadow:inset 0 0 0 1px #cfeaff33,inset 0 0 24px #cfeaff1c}
 body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28px currentColor}
@@ -728,8 +729,10 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
   background:linear-gradient(var(--accent) 1px,#0000 1px) 0 0/48px 48px,linear-gradient(90deg,var(--accent) 1px,#0000 1px) 0 0/48px 48px}
 @keyframes gridp{50%{opacity:.09}}
 #fxrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:7;opacity:.09}
-body.hit-split .k>div,body.hit-split .box h2,body.hit-split .logo{animation:ngl .3s steps(3)}
 @media (prefers-reduced-motion:reduce){#fxgrid{animation:none}}
+/* end effects */
+/* a chromatic split on bans */
+body.hit-split .k>div,body.hit-split .box h2,body.hit-split .logo{animation:ngl .3s steps(3)}
 </style>
 <div id="toast" aria-live="polite"></div>
 <style>
@@ -1455,33 +1458,41 @@ let G=null,P={theme:'neon',globe:'wire',click:false,alarm:false,glitch:false,crt
 try{Object.assign(P,JSON.parse(localStorage.getItem('atlas-ice-prefs')||'{}'))}catch{}
 const savePrefs=()=>{try{localStorage.setItem('atlas-ice-prefs',JSON.stringify(P))}catch{}};
 const owned=u=>G&&G.level>=u.lv;
-// digital rain: a faint canvas of falling glyphs, only while the effect is on,
+// effects: the main deck saves which are on, every deck wears them; keep the block the same on each page
+// Digital rain: a faint canvas of falling glyphs, only while the effect is on,
 // the tab visible and motion allowed
-let RAIN=null;
-const rain=want=>{
-  if(!want||STILL){if(RAIN){clearInterval(RAIN.t);removeEventListener('resize',RAIN.rs);RAIN.c.remove();RAIN=null}return}
-  if(RAIN)return;
+let FXRAIN=null;
+const fxRain=want=>{
+  if(!want||STILL){if(FXRAIN){clearInterval(FXRAIN.t);removeEventListener('resize',FXRAIN.rs);FXRAIN.c.remove();FXRAIN=null}return}
+  if(FXRAIN)return;
   const c=document.createElement('canvas');c.id='fxrain';c.setAttribute('aria-hidden','true');document.body.append(c);
   const x=c.getContext('2d');let cols=[];
   const rs=()=>{c.width=innerWidth;c.height=innerHeight;cols=Array.from({length:Math.ceil(c.width/16)},()=>Math.random()*c.height/16|0)};rs();addEventListener('resize',rs);
   const t=setInterval(()=>{
     if(document.hidden)return;
     x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.14)';x.fillRect(0,0,c.width,c.height);
-    x.globalCompositeOperation='source-over';x.fillStyle=RAIN.col;x.font='14px "JetBrains Mono",monospace';
+    x.globalCompositeOperation='source-over';x.fillStyle=FXRAIN.col;x.font='14px "JetBrains Mono",monospace';
     cols.forEach((y,i)=>{x.fillText(String.fromCharCode(0x30A0+Math.random()*96|0),i*16,y*16);cols[i]=y*16>c.height&&Math.random()>.97?0:y+1});
   },66);
-  RAIN={c,t,rs,col:'#18f0ff'};
+  FXRAIN={c,t,rs,col:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#18f0ff'};
 };
-const grid=want=>{const g=$('fxgrid');if(want&&!g){const d=document.createElement('div');d.id='fxgrid';d.setAttribute('aria-hidden','true');document.body.append(d)}else if(!want&&g)g.remove()};
+const fxGrid=want=>{const g=document.getElementById('fxgrid');if(want&&!g){const d=document.createElement('div');d.id='fxgrid';d.setAttribute('aria-hidden','true');document.body.append(d)}else if(!want&&g)g.remove()};
+const wearFx=list=>{
+  document.body.classList.toggle('crt',list.includes('crt'));
+  for(const id of ['scan','frost','bloom'])document.body.classList.toggle('fx-'+id,list.includes(id));
+  fxGrid(list.includes('grid'));fxRain(list.includes('rain'));
+};
+const savedFx=()=>{try{return(localStorage.getItem('atlas-ice-fx')||'').split(',')}catch{return[]}};
+// end effects
 const applyPrefs=()=>{
   if(!G)return;
   const th=G.unlocks.find(u=>u.id===P.theme&&owned(u))||G.unlocks[0];
   document.documentElement.style.setProperty('--accent',th.color);
-  try{localStorage.setItem('atlas-ice-accent',th.color)}catch{} // the signal deck wears the same theme
+  try{localStorage.setItem('atlas-ice-accent',th.color)}catch{} // the other decks wear the same theme
   const gl=G.unlocks.find(u=>u.id===P.globe&&owned(u));setSkin(gl?gl.id:'wire',gl);
-  document.body.classList.toggle('crt',!!on('crt'));
-  for(const id of ['scan','frost','bloom'])document.body.classList.toggle('fx-'+id,!!on(id));
-  grid(!!on('grid'));rain(!!on('rain'));if(RAIN)RAIN.col=th.color;
+  const list=['crt','scan','frost','bloom','grid','rain'].filter(on);
+  try{localStorage.setItem('atlas-ice-fx',list.join())}catch{} // and the same effects
+  wearFx(list);if(FXRAIN)FXRAIN.col=th.color;
 };
 let AC=null;
 const beep=(f,d,type='square',vol=.04)=>{try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=vol;g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch{}};

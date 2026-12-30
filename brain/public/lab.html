@@ -171,6 +171,19 @@ summary{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;fo
 .shots li.now{animation:hitrow .7s ease-out}@keyframes hitrow{0%{box-shadow:0 0 0 2px var(--k),0 0 44px var(--k)}100%{box-shadow:none}}
 .goes{margin:0 0 8px;font-size:14px;color:var(--dim)}.goes summary{cursor:pointer}.goes pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;background:var(--well);border:1px solid var(--line);font:13px/1.5 "JetBrains Mono",monospace;color:var(--code)}
 @media(prefers-reduced-motion:reduce){.shots li.now{animation:none}}
+/* effects: unlocked with the levels, worn by every deck; keep the block the same on each page */
+/* on the root: a filter on the body would unpin everything fixed */
+html:has(body.crt){filter:contrast(1.08) saturate(1.2)}
+body.crt::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:8;border-radius:32px;box-shadow:inset 0 0 140px #000,inset 0 0 0 6px #000;background:radial-gradient(ellipse at center,#0000 62%,#0008 100%)}
+body.fx-scan::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(#0000 0 2px,#0000002e 2px 3px)}
+body.fx-frost .box{box-shadow:inset 0 0 0 1px #cfeaff33,inset 0 0 24px #cfeaff1c}
+body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28px currentColor}
+#fxgrid{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:.04;animation:gridp 6s ease-in-out infinite;
+  background:linear-gradient(var(--accent) 1px,#0000 1px) 0 0/48px 48px,linear-gradient(90deg,var(--accent) 1px,#0000 1px) 0 0/48px 48px}
+@keyframes gridp{50%{opacity:.09}}
+#fxrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:7;opacity:.09}
+@media (prefers-reduced-motion:reduce){#fxgrid{animation:none}}
+/* end effects */
 </style>
 </head>
 <body>
@@ -228,6 +241,33 @@ const vis=s=>String(s??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00
 const TRAP={ssh:'SSH',telnet:'Telnet',adb:'Android (ADB)',docker:'Docker',redis:'Redis',es:'Elasticsearch',eth:'Ethereum node',btc:'Bitcoin node',weblogic:'WebLogic',pulsar:'Pulsar',wp:'WordPress',ollama:'Ollama',vector:'Vector database',gateway:'AI gateway',aiop:'AIOps',ftp:'FTP',miss:'Web'};
 const trap=t=>TRAP[t]||vis(t);
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
+// effects: the main deck saves which are on, every deck wears them; keep the block the same on each page
+// Digital rain: a faint canvas of falling glyphs, only while the effect is on,
+// the tab visible and motion allowed
+let FXRAIN=null;
+const fxRain=want=>{
+  if(!want||STILL){if(FXRAIN){clearInterval(FXRAIN.t);removeEventListener('resize',FXRAIN.rs);FXRAIN.c.remove();FXRAIN=null}return}
+  if(FXRAIN)return;
+  const c=document.createElement('canvas');c.id='fxrain';c.setAttribute('aria-hidden','true');document.body.append(c);
+  const x=c.getContext('2d');let cols=[];
+  const rs=()=>{c.width=innerWidth;c.height=innerHeight;cols=Array.from({length:Math.ceil(c.width/16)},()=>Math.random()*c.height/16|0)};rs();addEventListener('resize',rs);
+  const t=setInterval(()=>{
+    if(document.hidden)return;
+    x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.14)';x.fillRect(0,0,c.width,c.height);
+    x.globalCompositeOperation='source-over';x.fillStyle=FXRAIN.col;x.font='14px "JetBrains Mono",monospace';
+    cols.forEach((y,i)=>{x.fillText(String.fromCharCode(0x30A0+Math.random()*96|0),i*16,y*16);cols[i]=y*16>c.height&&Math.random()>.97?0:y+1});
+  },66);
+  FXRAIN={c,t,rs,col:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#18f0ff'};
+};
+const fxGrid=want=>{const g=document.getElementById('fxgrid');if(want&&!g){const d=document.createElement('div');d.id='fxgrid';d.setAttribute('aria-hidden','true');document.body.append(d)}else if(!want&&g)g.remove()};
+const wearFx=list=>{
+  document.body.classList.toggle('crt',list.includes('crt'));
+  for(const id of ['scan','frost','bloom'])document.body.classList.toggle('fx-'+id,list.includes(id));
+  fxGrid(list.includes('grid'));fxRain(list.includes('rain'));
+};
+const savedFx=()=>{try{return(localStorage.getItem('atlas-ice-fx')||'').split(',')}catch{return[]}};
+// end effects
+wearFx(savedFx());
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim();
 const plural=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
 const days=s=>{const a=new Date(s),n=new Date();a.setHours(0,0,0,0);n.setHours(0,0,0,0);return isNaN(a)?0:Math.max(0,Math.round((n-a)/864e5))};

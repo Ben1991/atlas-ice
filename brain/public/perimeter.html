@@ -121,6 +121,19 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .scanline{position:relative;overflow:hidden}
 .scanline::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--accent) 3%,#0000) 0 1px,transparent 1px 3px)}
 .credit{font-size:12px;color:var(--dim);text-align:center;padding:26px 0 40px}
+/* effects: unlocked with the levels, worn by every deck; keep the block the same on each page */
+/* on the root: a filter on the body would unpin everything fixed */
+html:has(body.crt){filter:contrast(1.08) saturate(1.2)}
+body.crt::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:8;border-radius:32px;box-shadow:inset 0 0 140px #000,inset 0 0 0 6px #000;background:radial-gradient(ellipse at center,#0000 62%,#0008 100%)}
+body.fx-scan::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(#0000 0 2px,#0000002e 2px 3px)}
+body.fx-frost .box{box-shadow:inset 0 0 0 1px #cfeaff33,inset 0 0 24px #cfeaff1c}
+body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28px currentColor}
+#fxgrid{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:.04;animation:gridp 6s ease-in-out infinite;
+  background:linear-gradient(var(--accent) 1px,#0000 1px) 0 0/48px 48px,linear-gradient(90deg,var(--accent) 1px,#0000 1px) 0 0/48px 48px}
+@keyframes gridp{50%{opacity:.09}}
+#fxrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:7;opacity:.09}
+@media (prefers-reduced-motion:reduce){#fxgrid{animation:none}}
+/* end effects */
 </style>
 </head>
 <body>
@@ -207,6 +220,33 @@ decks(true,location.protocol!=='file:');
 const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // the theme chosen on the main deck (it saves the colour when it applies one)
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
+// effects: the main deck saves which are on, every deck wears them; keep the block the same on each page
+// Digital rain: a faint canvas of falling glyphs, only while the effect is on,
+// the tab visible and motion allowed
+let FXRAIN=null;
+const fxRain=want=>{
+  if(!want||STILL){if(FXRAIN){clearInterval(FXRAIN.t);removeEventListener('resize',FXRAIN.rs);FXRAIN.c.remove();FXRAIN=null}return}
+  if(FXRAIN)return;
+  const c=document.createElement('canvas');c.id='fxrain';c.setAttribute('aria-hidden','true');document.body.append(c);
+  const x=c.getContext('2d');let cols=[];
+  const rs=()=>{c.width=innerWidth;c.height=innerHeight;cols=Array.from({length:Math.ceil(c.width/16)},()=>Math.random()*c.height/16|0)};rs();addEventListener('resize',rs);
+  const t=setInterval(()=>{
+    if(document.hidden)return;
+    x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.14)';x.fillRect(0,0,c.width,c.height);
+    x.globalCompositeOperation='source-over';x.fillStyle=FXRAIN.col;x.font='14px "JetBrains Mono",monospace';
+    cols.forEach((y,i)=>{x.fillText(String.fromCharCode(0x30A0+Math.random()*96|0),i*16,y*16);cols[i]=y*16>c.height&&Math.random()>.97?0:y+1});
+  },66);
+  FXRAIN={c,t,rs,col:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#18f0ff'};
+};
+const fxGrid=want=>{const g=document.getElementById('fxgrid');if(want&&!g){const d=document.createElement('div');d.id='fxgrid';d.setAttribute('aria-hidden','true');document.body.append(d)}else if(!want&&g)g.remove()};
+const wearFx=list=>{
+  document.body.classList.toggle('crt',list.includes('crt'));
+  for(const id of ['scan','frost','bloom'])document.body.classList.toggle('fx-'+id,list.includes(id));
+  fxGrid(list.includes('grid'));fxRain(list.includes('rain'));
+};
+const savedFx=()=>{try{return(localStorage.getItem('atlas-ice-fx')||'').split(',')}catch{return[]}};
+// end effects
+wearFx(savedFx());
 const tok=(n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim());
 const CY=tok('accent'),RD=tok('red'),YL=tok('yellow'),PU=tok('violet'),DIM=tok('dim'),LINE=tok('line'),GRN=tok('green'),INK=tok('ink'),TRACK=tok('track'),BLUE=tok('blue'),AMBER=tok('amber'),PINK=tok('pink');
 const num=n=>Number(n||0).toLocaleString('en-GB');

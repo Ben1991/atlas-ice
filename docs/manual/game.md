@@ -72,7 +72,7 @@ Animated effects stop when the tab is hidden or the system asks for reduced moti
 
 ![Ranks and the unlocks panel with color themes, globe skins, sounds and effects](../images/unlocks.png)
 
-The brain computes XP on the server and keeps it in `/var/lib/atlas-ice/state.json`. Your choice of theme, skin and effects is saved in your browser.
+The brain computes XP on the server and keeps it in `/var/lib/atlas-ice/state.json`. Your choice of theme, skin and effects is saved in your browser. You pick them on the main deck; the theme and the effects then show on the Signal, Machine, Perimeter and Cover decks and in the Lab too, except the sounds and the split on bans.
 
 ## Bestiary
 
