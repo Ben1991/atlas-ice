@@ -30,7 +30,7 @@ Charts, a city of attackers, the server under attack, the real systems and the c
 
 ![Bait matrix: a dial with one wedge per decoy](../images/signal-bait-matrix.png)
 
-**Origin vector:** the ten countries most attacks come from, since the first day. It shows where the attacking machines are, not who controls them.
+**Origin vector:** the ten countries most attacks come from, since the first day. It shows where the attacking machines are, not who controls them. *Unknown* means the location lookup (ip-api.com) gave no answer: a DNS filter such as Pi-hole may be blocking it, or a router may be showing its own address instead of the visitor's. These attacks count in the other charts and are only missing from the globe.
 
 ![Origin vector: a bar of lamps for each country, with its count and share](../images/signal-origin-vector.png)
 

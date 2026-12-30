@@ -35,7 +35,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `OUT_MAX` | `131072` | bytes of a command's output kept for the live view, the dossier and the replay (128 KB so a 64-CPU `cat /proc/cpuinfo` or a full `ps aux` fits); longer ones are cut at a line boundary and flagged |
 | `SESSION_OUT_MAX` | `524288` | total bytes of command output kept per session |
 | `BAN_DURATION` | `24h` | how long the brain's bans last |
-| `GEO` | `ip-api` | geolocation for the globe (`off` to disable); ip-api.com is free for non-commercial use |
+| `GEO` | `ip-api` | geolocation for the globe (`off` to disable). Without it, attacks still count but have no country; ip-api.com is free for non-commercial use |
 | `HOME_LAT` / `HOME_LON` | `43.46` / `11.88` | where your server sits on the globe |
 | `AUTO_UPDATE` | `true` | daily update check |
 | `PERIMETER` | `true` | read the security logs of the real systems for the Perimeter deck |
@@ -61,6 +61,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `SHELL_PASSWORD_REALISM` | `true` | after an attacker changes a user's password, that password opens the shell and its older ones are refused; the addresses that changed it get nothing else in. Other bots keep the `SHELL_ADMIT_AFTER` rules. `false`: changed passwords never decide a login. Trade-off: on, a crew sees its takeover stick and comes back with its own password (best for linking); off, it may notice its old password still works |
 | `TARPIT_BAN` | `false` | also ban IPs that scan the tarpit (see Quicksand) |
 | `AI_PROVIDER` / `AI_MODEL` | `deepseek` / `deepseek-chat` | the model behind the fake shell: `deepseek`, `openai`, `claude`, `ollama` or `none`; change it in Settings or with `sudo atlas-ice reconfigure` |
+| `DASH_LAN` | `false` | `true` opens the dashboard to the devices on your local network; see [The dashboard](dashboard.md#the-dashboard) |
 | `PUBLIC_PAGE` | `false` | anonymized public page at `/atlas-ice/public/` |
 | `AI_VALIDATE` | `true` (`false` with Ollama) | the anti prompt-injection check |
 

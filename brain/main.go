@@ -57,6 +57,7 @@ var version = "dev"
 
 type config struct {
 	Listen, EndlesshDir, BeelzebubLog, DataDir    string
+	DashLAN                                       bool // also answer the local network, see lan.go
 	CSURL, CSBouncerKey, CSMachineID, CSMachinePW string
 	BanDuration                                   string
 	BanAfterCmds                                  int
@@ -118,6 +119,7 @@ func loadConfig() config {
 	}
 	cfg := config{
 		Listen:          env("LISTEN", "127.0.0.1:8090"),
+		DashLAN:         env("DASH_LAN", "false") == "true",
 		EndlesshDir:     env("ENDLESSH_DIR", "/var/log/atlas-ice/tarpit"),
 		BeelzebubLog:    env("BEELZEBUB_LOG", "/var/log/atlas-ice/shell/beelzebub.log"),
 		DataDir:         env("DATA_DIR", "/var/lib/atlas-ice"),
@@ -1482,9 +1484,13 @@ func main() {
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	go func() { <-sig; b.save(); b.mu.Lock(); b.citySave(true); os.Exit(0) }()
 
-	srv := &http.Server{Addr: cfg.Listen, Handler: b.routes(), ReadHeaderTimeout: 10 * time.Second}
-	log.Printf("ATLAS//ICE brain %s listening on %s", version, cfg.Listen)
-	log.Fatal(srv.ListenAndServe())
+	srv := &http.Server{Handler: b.routes(), ReadHeaderTimeout: 10 * time.Second}
+	ln, err := listenDash(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("ATLAS//ICE brain %s listening on %s", version, ln.Addr())
+	log.Fatal(srv.Serve(ln))
 }
 
 func fileExists(p string) bool {

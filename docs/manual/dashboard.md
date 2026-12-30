@@ -14,10 +14,13 @@ The dashboard is built like a terminal from a cyberpunk film: an ASCII banner, a
 
 ![The boot sequence](../images/boot.png)
 
-It listens only on `127.0.0.1:8090` and asks for a password (`sudo atlas-ice password`).
+By default it listens only on `127.0.0.1:8090`, and it asks for a password (`sudo atlas-ice password`).
 
 - **On Plesk:** create a subdomain (for example `ice.example.com`), turn on Let's Encrypt, then give that name to the installer or run `sudo atlas-ice reconfigure`. Open `https://ice.example.com/atlas-ice/`.
 - **Anywhere:** use an SSH tunnel, `ssh -L 8090:127.0.0.1:8090 you@server`, then open `http://localhost:8090`.
+- **At home, from the same network:** run `sudo atlas-ice reconfigure` and answer `true` to the local network question, or set `DASH_LAN=true` in `/etc/atlas-ice/atlas-ice.env` and run `sudo atlas-ice restart`. Then open `http://<address of the machine>:8090` from any device on that network. A small display or a script can read the same numbers as JSON from `/api/state`, with the same user and password.
+
+`DASH_LAN` is off by default. When it is on, only private IPv4 addresses (such as `192.168.x.x`) get an answer; connections from public addresses are closed at once. The password travels without encryption, so use it only on a network you trust, never forward port 8090 on your router, and leave it off on a rented server, where the private network may be shared with others. If the machine has a firewall, allow port 8090 from your network.
 
 After ten different wrong passwords from one address, that address is refused for ten minutes, even with the right one. Your other addresses are not affected, and neither are the ones in `ALLOWLIST` or an SSH tunnel. If you put your own proxy in front of the dashboard, have it send `X-Real-IP` with the visitor's address: without it, nobody is counted. Behind Cloudflare, the visitor's address is read from the header Cloudflare adds.
 

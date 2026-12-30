@@ -1,6 +1,7 @@
 package main
 
-// Time-lapse: up to the last 7 days of attacks that have a position, replayed on the globe.
+// Time-lapse: up to the last 7 days of attacks. The globe replays the ones that have a
+// position; the charts count them all.
 // Kept in its own file (timelapse.json) so state.json stays small.
 
 import (
@@ -15,12 +16,17 @@ const tlMax = 40000
 // one point: unix seconds, latitude, longitude, stage
 type tlPoint [4]float64
 
+// noPlace is the latitude kept for an attack whose position is unknown: the lookup failed,
+// is turned off, or the address is a private one.
+const noPlace = 999
+
 func (b *brain) tlRecord(ev Event) {
-	if ev.Lat == nil || ev.Lon == nil {
-		return
-	}
 	r := func(x float64) float64 { return math.Round(x*10) / 10 }
-	b.tl = append(b.tl, tlPoint{float64(time.Now().Unix()), r(*ev.Lat), r(*ev.Lon), float64(ev.Stage)})
+	p := tlPoint{float64(time.Now().Unix()), noPlace, 0, float64(ev.Stage)}
+	if ev.Lat != nil && ev.Lon != nil {
+		p[1], p[2] = r(*ev.Lat), r(*ev.Lon)
+	}
+	b.tl = append(b.tl, p)
 	if len(b.tl) > tlMax {
 		b.tl = b.tl[len(b.tl)-tlMax:]
 	}
@@ -39,10 +45,19 @@ func (b *brain) tlView() map[string]any {
 	b.tlTrim()
 	now := time.Now().Unix()
 	from := now - int64(tlKeep.Seconds())
-	if len(b.tl) > 0 && int64(b.tl[0][0]) > from {
-		from = int64(b.tl[0][0]) // start at the first attack: a young node has only hours of data
+	placed, lost := make([]tlPoint, 0, len(b.tl)), []tlPoint{}
+	for _, p := range b.tl {
+		if p[1] == noPlace {
+			p[1] = 0
+			lost = append(lost, p)
+		} else {
+			placed = append(placed, p)
+		}
 	}
-	return map[string]any{"from": from, "to": now, "events": b.tl,
+	if len(placed) > 0 && int64(placed[0][0]) > from {
+		from = int64(placed[0][0]) // start at the first attack: a young node has only hours of data
+	}
+	return map[string]any{"from": from, "to": now, "events": placed, "unplaced": lost,
 		"home": map[string]any{"lat": b.cfg.HomeLat, "lon": b.cfg.HomeLon, "name": b.cfg.NodeName}}
 }
 
