@@ -134,6 +134,8 @@ canvas.chart{display:block;width:100%}
 .brief{margin-top:12px}.brief .tools{margin:0}.brief .small{flex:1 1 260px;margin:0}.pick:disabled{opacity:.6;cursor:default}
 .brief summary{cursor:pointer;min-height:var(--control-md);display:flex;align-items:center;color:var(--dim);font:600 13px "JetBrains Mono",monospace}
 .brief textarea{display:block;width:100%;resize:vertical;padding:12px;font:13px/1.55 "JetBrains Mono",monospace;color:var(--ink);background:var(--tile);border:1px solid var(--line-control)}
+.soon{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 20px;margin:0;font-size:15px}.soon dt{font-weight:700}.soon dd{margin:0;color:var(--dim)}
+#copy{font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink)}
 .held{margin-top:14px}.held summary{cursor:pointer;min-height:var(--control-md);display:flex;align-items:center;gap:8px;color:var(--green);font:600 13px "JetBrains Mono",monospace}
 .held summary::before{content:"▸"}.held[open] summary::before{content:"▾"}
 .q{margin-top:14px}.q .l{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.q .l b{font-size:16px}
@@ -174,6 +176,16 @@ canvas.chart{display:block;width:100%}
   </div>
   <p class="note" id="note" style="margin:10px 2px 0">The fake shell only works while attackers believe it is a real server. This page looks for answers that could give it away. If the line above says “Cover holds”, there is nothing to do. The rest of the page is background.</p>
 </section>
+
+<section class="wrap" id="quiet" hidden><div class="box">
+  <div class="sub"><h2>What will show up here</h2><span class="small">The panels appear by themselves after the first visit to the fake shell. Until then there is nothing to do.</span></div>
+  <dl class="soon">
+    <dt>Polygraph</dt><dd>What attackers type after getting in, and when.</dd>
+    <dt>Cracks</dt><dd>Answers a real server would never give, so they can be fixed.</dd>
+    <dt>Interrogation</dt><dd>The checks attackers run to find out if the server is fake.</dd>
+    <dt>Comebacks</dt><dd>Attack programs that returned: a sign they still believe it.</dd>
+  </dl>
+</div></section>
 
 <div id="decks" hidden>
 <section class="wrap"><div class="grid">
@@ -452,7 +464,7 @@ const drawBack=()=>{
       h+=`<rect x="${X(i)}" y="${y}" width="${w-gap}" height="38" fill="${v.length?`color-mix(in srgb,var(--accent) ${Math.min(70,14+v.length*7)}%,var(--tile))`:'var(--tile)'}" stroke="var(--${big?'yellow':'line'})" stroke-width="${big?2:1}"/>${v.length?`<text class="v" x="${X(i)+(w-gap)/2}" y="${y+24}" text-anchor="middle">${v.length}</text>`:''}`})});
   put('back',h);label('back',G.map(g=>`${g.name||g.open}: ${many(g.visits.length,'visit')} from ${many(g.addr,'address','addresses')}`).join('. '));
 };
-const redraw=()=>{drawSys();const on=S.state!=='quiet';$('decks').hidden=!on;if(!on)return;drawPoly();drawCracks();drawProbes();drawWalk();drawWish();drawBack()};
+const redraw=()=>{drawSys();const on=S.state!=='quiet';$('decks').hidden=!on;$('quiet').hidden=on;if(!on)return;drawPoly();drawCracks();drawProbes();drawWalk();drawWish();drawBack()};
 
 /* ---------- the briefing ---------- */
 $('copy').addEventListener('click',async()=>{

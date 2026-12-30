@@ -77,3 +77,78 @@ func TestScriptsOnlyLookUpElementsThatExist(t *testing.T) {
 		}
 	}
 }
+
+// On a phone the city's controls sit behind one button: spread out they cover the scene.
+func TestCityControlsFoldOnAPhone(t *testing.T) {
+	page := string(cityHTML)
+	if !regexp.MustCompile(`<button[^>]* id="opt"[^>]* aria-expanded="false"[^>]* aria-controls="opts"`).MatchString(page) {
+		t.Error("no button that says it opens the view options")
+	}
+	opts := regexp.MustCompile(`(?s)<div id="opts">.*?<details class="menu">`).FindString(page)
+	for _, id := range []string{"mus", "sfx", "by", "tw"} {
+		if !strings.Contains(opts, `id="`+id+`"`) {
+			t.Errorf("%s is outside the folding options", id)
+		}
+	}
+}
+
+// A new install has no data for hours: every panel says so in words.
+func TestEmptyPanelsSayWhatIsMissing(t *testing.T) {
+	index, cover := string(indexHTML), string(coverHTML)
+	if strings.Contains(index, `class="empty">–<`) {
+		t.Error("an empty panel shows only a dash")
+	}
+	for _, s := range []string{"New ones appear here by themselves", "No countries yet", "No species yet", "No commands yet"} {
+		if !strings.Contains(index, s) {
+			t.Errorf("index.html never says %q", s)
+		}
+	}
+	if !regexp.MustCompile(`<section[^>]* id="quiet" hidden>`).MatchString(cover) || !strings.Contains(cover, `$('quiet').hidden=on`) {
+		t.Error("the Cover deck is a blank page before the first visit")
+	}
+}
+
+// The browser's own gray checkbox looks like a disabled one on this background.
+func TestCheckboxesFollowTheTheme(t *testing.T) {
+	page := string(indexHTML)
+	if strings.Contains(page, "accent-color") || !strings.Contains(page, "input[type=checkbox]{appearance:none") {
+		t.Error("checkboxes are drawn by the browser")
+	}
+}
+
+// The report quotes what attackers typed: it is laid out as elements and text, never as HTML.
+func TestWeeklyReportIsLaidOutSafely(t *testing.T) {
+	page := string(indexHTML)
+	if regexp.MustCompile(`<pre[^>]* id="repView"`).MatchString(page) {
+		t.Error("the report shows its Markdown signs")
+	}
+	fn := regexp.MustCompile(`(?s)const mdView=.*?\n};\n`).FindString(page)
+	if fn == "" {
+		t.Fatal("no mdView")
+	}
+	for _, bad := range []string{"innerHTML", "insertAdjacentHTML", "outerHTML", "href"} {
+		if strings.Contains(fn, bad) {
+			t.Errorf("mdView uses %s on attacker text", bad)
+		}
+	}
+	if !strings.Contains(page, "$('repView').replaceChildren(mdView(text))") {
+		t.Error("the report is not laid out")
+	}
+}
+
+// A row cut at the edge needs a sign that it goes on, and a way to move it without a trackpad.
+func TestLatestCardsCanBeMoved(t *testing.T) {
+	page := string(indexHTML)
+	for _, s := range []string{`id="cardsL" aria-label="Previous cards"`, `id="cardsR" aria-label="More cards"`, ".cards.r{", ".cards.l{"} {
+		if !strings.Contains(page, s) {
+			t.Errorf("missing %s", s)
+		}
+	}
+}
+
+// A trap that is off is still worth reading: dim it with the border, not by fading the text.
+func TestDisabledTrapStaysReadable(t *testing.T) {
+	if regexp.MustCompile(`\.tile\.off\{[^}]*opacity`).Match(machineHTML) {
+		t.Error("a disabled trap is faded")
+	}
+}

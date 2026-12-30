@@ -686,6 +686,9 @@ func (b *brain) dossier(ip string) map[string]any {
 	if t := b.threadOf(p.IP); t != nil {
 		out["thread"] = t
 	}
+	if l := b.letOf(p.IP); l != nil {
+		out["letin"] = l
+	}
 	if len(p.HumanWhy) > 0 {
 		out["human"] = p.HumanWhy
 	}
