@@ -37,7 +37,7 @@ body{counter-reset:sec}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
 .box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
-  #heatTableToggle{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
+  #heatTableToggle,#waveTableToggle{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
 }
@@ -90,16 +90,17 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .fill{display:flex;flex-direction:column}.fill canvas.chart{flex:1 0 var(--h);min-height:0}
 .read{position:absolute;font:12px "JetBrains Mono",monospace;color:var(--ink);background:color-mix(in srgb,var(--tile) 93%,#0000);border:1px solid var(--accent);padding:5px 9px;pointer-events:none;opacity:0;transition:opacity .15s;white-space:pre;z-index:5}
 .cwrap{position:relative}
-#heatTableToggle{margin-top:12px;padding:0 var(--space-16);min-height:var(--control-md);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer}
-#heatTableToggle:hover{border-color:var(--accent)}
-/* A keyboard-focused heatmap must not wait for the section reveal animation. */
-.rv .cwrap:has(#heatTableToggle:focus,#heatTableView:focus-within){opacity:1;transform:none;transition:none}
-#heatTableView{max-width:100%;overflow-x:auto;margin-top:8px;container-type:inline-size}
-#heatTable{border-collapse:collapse;font-size:13px;white-space:nowrap}
+#heatTableToggle,#waveTableToggle{margin-top:12px;padding:0 var(--space-16);min-height:var(--control-md);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer}
+#heatTableToggle:hover,#waveTableToggle:hover{border-color:var(--accent)}
+/* Keyboard-focused chart tables must not wait for the section reveal animation. */
+.rv .cwrap:has(#heatTableToggle:focus,#heatTableView:focus-within,#waveTableToggle:focus,#waveTableView:focus-within){opacity:1;transform:none;transition:none}
+#heatTableView,#waveTableView{max-width:100%;overflow-x:auto;margin-top:8px;container-type:inline-size}
+#heatTable,#waveTable{border-collapse:collapse;font-size:13px;white-space:nowrap}
 /* as wide as what is on screen, not as the table: on a phone it stays readable while the hours scroll */
-#heatTable caption{position:sticky;left:0;max-width:100cqw;padding-bottom:4px;text-align:left;color:var(--dim);white-space:normal}
-#heatTable th,#heatTable td{padding:4px 8px;border:1px solid var(--line-control);text-align:right}
-#heatTable th:first-child{text-align:left}
+#heatTable caption,#waveTable caption{position:sticky;left:0;max-width:100cqw;padding-bottom:4px;text-align:left;color:var(--dim);white-space:normal}
+#heatTable th,#heatTable td,#waveTable th,#waveTable td{padding:4px 8px;border:1px solid var(--line-control);text-align:right}
+#heatTable th:first-child,#waveTable th:first-child{text-align:left}
+#waveTableView{max-height:24rem;overflow:auto}
 
 .kstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:var(--space-8)}
 .k{background:var(--panel);border:1px solid var(--line);padding:10px 12px;position:relative;min-width:0}
@@ -181,6 +182,14 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
   <canvas class="chart" role="img" id="wave" style="--h:300px" aria-label="Attacks per hour over the last 7 days"></canvas>
   <div class="read" id="waveRead"></div>
   <div class="legend"><span><i style="color:var(--accent);background:var(--accent)"></i>attacks</span><span><i style="color:var(--red);background:var(--red)"></i>banned</span></div>
+  <button type="button" id="waveTableToggle" aria-expanded="false" aria-controls="waveTableView" aria-label="Show as table: Signal scope" disabled>Show as table</button>
+  <div id="waveTableView" role="region" aria-label="Attacks over the last 7 days" tabindex="0" hidden>
+    <table id="waveTable">
+      <caption>Attacks over the last 7 days, in rolling one-hour intervals, oldest first. Times show the end of each interval in local time.</caption>
+      <thead><tr><th scope="col">Hour ending</th><th scope="col">Attacks</th><th scope="col">On a decoy</th><th scope="col">Share on a decoy</th><th scope="col">Banned</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
 </div></section>
 
 <section class="wrap"><div class="grid">
@@ -362,6 +371,36 @@ const hover=(id,read)=>{
 const say=(id,t)=>$(id).setAttribute('aria-label',t);
 const val=(n,c)=>`<b style="color:${c}">${num(n)}</b>`;
 
+// Keep the last drawn hourly series so the table and chart use the same values.
+let waveTableData=null;
+const waveTime=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'});
+const showWaveTable=()=>{
+  if(!waveTableData||$('waveTableView').hidden)return;
+  const {b,b2,b3,now}=waveTableData,body=$('waveTable').tBodies[0];
+  if(!body.rows.length){
+    for(let i=0;i<b.length;i++){
+      const row=body.insertRow(),th=document.createElement('th');th.scope='row';row.append(th);
+      for(let j=0;j<4;j++)row.insertCell();
+    }
+  }
+  for(let i=0;i<b.length;i++){
+    const t=new Date((now-(b.length-1-i)*3600)*1000);
+    const values=[waveTime.format(t),num(b[i]),num(b2[i]),Math.round((b[i]?b2[i]/b[i]:0)*100)+'%',num(b3[i])];
+    for(let j=0;j<values.length;j++){
+      const cell=body.rows[i].cells[j];
+      if(cell.textContent!==values[j])cell.textContent=values[j];
+    }
+  }
+};
+$('waveTableToggle').addEventListener('click',()=>{
+  const view=$('waveTableView'),button=$('waveTableToggle');
+  view.hidden=!view.hidden;
+  button.setAttribute('aria-expanded',String(!view.hidden));
+  button.textContent=view.hidden?'Show as table':'Hide table';
+  button.setAttribute('aria-label',button.textContent+': Signal scope');
+  showWaveTable();
+});
+
 /* attacks go up, bans go down. Log scale: one burst must not flatten the week */
 const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
   const{b,b2,b3,now}=hourly(),N=168,pad={l:38,r:8,t:20,b:22};
@@ -400,6 +439,9 @@ const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
     x.fillStyle=YL;cutBox(x,bx,Y-10,tw,18,5);x.fill();x.fillStyle='#07060b';x.textAlign='left';x.fillText(s,bx+6,Y+3);
   }
   $('wave')._hit=hit;
+  waveTableData={b,b2,b3,now};
+  $('waveTableToggle').disabled=false;
+  showWaveTable();
   say('wave',`Attacks per hour over the last 7 days: ${num(b.reduce((a,v)=>a+v,0))} in all, ${num(b[pk])} in the busiest hour`);
 });
 
