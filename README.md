@@ -11,7 +11,7 @@ Bots break into the wrong machine, lose their time, leave their tools behind and
 [![Docker](https://img.shields.io/badge/docker-not_needed-f7ff2a?style=for-the-badge&labelColor=05050b)](docs/manual/install.md#what-the-installer-does)
 [![License](https://img.shields.io/badge/license-MIT-2dff7a?style=for-the-badge&labelColor=05050b)](LICENSE)
 
-**[Traps](#the-traps)** · **[How it works](#how-it-works)** · **[Decks](#the-decks)** · **[Hunt](#the-hunt)** · **[Game](#the-game)** · **[Install](#install)** · **[Rules](#house-rules)** · **[Manual](#the-manual)**
+**[Traps](#the-traps)** · **[How it works](#how-it-works)** · **[Decks](#the-decks)** · **[Hunt](#the-hunt)** · **[Game](#the-game)** · **[Install](#install)** · **[Home Assistant](#home-assistant)** · **[Rules](#house-rules)** · **[Manual](#the-manual)**
 
 </div>
 
@@ -22,6 +22,14 @@ curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh 
 One command, no Docker, updates itself from the GitHub releases.
 
 **In plain English:** it puts fake services next to your real ones. Only attackers use them. They lose time there, you see what they do, and whoever goes far enough is blocked. New to this? **[Start here](docs/manual/start-here.md)**.
+
+## Home Assistant
+
+**[ATLAS//ICE//BRIDGE](https://github.com/Ben1991/atlas-ice-bridge)** by [Ben1991](https://github.com/Ben1991) brings your ATLAS//ICE counters into Home Assistant: open tarpit connections, bans, decoy hits and more. It runs next to ATLAS//ICE, uses the [read-only token](docs/manual/api.md#read-only-token) (v1.50.0 or later) and never forwards attacker addresses or commands.
+
+It is a separate community project, so please report Bridge problems in its own repository. Setting a Bridge password is optional but recommended.
+
+<br>
 
 ![The ATLAS//ICE dashboard: a 3D globe with incoming attacks and the live counters, next to the fake shell replaying the last session](docs/images/dashboard-globe.png)
 
@@ -273,6 +281,11 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 | **[Events for a SIEM](docs/manual/siem.md)** | Microsoft Sentinel, Elastic, Splunk |
 | **[Dashboard API](docs/manual/api.md)** | Read the numbers from a small display, a script or another program |
 | **[Settings and rules](docs/manual/settings.md)** | Commands, every setting, security notes |
+
+## Thank you
+
+- **[MJ94](https://github.com/MJ94)** made the Signal deck charts usable with a keyboard and a screen reader: the [heatmap](https://github.com/canardu1/atlas-ice/pull/141) and the [scope chart](https://github.com/canardu1/atlas-ice/pull/155).
+- **[Ben1991](https://github.com/Ben1991)** built the [Home Assistant Bridge](#home-assistant), [documented the dashboard state API](https://github.com/canardu1/atlas-ice/pull/151) and [fixed a false Galah port warning](https://github.com/canardu1/atlas-ice/pull/157) during updates.
 
 ## Credits and license
 
