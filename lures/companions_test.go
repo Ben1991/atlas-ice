@@ -72,7 +72,7 @@ func TestUnknownPathGoesToGalahWithRealClient(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "generated") {
 		t.Fatalf("unknown path not answered by Galah: %d %q", rec.Code, rec.Body.String())
 	}
-	if v := rec.Header().Values("Server"); len(v) != 1 || v[0] != "Apache/2.4.41 (Ubuntu)" {
+	if v := rec.Header().Values("Server"); len(v) != 1 || v[0] != "Apache/2.4.52 (Ubuntu)" {
 		t.Fatalf("the companion's answer must wear the bait server's Server header only: %q", v)
 	}
 	r := <-got

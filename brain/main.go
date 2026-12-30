@@ -912,6 +912,10 @@ func (b *brain) onShell(line string) {
 	if e.Command != "" {
 		action = "command"
 	}
+	probe := e.Metadata["request"] // what came to the Telnet port instead of a name
+	if probe != "" {
+		action = "probe"
+	}
 	defer b.from(strings.ToLower(e.Protocol), action)()
 	if e.Protocol == "SSH" && e.Command != "" && !b.allowed(ip) {
 		b.coverCmd(time.Now(), ip, shellHost(e.Metadata["host"]), e.Command, e.CommandOutput)
@@ -922,6 +926,12 @@ func (b *brain) onShell(line string) {
 	}
 	switch e.Status {
 	case "Stateless":
+		if probe != "" {
+			b.profile(ip)
+			b.connSeen(e.RemoteAddr, e.DateTime)
+			b.event(2, ip, "sent something else to the Telnet port: "+cut(probe, 60))
+			return
+		}
 		if e.User != "" {
 			b.bestLogin(ip, e.User, e.Password, e.Client)
 			if e.Protocol == "SSH" && !b.allowed(ip) {

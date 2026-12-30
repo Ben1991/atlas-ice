@@ -14,12 +14,14 @@ The recon answers use {{...}} slots that the Beelzebub session-template patch
   {{now}} {{now_hms}} {{now_nz}}           wall clock right now
   {{up_sec}} {{up_sec_xN}} {{up_dh}}       fake uptime: boot_age_seconds + running
   {{up_pretty}} {{up_since}}               uptime -p (procps wording) and uptime -s
+  {{up_since_min}}                         the same without the seconds, for who -b
   {{load1}} {{load5}} {{load15}}           load average
   {{m1}}..{{m4}}                           the regex capture groups
   {{sleep:N}}                              pause N seconds before answering
 
 Run: python3 scripts/gen-machine.py  (after editing config/machine.json)
 """
+import itertools
 import json
 import re
 import sys
@@ -366,19 +368,19 @@ rows = ps_rows()
 PS = ("root", 4213, "0.0", "0.0", 10656, 3400, "{{tty}}", "R+", JUST_NOW, "0:00")  # ps itself
 # {{procs}}/{{procs_e}}/{{procs_ef}}/{{procs_top}} are the attacker's own
 # launched payloads, rendered by the fake-fs patch so ps shows what it ran.
-H(r"^ps auxw{0,2}(\s+2>\s*/dev/null)?\s*$",
+H(r"^(ps -?auxw{0,2})(\s+2>\s*/dev/null)?\s*$",
   "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
-  + "\n".join(fmt_aux(r) for r in rows) + "\n" + fmt_aux(PS + ("ps aux",)) + "\n{{procs}}")
+  + "\n".join(fmt_aux(r) for r in rows) + "\n" + fmt_aux(PS + ("{{m1}}",)) + "\n{{procs}}")
 H(r"^ps -ef(\s+2>\s*/dev/null)?\s*$",
   "UID          PID    PPID  C STIME TTY          TIME CMD\n"
   + "\n".join(fmt_ef(r) for r in rows) + "\n" + fmt_ef(PS + ("ps -ef",)) + "\n{{procs_ef}}")
-H(r"^(ps -x|ps x|ps -x -ww)(\s+2>\s*/dev/null)?\s*$",
+H(r"^(ps -?a?x(?: -?ww?)?)(\s+2>\s*/dev/null)?\s*$",
   "    PID TTY      STAT   TIME COMMAND\n"
   + "\n".join(f"{pid:>7} {tty_col(tty)} {stat:<4} {tm:>6} {cmd}" for _, pid, _, _, _, _, tty, stat, _, tm, cmd in rows)
-  + "\n   4213 {{tty}}    R+     0:00 ps -x\n{{procs_e}}")
-H(r"^ps auxf(\s+2>\s*/dev/null)?\s*$",
+  + "\n   4213 {{tty}}    R+     0:00 {{m1}}\n{{procs_e}}")
+H(r"^(ps -?auxf)(\s+2>\s*/dev/null)?\s*$",
   "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
-  + "\n".join(fmt_aux(r) for r in rows) + "\n" + fmt_aux(PS + ("ps auxf",)) + "\n{{procs}}")
+  + "\n".join(fmt_aux(r) for r in rows) + "\n" + fmt_aux(PS + ("{{m1}}",)) + "\n{{procs}}")
 H(r"^ps auxf?\s*\|\s*e?grep\s+-v?\s+'?(root|\[)'?\s*$",
   "\n".join(fmt_aux(r) for r in rows if r[0] != "root" and not r[10].startswith("[")))
 H(r"^(ps -e|ps -A|ps --all|ps -el)(\s+2>\s*/dev/null)?\s*$",
@@ -392,7 +394,7 @@ H(r"^ps(-f)?(\s+2>\s*/dev/null)?\s*$",
 H(r"^ps auxf?\s*\|\s*(head -n ?\d+|grep -v? .*)$",
   "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
   + "\n".join(fmt_aux(r) for r in rows[:12]))
-H(r"^top -[bn]+ ?1?(\s+-n ?1)?(\s+2>\s*/dev/null)?\s*$",
+TOP = (
   "top - {{now_hms}} up {{up_dh}},  2 users,  load average: {{load1}}, {{load5}}, {{load15}}\n"
   f"Tasks: {len(rows) + 1} total,   1 running, {len(rows)} sleeping,   0 stopped,   0 zombie\n"
   "%Cpu(s):  2.9 us,  0.8 sy,  0.0 ni, 96.0 id,  0.2 wa,  0.0 hi,  0.1 si,  0.0 st\n"
@@ -410,6 +412,8 @@ H(r"^top -[bn]+ ?1?(\s+-n ?1)?(\s+2>\s*/dev/null)?\s*$",
   "    412 root      20   0   96820  21440  11220 S   0.0   0.0   2:14.02 systemd-journal\n"
   "    588 root      20   0   72344   6612   4100 S   0.0   0.0   0:04.18 sshd\n"
   "{{procs_top}}")
+H(r"^top -[bn]+ ?1?(\s+-n ?1)?(\s+2>\s*/dev/null)?\s*$", TOP)
+H(r"^top -bn ?2(\s+-d ?[\d.]+)?(\s+2>\s*/dev/null)?\s*$", TOP + "\n\n" + TOP)
 H(r"^top -b -n ?1\s*\|\s*(head -n ?\d+)\s*$",
   "top - {{now_hms}} up {{up_dh}},  2 users,  load average: {{load1}}, {{load5}}, {{load15}}\n"
   f"Tasks: {len(rows) + 1} total,   1 running, {len(rows)} sleeping,   0 stopped,   0 zombie\n"
@@ -434,14 +438,20 @@ H(r"^who(\s+2>\s*/dev/null)?\s*$",
   "admin    pts/0        2026-12-13 22:51 (10.20.6.41)\n"
   "{{user:8}} {{tty:12}} {{login_date}} {{login_hm}} ({{ip}})")
 H(r"^who -[au]+(\s+2>\s*/dev/null)?\s*$",
-  "           system boot  2026-10-29 06:41\n"
+  "           system boot  {{up_since_min}}\n"
   "admin    + pts/0        2026-12-13 22:51   2days      3411 (10.20.6.41)\n"
   "{{user:8}} + {{tty:12}} {{login_date}} {{login_hm}}   00:00        4211 ({{ip}})")
 H(r"^users(\s+2>\s*/dev/null)?\s*$", "admin {{user}}")
+H(r"^who -b(\s+2>\s*/dev/null)?\s*$", "         system boot  {{up_since_min}}")
 H(r"^who am i(\s+2>\s*/dev/null)?\s*$", "{{user:8}} {{tty:12}} {{login_date}} {{login_hm}} ({{ip}})")
 H(r"^whoami(\s+2>\s*/dev/null)?\s*$", "{{user}}")
 H(r"^logname(\s+2>\s*/dev/null)?\s*$", "{{user}}")
 H(r"^id(\s+2>\s*/dev/null)?\s*$", "uid=0(root) gid=0(root) groups=0(root)")
+H(r"^id -(u|g|G)(\s+(root|0))?(\s+2>\s*/dev/null)?\s*$", "0")
+H(r"^id (-un|-nu|-gn|-ng|-Gn|-nG|-u -n|-n -u)(\s+(root|0))?(\s+2>\s*/dev/null)?\s*$", "root")
+H(r"^id (root|0)(\s+2>\s*/dev/null)?\s*$", "uid=0(root) gid=0(root) groups=0(root)")
+H(r"^id admin(\s+2>\s*/dev/null)?\s*$", "uid=1000(admin) gid=1000(admin) groups=1000(admin),27(sudo),999(docker)")
+H(r"^id -(u|g) admin(\s+2>\s*/dev/null)?\s*$", "1000")
 H(r"^groups(\s+2>\s*/dev/null)?\s*$", "root")
 H(r"^tty(\s+2>\s*/dev/null)?\s*$", "/dev/{{tty}}")
 H(r"^pwd(\s+2>\s*/dev/null)?\s*$", M["home"])
@@ -674,6 +684,11 @@ H(r"^(ip a|ip addr|ip addr show|ip address)(\s+2>\s*/dev/null)?\s*$",
   "    link/ether 02:42:9c:14:a2:31 brd ff:ff:ff:ff:ff:ff\n"
   "    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\n"
   "       valid_lft forever preferred_lft forever")
+H(r"^ip -br(ief)? (a|addr|address)( show)?(\s+2>\s*/dev/null)?\s*$",
+  "lo               UNKNOWN        127.0.0.1/8 ::1/128 \n"
+  f"{n['wan_if']:<16} UP             {n['public_ip']}/{n['public_prefix']} fe80::ae1f:6bff:fe8c:2d4e/64 \n"
+  f"{n['lan_if']:<16} UP             {n['lan_ip']}/{n['lan_prefix']} \n"
+  "docker0          UP             172.17.0.1/16 ")
 H(r"^ifconfig(\s+-a)?(\s+2>\s*/dev/null)?\s*$",
   f"{n['wan_if']}: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500\n"
   f"        inet {n['public_ip']}  netmask 255.255.255.0  broadcast 185.220.101.255\n"
@@ -743,7 +758,8 @@ H(r"^cat /proc/sys/kernel/pid_max(\s+2>\s*/dev/null)?\s*$", "4194304")
 H(r"^cat /proc/sys/kernel/threads-max(\s+2>\s*/dev/null)?\s*$", str(mi[0] * 4 // 1024))
 H(r"^cat /proc/sys/kernel/domainname(\s+2>\s*/dev/null)?\s*$", "(none)")
 H(r"^cat /proc/sys/kernel/panic(\s+2>\s*/dev/null)?\s*$", "0")
-H(r"^(ss -tlnp?|ss -lnt|netstat -tlnp?|netstat -lnt)(\s+2>\s*/dev/null)?\s*$",
+LISTENING = "|".join("".join(p) for k in ("tln", "tlnp") for p in itertools.permutations(k))  # the flags in any order
+H(rf"^(ss|netstat) -({LISTENING})(\s+2>\s*/dev/null)?\s*$",
   "State     Recv-Q    Send-Q      Local Address:Port      Peer Address:Port   Process\n"
   "LISTEN    0         4096        127.0.0.53%lo:53             0.0.0.0:*\n"
   "LISTEN    0         128         127.0.0.1:6379           0.0.0.0:*\n"
@@ -814,8 +830,8 @@ H(r"^curl\s+(?:-\S*\s+)*(?:https?|ftp)://(" + BADHOST + r")(?::\d+)?(?:/\S*)?\s*
   "curl: (6) Could not resolve host: {{m1}}")
 # generic downloads: resolve + connect + fast save, all simulated
 H(r"^(wget|busybox wget)\s+(-\S*\s+)*(?:\S+\s+)?(?:https?|ftp)://([^/\s]+)(/\S*)?\s*$",
-  "{{sleep:1}}--2026-12-15 09:41:12--  http://{{m3}}/\nResolving {{m3}} ({{m3}})... 185.220.101.2\n"
-  "Connecting to {{m3}} ({{m3}})|185.220.101.2|:80... connected.\nHTTP request sent, awaiting response... 200 OK\n"
+  "{{sleep:1}}--2026-12-15 09:41:12--  http://{{m3}}/\nResolving {{m3}} ({{m3}})... 93.184.216.34\n"
+  "Connecting to {{m3}} ({{m3}})|93.184.216.34|:80... connected.\nHTTP request sent, awaiting response... 200 OK\n"
   "Length: 5120K (5.0M) [application/octet-stream]\nSaving to: '{{m4_base}}'\n\n"
   "{{m4_base}}           100%[===================>]   5.00M  92.4MB/s    in 0.05s\n\n"
   "2026-12-15 09:41:13 (92.4 MB/s) - '{{m4_base}}' saved [5242880/5242880]")

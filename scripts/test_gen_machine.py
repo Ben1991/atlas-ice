@@ -69,7 +69,7 @@ class TestRecon(unittest.TestCase):
 
     def test_known_slots_only(self):
         ok = re.compile(r"^(?:ip|user|tty):\d+(?:\.\d+)?$|^(ip|port|user|tty|now|now_nz|now_hms|login_hm|login_date|login_w|login_long|"
-                        r"up_sec|up_idle|up_dh|up_pretty|up_since|boot_md|load1|load5|load15|sleep|m[1-9]|m[1-9]_base|up_sec_x\d+|"
+                        r"up_sec|up_idle|up_dh|up_pretty|up_since|up_since_min|boot_md|load1|load5|load15|sleep|m[1-9]|m[1-9]_base|up_sec_x\d+|"
                         r"procs|procs_e|procs_ef|procs_top)(:\d+)?$")
         for rx, out in entries():
             for slot in re.findall(r"\{\{([^{}]+)\}\}", out):
@@ -188,6 +188,22 @@ class TestRecon(unittest.TestCase):
             self.assertEqual(out, "curl: (6) Could not resolve host: " + host, cmd)
         out, _ = answer("wget http://nosuchhost/x")
         self.assertIn("unable to resolve host address", out)
+
+    def test_the_common_questions_need_no_model(self):
+        for cmd, want in {
+            "id -u": "0", "id -u root": "0", "id -un": "root", "id -g": "0", "id root": "uid=0(root) gid=0(root) groups=0(root)",
+            "id -u admin": "1000", "who -b": "         system boot  {{up_since_min}}",
+        }.items():
+            self.assertEqual(answer(cmd)[0], want, cmd)
+        for cmd, want in {
+            "ps ax": "R+     0:00 ps ax\n", "ps -ax": "R+     0:00 ps -ax\n", "ps -aux": "0:00 ps -aux\n", "ps aux": "0:00 ps aux\n",
+            "ip -br addr": f"\n{M['net']['wan_if']:<16} UP             {M['net']['public_ip']}/",
+        }.items():
+            self.assertIn(want, answer(cmd)[0], cmd)
+        for cmd in ("ss -lntp", "ss -ltn", "ss -tnlp", "netstat -ltnp", "netstat -plnt"):
+            self.assertEqual(answer(cmd)[0], answer("ss -tlnp")[0], cmd)
+        self.assertIsNone(answer("ss -tnp")[0])  # connections, not listeners
+        self.assertEqual(answer("top -bn2 -d 3")[0].count("load average"), 2)
 
     def test_who_carries_the_client(self):
         for cmd in ["w", "who", "env", "echo $SSH_CLIENT", "last"]:

@@ -410,8 +410,6 @@ func webBait(on map[string]bool, w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-const webServer = "Apache/2.4.41 (Ubuntu)"
-
 func webLures(on map[string]bool) http.Handler {
 	comp := loadCompanions()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -442,10 +440,10 @@ func webLures(on map[string]bool) http.Handler {
 				mp = mp[:120]
 			}
 			L.put("miss", ip, "path", mp)
-			if comp.miss(w, r, ip) {
+			if fixedAnswer(on, w, r) || comp.miss(w, r, ip) {
 				return
 			}
-			http.NotFound(w, r)
+			notFound(w, r)
 		}
 	})
 }
