@@ -826,9 +826,9 @@ cat <<EOF
 
 ${c_cyan}=============================== ATLAS//ICE is live ===============================${c_off}
   Version        $ATLAS_VERSION
-  Decoys         ${LURES:-none}$( [ -n "${BAITED:-}" ] && echo " � bait files on $BAITED" )
-  Tarpit         port $TARPIT_PORT � quicksand $QUICKSAND � bans for tarpit scanners $TARPIT_BAN
-  AI shell       port $SHELL_PORT � ${AI_PROVIDER}${AI_MODEL:+ ($AI_MODEL)} � lets in on attempt ${SHELL_ADMIT_AFTER/#0/never}${NOKEY}
+  Decoys         ${LURES:-none}$( [ -n "${BAITED:-}" ] && echo " · bait files on $BAITED" )
+  Tarpit         port $TARPIT_PORT · quicksand $QUICKSAND · bans for tarpit scanners $TARPIT_BAN
+  AI shell       port $SHELL_PORT · ${AI_PROVIDER}${AI_MODEL:+ ($AI_MODEL)} · lets in on attempt ${SHELL_ADMIT_AFTER/#0/never}${NOKEY}
   Never banned   ${ALLOWLIST:-nobody}
   Dashboard      ${DASH_URL:-ssh -L $DASH_PORT:127.0.0.1:$DASH_PORT root@this-server, then http://localhost:$DASH_PORT}
 $( [ "$DASH_LAN" = true ] && echo "  Local network  http://$(hostname -I 2>/dev/null | awk '{print $1}'):$DASH_PORT" || echo "  Local network  off" )
@@ -840,4 +840,3 @@ $( [ "$DASH_LAN" = true ] && echo "  Local network  http://$(hostname -I 2>/dev/
   Useful commands:  atlas-ice status | logs | unban IP
 ${c_cyan}===================================================================================${c_off}
 EOF
-
