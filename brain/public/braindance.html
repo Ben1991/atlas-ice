@@ -28,8 +28,13 @@ grid:auto minmax(0,1fr) auto/minmax(0,1fr) 380px;grid-template-areas:"h h" "s p"
 .m{font-family:"JetBrains Mono",ui-monospace,monospace}
 header{grid-area:h;display:flex;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 h1{font-size:20px;line-height:1;margin:0;letter-spacing:.04em}
-.back{color:var(--dim);text-decoration:none;font-size:14px;min-height:40px;display:inline-flex;align-items:center}.back:hover{color:var(--ink)}
 #pick{font:500 14px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);height:40px;padding:0 10px;max-width:440px;flex:0 1 auto;text-overflow:ellipsis}
+/* the menu: the same block in every page (nav_test.go checks it), folded here to leave the scene free */
+.menu{position:relative}.menu summary{display:flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line-control);list-style:none;cursor:pointer}.menu summary:hover{border-color:var(--accent)}.menu summary::-webkit-details-marker{display:none}
+.decks{position:absolute;z-index:9;left:0;top:calc(100% + 6px);min-width:170px;max-height:calc(100dvh - 90px);overflow:auto;background:#100d18;border:1px solid var(--line-control)}
+.decks a{display:flex;align-items:center;gap:4px;min-height:44px;padding:0 14px;font:500 15px/20px "Chakra Petch",sans-serif;color:var(--ink);text-decoration:none}
+.decks a[hidden]{display:none}.decks a:hover{background:color-mix(in srgb,var(--accent) 8%,#0000)}
+.decks a[aria-current]{color:var(--accent);box-shadow:inset 2px 0 var(--accent)}
 .lays{display:flex;gap:6px;margin-left:auto}
 .aud{display:flex;gap:6px}.aud button{padding:0 10px;font-weight:500;color:var(--dim)}
 .aud button::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border:1px solid currentColor;vertical-align:1px}
@@ -73,14 +78,24 @@ footer{grid-area:t;border-top:1px solid var(--line);padding:10px 16px calc(12px 
 #head::before{content:"";position:absolute;left:-5px;top:0;border:6px solid #0000;border-top-color:var(--ink)}
 @media(max-width:820px){
  body{grid:auto minmax(170px,42%) minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"h" "s" "p" "t"}
- header{padding:10px 12px}.back{margin-left:auto}#pick{flex:1 1 calc(100% - 200px);width:0;max-width:none;font-size:16px}.lays{width:100%;margin:0}.lays button{flex:1;padding:0 4px}
+ header{padding:10px 12px}.menu{margin-left:auto}.decks{left:auto;right:0}#pick{flex:1 1 calc(100% - 200px);width:0;max-width:none;font-size:16px}.lays{width:100%;margin:0}.lays button{flex:1;padding:0 4px}
  #panel{border:0;border-top:1px solid var(--line);padding:12px}#panel h2{font-size:19px}pre{max-height:130px}
  footer{grid-template-columns:1fr;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}#clock{margin-left:auto}
 }
 </style>
 </head>
 <body data-l="0">
-<header><h1>BRAINDANCE</h1><a class="back" href="./">Back to the dashboard</a><select id="pick" aria-label="Visit to play" hidden></select>
+<header><h1>BRAINDANCE</h1><details class="menu"><summary>Menu</summary>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" aria-current="page" hidden>Braindance</a>
+  </nav></details><select id="pick" aria-label="Visit to play" hidden></select>
 <div class="aud" role="group" aria-label="Sound"><button type="button" id="mus" aria-pressed="false">Music</button><button type="button" id="sfx" aria-pressed="false">Sounds</button></div>
 <div class="lays" role="group" aria-label="Layer"><button type="button" style="--c:var(--accent)">Commands</button><button type="button" style="--c:var(--yellow)">Network</button><button type="button" style="--c:var(--red)">Intent</button></div></header>
 <div id="scene"><canvas id="gl" role="img" aria-label="The fake server drawn as a room of light points, with the visitor walking to each thing it looked at"></canvas><div class="tag" id="who" hidden></div></div>
@@ -93,6 +108,9 @@ footer{grid-area:t;border-top:1px solid var(--line);padding:10px 16px calc(12px 
    place each command went to and what it found there (braindance.go); everything on this
    page that came from an attacker goes through esc(). */
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+for(const a of document.querySelectorAll('.decks [hidden]'))a.hidden=false; // this page is private already
+document.addEventListener('click',e=>{if(!e.target.closest('.menu'))document.querySelector('.menu').open=false});
+document.addEventListener('keydown',e=>{const m=document.querySelector('.menu');if(e.key==='Escape'&&m.open){m.open=false;m.firstElementChild.focus()}});
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* every place: its wall (l, b, r), where along it, the label height, the name, the question
    a visitor asks there, why it matters. The ids are those of tapePlaces in braindance.go */

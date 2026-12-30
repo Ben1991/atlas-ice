@@ -32,12 +32,11 @@ body{counter-reset:sec}
 .box.box>.sub{display:block;margin:0 0 14px}
 .box.box>.sub>h2{margin:-16px -16px 8px}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
-.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:none;width:142px;align-self:stretch;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M0 0L10 6L0 12z' fill='%2307060b'/%3E%3C/svg%3E") 2px 50%/10px 12px no-repeat,linear-gradient(90deg,var(--accent) 0 18px,#07060b 18px 22px,var(--accent) 22px 28px,#07060b 28px 32px,#0000 32px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
+.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
-.box h2 em{font-style:normal}
+.box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
-  .navlink{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
 }
@@ -64,13 +63,21 @@ header .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap
 .deck{font-size:12px;letter-spacing:.08em;color:var(--dim);font-family:"JetBrains Mono",monospace;text-transform:uppercase}
 .me{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap}
 .status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);font-family:"JetBrains Mono",monospace}
-.dot{width:8px;height:8px;background:var(--yellow);box-shadow:0 0 10px var(--yellow);animation:bl 2.4s infinite}
+.dot{--c:var(--yellow);width:8px;height:8px;background:var(--c);box-shadow:0 0 10px var(--c);animation:bl 2.4s infinite}
+.dot.on{--c:var(--green)}.dot.lost{--c:var(--red)} /* yellow: still connecting, or a demo */
 @keyframes bl{50%{opacity:.25}}
+/* the menu: the same block in every page (nav_test.go checks it) */
+header .wrap{padding-bottom:0}
+.decks{display:flex;flex-wrap:wrap;flex:1 0 100%;margin-left:-14px} /* the first word lines up with the logo */
+.decks a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:var(--control-md);padding:0 14px;font:700 14px/20px "Chakra Petch",sans-serif;color:var(--dim);text-decoration:none;transition:color .15s,background-color .15s}
+.decks a[hidden]{display:none}
+.decks a:hover{color:var(--ink);background:var(--tile)}
+.decks a[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#0000);box-shadow:inset 0 -2px var(--accent)}
+@media(max-width:940px){.decks{margin-left:-10px}.decks a{padding:0 10px}.decks span{display:none}}
+@media(max-width:600px){.decks{margin:0}.decks a{flex:0 0 25%;min-height:44px;padding:0;font-size:13px}}
 .glitch{animation:gl 6s infinite}
-@keyframes gl{0%,92%,100%{transform:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px)}}
+@keyframes gl{0%,92%,100%{transform:none;filter:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px);filter:none}}
 
-.navlink{display:inline-flex;align-items:center;min-height:var(--control-md);padding:0 var(--space-16);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);text-decoration:none;transition:border-color .15s}
-.navlink:hover{border-color:var(--accent)}
 
 section.wrap,footer.wrap{padding-block:16px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
@@ -124,13 +131,17 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
   </div>
   <div class="me">
     <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
-    <a class="navlink" href="charts.html">Signal deck</a>
-    <a class="navlink" href="city.html">ICE City</a>
-    <a class="navlink" id="mdeck" href="machine.html" hidden>Machine deck</a>
-    <a class="navlink" id="cdeck" href="cover.html" hidden>Cover deck</a>
-    <a class="navlink" id="labLink" href="lab" hidden>Lab</a>
-    <a class="navlink" href="index.html">Main deck</a>
   </div>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" aria-current="page" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav>
 </div></header>
 
 <section class="wrap" id="hero">
@@ -190,6 +201,9 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+const decks=(own,brain)=>{ // the menu: own pages only for the owner, the last ones only with a brain behind
+  $('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=!own;$('labLink').hidden=$('bdNav').hidden=!(own&&brain);$('cityLink').hidden=!brain};
+decks(true,location.protocol!=='file:');
 const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // the theme chosen on the main deck (it saves the colour when it applies one)
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
@@ -436,7 +450,7 @@ let RSZ=0;addEventListener('resize',()=>{clearTimeout(RSZ);RSZ=setTimeout(()=>{i
 document.fonts?.ready.then(()=>{if(S)redraw()}); // canvas text needs the web fonts
 
 /* ---------- live ---------- */
-const link=(ok,t)=>{$('stat').textContent=t;$('dot').style.cssText=ok?'':`background:${RD};box-shadow:0 0 10px ${RD}`};
+const link=(ok,t)=>{$('stat').textContent=t;$('dot').className=DEMO?'dot':ok?'dot on':'dot lost'};
 const got=s=>{S=s;S.read=S.now;S.now=Math.max(S.now,Date.now()/1000|0);redraw()};
 let DEMO=false,LAST=0;
 const poll=async()=>{
@@ -445,10 +459,10 @@ const poll=async()=>{
     const r=await fetch('api/perimeter',{cache:'no-store'});
     if(r.status===404&&!S)throw 'demo';
     if(!r.ok)throw 'down';
-    const s=await r.json();LAST=Date.now();link(s.state==='ok',s.state==='ok'?'LIVE · every minute':s.state==='stale'?'Collector silent':'No readings');$('labLink').hidden=$('mdeck').hidden=$('cdeck').hidden=false;got(s);
+    const s=await r.json();LAST=Date.now();link(s.state==='ok',s.state==='ok'?'LIVE · every minute':s.state==='stale'?'Collector silent':'No readings');decks(true,true);got(s);
   }catch(e){
     // a monitor must never show made-up or old numbers as if they were live
-    if(e==='demo'||location.protocol==='file:'){DEMO=true;link(true,'Demo mode · no node connected');$('note').textContent='Simulated data generated in the page: install ATLAS//ICE on your server to see the real perimeter.';$('credit').hidden=false;got(demo())}
+    if(e==='demo'||location.protocol==='file:'){DEMO=true;decks(true,false);link(true,'Demo mode · no node connected');$('note').textContent='Simulated data generated in the page: install ATLAS//ICE on your server to see the real perimeter.';$('credit').hidden=false;got(demo())}
     else{link(false,LAST?`Signal lost · last reading ${span((Date.now()-LAST)/1000)} ago`:'No answer from the node · retrying');
       $('sys').style.setProperty('--c',RD);$('sysT').textContent=LAST?'Signal lost: these numbers are old':'No answer from the node'}
   }
