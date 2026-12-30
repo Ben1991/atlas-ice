@@ -80,14 +80,36 @@ For attack events `kind` is omitted; operator events can use values such as `rep
 
 Use this endpoint alongside `/api/state` when a display needs a seven-day trend. It returns `{from, to, events, unplaced, home}`. `from` and `to` are Unix timestamps in seconds. Each entry in `events` and `unplaced` is a compact array `[unix_seconds, latitude, longitude, stage]`. `events` has a known location; `unplaced` records attacks without one, with latitude and longitude set to zero. Both arrays cover up to seven days. Count both arrays for a complete attack total; use only `events` when plotting locations on a map.
 
+## Read-only token
+
+A display or another program should not hold the dashboard password, which can also change settings. Give it a token that opens a few numbers and nothing else:
+
+```bash
+sudo atlas-ice token new       # create it, or replace it: the old one stops working
+sudo atlas-ice token revoke    # turn it off
+```
+
+The token is shown once; only its hash is kept on the server. There is one token at a time, and both commands restart the dashboard service for a moment. Until you create one, the two addresses below answer `404`.
+
+```bash
+curl -H 'Authorization: Bearer YOUR_TOKEN' http://127.0.0.1:8090/api/bridge/v1/state
+```
+
+| Address | Answer |
+|---|---|
+| `GET /api/bridge/v1/state` | `{"now":0,"seconds":97200,"bans":212,"ai":3,"community":15045,"stages":[1,2,3],"decoys":{"ssh":{"hits":18}}}` |
+| `GET /api/bridge/v1/timelapse` | `{"attacks_7d":22}` |
+
+The fields mean the same as in `GET /api/state`. `attacks_7d` counts `events` and `unplaced` together, like the Signal deck. No attacker address, command or session is ever included. Like the dashboard, the addresses answer on the server itself, and on the local network with `DASH_LAN=true`; there the token travels unencrypted.
+
 ## Responses and client behavior
 
 | Status | Meaning |
 |---|---|
 | `200` | JSON response. |
-| `401` | Missing or incorrect dashboard credentials. |
+| `401` | Missing or incorrect dashboard credentials, or read-only token. |
 | `429` | Too many distinct incorrect passwords; retry after the `Retry-After` header. |
-| `404` | The public twin is disabled, or the requested path does not exist. |
+| `404` | The public twin is disabled, no read-only token was created, or the requested path does not exist. |
 
 There is no separate API version field or pagination on these endpoints. Poll at a modest interval (around 10–15 seconds is suitable for a display), do not cache responses, and tolerate optional or newly added fields. The private response contains attacker IP addresses, shell commands and other operational details; keep the password private and do not forward the response to a public display or third-party service.
 

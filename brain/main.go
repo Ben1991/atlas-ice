@@ -86,6 +86,7 @@ type config struct {
 	SpamhausKey, NetcraftEmail                    string
 	URLhausDaily                                  int
 	ReportToken                                   string
+	ReadTokenHash                                 string // SHA-256 of the read-only token, see bridge.go
 	PerimeterFile                                 string // summary of the real systems (perimeter.go)
 	StoppedFile                                   string // packets the firewall stopped (blackice.go)
 	PerimeterOff                                  bool
@@ -165,6 +166,7 @@ func loadConfig() config {
 		SpamhausKey:     env("SPAMHAUS_KEY", ""),
 		NetcraftEmail:   env("NETCRAFT_EMAIL", ""),
 		ReportToken:     env("REPORT_TOKEN", ""),
+		ReadTokenHash:   env("READ_TOKEN_SHA256", ""),
 		Siem:            siemFormat(env("SIEM_EXPORT", "")),
 		Ports:           decoyPorts(),
 	}
@@ -1258,6 +1260,7 @@ func (b *brain) routes() http.Handler {
 	mux.HandleFunc("/api/decoy", auth(b.decoyAPI))
 	b.intelRoutes(mux, auth)
 	b.weeklyRoutes(mux, auth)
+	b.bridgeRoutes(mux)
 	mux.HandleFunc("/api/machine", auth(b.machineAPI))     // no public twin, on purpose
 	mux.HandleFunc("/api/perimeter", auth(b.perimeterAPI)) // nor for this one
 	mux.HandleFunc("/api/cover", auth(b.coverAPI))         // least of all here: it says where the disguise is thin

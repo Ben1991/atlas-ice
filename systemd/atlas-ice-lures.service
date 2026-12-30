@@ -9,7 +9,7 @@ User=atlas-ice
 Group=atlas-ice
 EnvironmentFile=/etc/atlas-ice/atlas-ice.env
 EnvironmentFile=/etc/atlas-ice/secrets.env
-UnsetEnvironment=OPEN_AI_SECRET_KEY DASH_PASS CS_MACHINE_PASSWORD CS_BOUNCER_KEY ABUSEIPDB_KEY URLHAUS_KEY SPAMHAUS_KEY REPORT_TOKEN
+UnsetEnvironment=OPEN_AI_SECRET_KEY DASH_PASS CS_MACHINE_PASSWORD CS_BOUNCER_KEY ABUSEIPDB_KEY URLHAUS_KEY SPAMHAUS_KEY REPORT_TOKEN READ_TOKEN_SHA256
 ExecStart=/opt/atlas-ice/current/bin/atlas-ice-lures -log=/var/log/atlas-ice/lures/lures.log
 Restart=always
 RestartSec=5

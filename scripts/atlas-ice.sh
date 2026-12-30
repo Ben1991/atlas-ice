@@ -59,6 +59,22 @@ case "${1:-help}" in
     fi
     systemctl restart atlas-ice-brain
     echo "$tok" ;;
+  token)
+    need_root
+    S=/etc/atlas-ice/secrets.env
+    case "${2:-}" in
+      new)
+        tok="$(openssl rand -hex 32 2>/dev/null || head -c32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+        hash="$(printf %s "$tok" | sha256sum | cut -d' ' -f1)"
+        [ "${#tok}" -eq 64 ] && [ "${#hash}" -eq 64 ] || { echo "Could not make a token."; exit 1; } ;;
+      revoke) tok=""; hash="" ;;
+      *) echo "Usage: atlas-ice token new|revoke"; exit 1 ;;
+    esac
+    # only the hash is kept: the token itself is shown once, here
+    cp -p "$S" "$S.new" && { grep -v '^READ_TOKEN_SHA256=' "$S"; echo "READ_TOKEN_SHA256=$hash"; } > "$S.new" && mv "$S.new" "$S" \
+      || { rm -f "$S.new"; echo "Could not save it in $S."; exit 1; }
+    systemctl restart atlas-ice-brain
+    if [ -n "$tok" ]; then echo "$tok"; else echo "Revoked: the read-only token no longer works."; fi ;;
   version)
     cat "$PREFIX/current/VERSION" ;;
   *)
@@ -76,6 +92,8 @@ Usage: atlas-ice <command>
   perimeter ok  "it was me": mark those changes as seen (sudo)
   report [now]  last weekly report, or this week so far (sudo)
   report-token  new read-only token for the weekly reports (sudo)
+  token new     new read-only token for a few numbers; the old one stops working (sudo)
+  token revoke  turn that token off             (sudo)
   uninstall     remove ATLAS//ICE (--purge also deletes logs and data) (sudo)
 HELP
     ;;
