@@ -327,6 +327,9 @@ if [ "$PLESK" -eq 1 ]; then
 else
   DASH_DOMAIN=""
 fi
+DASH_LAN="${DASH_LAN:-$(getv DASH_LAN "$CONF")}"; DASH_LAN="${DASH_LAN:-false}"
+[ "$PLESK" -eq 1 ] || ask DASH_LAN "Open the dashboard to your local network, with its password but no encryption (true/false)" "$DASH_LAN"
+[ "$DASH_LAN" = true ] || DASH_LAN=false
 ask NODE_NAME "Node name shown on the dashboard" "$D_NODE"
 ask AUTO_UPDATE "Update automatically from GitHub releases (true/false)" "$D_AUTO"
 D_PUBLIC="${PUBLIC_PAGE:-$(getv PUBLIC_PAGE "$CONF")}"; D_PUBLIC="${D_PUBLIC:-false}"
@@ -594,6 +597,7 @@ AI_MODEL=$AI_MODEL
 AI_VALIDATE=$AI_VALIDATE
 PUBLIC_PAGE=$PUBLIC_PAGE
 LISTEN=127.0.0.1:$DASH_PORT
+DASH_LAN=$DASH_LAN
 DASH_PORT=$DASH_PORT
 DASH_USER=$DASH_USER
 HOME_LAT=${HOME_LAT:-43.46}
@@ -817,6 +821,7 @@ ${c_cyan}=============================== ATLAS//ICE is live ====================
   AI shell       port $SHELL_PORT · ${AI_PROVIDER}${AI_MODEL:+ ($AI_MODEL)} · lets in on attempt ${SHELL_ADMIT_AFTER/#0/never}${NOKEY}
   Never banned   ${ALLOWLIST:-nobody}
   Dashboard      ${DASH_URL:-ssh -L $DASH_PORT:127.0.0.1:$DASH_PORT root@this-server, then http://localhost:$DASH_PORT}
+$( [ "$DASH_LAN" = true ] && echo "  Local network  http://$(hostname -I 2>/dev/null | awk '{print $1}'):$DASH_PORT" || echo "  Local network  off" )
   Login          $DASH_USER / $DASH_PASS
   Public page    $( [ "$PUBLIC_PAGE" = true ] && echo "${DASH_URL:+${DASH_URL}public/}${DASH_URL:-on, at /public/ of the dashboard}" || echo off )
   Auto-update    $AUTO_UPDATE

@@ -34,6 +34,7 @@ The installer asks a few questions (press Enter to accept the default):
 | AI for the fake shell | `deepseek` (or `openai`, `claude`, `ollama`, `none`) |
 | API key / model | asked only when they apply |
 | Plesk domain for the dashboard | none |
+| Dashboard on the local network (not asked on Plesk) | `false` |
 | Node name | the server's hostname |
 | Automatic updates | `true` |
 

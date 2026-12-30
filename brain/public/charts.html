@@ -644,7 +644,7 @@ document.fonts?.ready.then(()=>{if(S)redraw()});
 const load=async()=>{
   // both land together: a redraw in between would find no events
   const[s,tl]=await Promise.all([fetchJ('state'),fetchJ('timelapse')]);
-  tl.events=tl.events||[]; // null on a node nobody has attacked yet
+  tl.events=[...tl.events||[],...tl.unplaced||[]]; // an attack with no known position still counts
   S=s;TL=tl;
 };
 const start=async()=>{
