@@ -48,10 +48,11 @@ It refreshes every 15 seconds and wears the color theme you picked on the dashbo
 
 **ICE City** at the top of the dashboard opens `/atlas-ice/city`: a 3D city where every building is an address that hit a trap, and every hit makes it taller. In the middle stands the ATLAS//ICE megabuilding, the one they are all after, with the running count of the hits on its front.
 
-![ICE City: a wireframe skyline of attackers around the ATLAS//ICE tower, one district per country, inside the red wall of the Black ICE](../images/ice-city.jpg)
+![ICE City: a wireframe skyline of attackers around the ATLAS//ICE tower, one district per country, with lit highways between them, inside the red wall of the Black ICE](../images/ice-city.jpg)
 
 - **Districts are countries.** An address gets its lot the first time it shows up and keeps it, so the city looks the same tomorrow, with more in it.
 - **The weather is the traffic.** The brain compares the hits of the last ten minutes with the usual ten minutes of the last day. Far fewer than usual is a clear sky, the usual is steady rain, twice as much is heavy rain, about five times is a storm with lightning. The line under the title and the airship over the city say it in words. During the first hour there is no "usual" yet, so it just rains. Nothing to do about it: a storm means that a lot is being caught.
+- **The highways.** A ring road runs between the city and the wall, and four roads on stilts lead past the tower. The more hits, the more cars, as with the rain. The signs over the ring say which country most attackers come from, and which trap they used most. In a replay they follow the day.
 - **Music and Sounds.** Two switches at the top, off until you press them. The music is made in the browser, nothing is downloaded, and it follows the weather: slow at night, hard in a storm. **Sounds** adds the rain, the thunder, each hit as it lands, the bans and the wall.
 - **Colors.** **Door** is the trap it came through first: mail, databases, remote shell, web and AI, files, wallets. **Type** is what the bestiary made of it. Click an entry of the legend to light up only those.
 - **Lights.** A building is lit while its owner is around, and fades to a dark outline in the days after its last hit.
@@ -64,7 +65,7 @@ It refreshes every 15 seconds and wears the color theme you picked on the dashbo
 
 ![The tower panel: how many reached each floor of the fake company, with the visitors of nas-01 listed](../images/ice-city-tower.jpg)
 
-Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it and see its floors. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay, no falling rain, no lightning and nothing flies. On a slow device the page draws fewer drops and drops the reflections by itself. The signs on the buildings, the cars, the steam and the searchlights are only scenery.
+Drag to turn, scroll or pinch to zoom, use two fingers (or Shift) to move. Tap a building for its card, or the tower to fly up to it and see its floors. **Fly to the next tallest** tours the 25 busiest. On the keyboard: arrows, `+`, `-` and Escape. With *reduce motion* turned on there is no replay, no falling rain and no lightning, the highways stand still and nothing flies. On a slow device the page by itself lowers the resolution, then switches off the glow and half of the rain, then the reflections. The signs on the buildings, the cars in the air and in the streets, the steam and the searchlights are only scenery.
 
 Bans and reports are not hits, and neither are the addresses you allowed. The first time it starts, the brain builds the city from the events of the last 90 days; from then on it keeps it in `/var/lib/atlas-ice/city.json`. At 8,000 buildings it pulls down the 400 least worth keeping, small ones not seen for long, and their lots go to the next arrivals.
 
