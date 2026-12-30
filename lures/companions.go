@@ -100,9 +100,12 @@ func companionProxy(target, header string, timeout time.Duration, flush time.Dur
 		ModifyResponse: func(resp *http.Response) error {
 			resp.Header.Del("Server") // the bait server already wears Apache's
 			plainBody(resp)
+			if header == "X-Atlas-Client" {
+				return honestPage(resp)
+			}
 			return nil
 		},
-		ErrorHandler:  func(w http.ResponseWriter, r *http.Request, _ error) { http.NotFound(w, r) },
+		ErrorHandler:  func(w http.ResponseWriter, r *http.Request, _ error) { notFound(w, r) },
 		FlushInterval: flush,
 	}
 }

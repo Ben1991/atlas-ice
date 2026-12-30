@@ -223,7 +223,7 @@ And sometimes the thing typing is not a script:
 
 ## Install
 
-You need Ubuntu 22.04 or 24.04 (amd64 or arm64), root, and about 300 MB of RAM. For the AI shell, add a DeepSeek, OpenAI or Claude key, or 2–4 GB of RAM for a local model. Without any of them the shell uses canned answers.
+You need Ubuntu 22.04 or 24.04 (amd64 or arm64), root, and about 450 MB of RAM (200 MB if you turn off the AI web answers). For the AI shell, add a DeepSeek, OpenAI or Claude key, or 2–4 GB of RAM for a local model. Without any of them the shell uses canned answers.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh | sudo bash

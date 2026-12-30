@@ -12,7 +12,7 @@ Install it, keep yourself out of the ban list, take it out again.
 
 - Ubuntu 22.04 or 24.04 (amd64 or arm64), with systemd
 - root access
-- about 300 MB of RAM for the whole stack
+- about 450 MB of RAM for the whole stack, or 200 MB if you turn off the AI web answers (Galah)
 - for the AI shell, one of: a DeepSeek, OpenAI or Claude API key (set a spending limit), or 2–4 GB of free RAM for a local model with Ollama. Without any, the fake shell uses canned answers
 - optional: Plesk, to publish the dashboard on one of your domains over HTTPS
 
