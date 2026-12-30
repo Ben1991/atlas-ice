@@ -260,6 +260,7 @@ D_GALAH="${GALAH:-$(getv GALAH "$CONF")}"
 case "$D_GALAH" in ""|false|no|off|0) D_GALAH=false ;; *) D_GALAH=true ;; esac  # older installs stored a binary path
 ask GALAH "Answer unknown web paths with Galah (an LLM)? true/false" "$D_GALAH"
 case "$GALAH" in true|yes|on|1) GALAH=true ;; *) GALAH=false ;; esac
+PREVIOUS_GALAH_PORT="$(getv GALAH_PORT "$CONF")"; PREVIOUS_GALAH_PORT="${PREVIOUS_GALAH_PORT:-8888}"
 GALAH_PORT="${GALAH_PORT:-$(getv GALAH_PORT "$CONF")}"; GALAH_PORT="${GALAH_PORT:-8888}"
 GALAH_DAILY="${GALAH_DAILY:-$(getv GALAH_DAILY "$CONF")}"; GALAH_DAILY="${GALAH_DAILY:-200}"
 GALAH_IP_DAILY="${GALAH_IP_DAILY:-$(getv GALAH_IP_DAILY "$CONF")}"; GALAH_IP_DAILY="${GALAH_IP_DAILY:-20}"
@@ -271,8 +272,15 @@ case "$D_GOPOT" in false|no|off|0) D_GOPOT=false ;; *) D_GOPOT=true ;; esac  # o
 ask GOPOT "Hold secret thieves in the go-pot tarpit? true/false" "$D_GOPOT"
 case "$GOPOT" in true|yes|on|1) GOPOT=true ;; *) GOPOT=false ;; esac
 GOPOT_PORT="${GOPOT_PORT:-$(getv GOPOT_PORT "$CONF")}"; GOPOT_PORT="${GOPOT_PORT:-8089}"
-if [ "$GALAH" = true ]; then
-  port_busy "$GALAH_PORT" && warn "Port $GALAH_PORT is in use: the Galah companion may fail to start."
+if [ "$GALAH" = true ] && port_busy "$GALAH_PORT"; then
+  GALAH_LISTENERS="$(ss -Hltnp "sport = :$GALAH_PORT" 2>/dev/null || true)"
+  if [ "$GALAH_PORT" = "$PREVIOUS_GALAH_PORT" ] \
+      && systemctl is-active --quiet atlas-ice-galah 2>/dev/null \
+      && printf '%s\n' "$GALAH_LISTENERS" | grep -q 'atlas-ice-galah'; then
+    info "Port $GALAH_PORT is held by the running Galah service; it will be restarted during installation."
+  else
+    warn "Port $GALAH_PORT is in use: Galah may fail to start. Run 'ss -ltnp sport = :$GALAH_PORT' to identify the listener."
+  fi
 fi
 if [ "$GOPOT" = true ] && ! systemctl is-active --quiet atlas-ice-gopot 2>/dev/null; then
   port_busy "$GOPOT_PORT" && warn "Port $GOPOT_PORT is in use: the go-pot companion may fail to start."
@@ -818,9 +826,9 @@ cat <<EOF
 
 ${c_cyan}=============================== ATLAS//ICE is live ===============================${c_off}
   Version        $ATLAS_VERSION
-  Decoys         ${LURES:-none}$( [ -n "${BAITED:-}" ] && echo " · bait files on $BAITED" )
-  Tarpit         port $TARPIT_PORT · quicksand $QUICKSAND · bans for tarpit scanners $TARPIT_BAN
-  AI shell       port $SHELL_PORT · ${AI_PROVIDER}${AI_MODEL:+ ($AI_MODEL)} · lets in on attempt ${SHELL_ADMIT_AFTER/#0/never}${NOKEY}
+  Decoys         ${LURES:-none}$( [ -n "${BAITED:-}" ] && echo " � bait files on $BAITED" )
+  Tarpit         port $TARPIT_PORT � quicksand $QUICKSAND � bans for tarpit scanners $TARPIT_BAN
+  AI shell       port $SHELL_PORT � ${AI_PROVIDER}${AI_MODEL:+ ($AI_MODEL)} � lets in on attempt ${SHELL_ADMIT_AFTER/#0/never}${NOKEY}
   Never banned   ${ALLOWLIST:-nobody}
   Dashboard      ${DASH_URL:-ssh -L $DASH_PORT:127.0.0.1:$DASH_PORT root@this-server, then http://localhost:$DASH_PORT}
 $( [ "$DASH_LAN" = true ] && echo "  Local network  http://$(hostname -I 2>/dev/null | awk '{print $1}'):$DASH_PORT" || echo "  Local network  off" )
@@ -832,3 +840,4 @@ $( [ "$DASH_LAN" = true ] && echo "  Local network  http://$(hostname -I 2>/dev/
   Useful commands:  atlas-ice status | logs | unban IP
 ${c_cyan}===================================================================================${c_off}
 EOF
+
