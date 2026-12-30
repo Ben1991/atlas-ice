@@ -37,6 +37,7 @@ body{counter-reset:sec}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
 .box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
+  #heatTableToggle,#waveTableToggle{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
 }
@@ -89,7 +90,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .fill{display:flex;flex-direction:column}.fill canvas.chart{flex:1 0 var(--h);min-height:0}
 .read{position:absolute;font:12px "JetBrains Mono",monospace;color:var(--ink);background:color-mix(in srgb,var(--tile) 93%,#0000);border:1px solid var(--accent);padding:5px 9px;pointer-events:none;opacity:0;transition:opacity .15s;white-space:pre;z-index:5}
 .cwrap{position:relative}
-#heatTableToggle,#waveTableToggle{margin-top:8px;padding:4px 10px;min-height:var(--control-sm);font:inherit;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer}
+#heatTableToggle,#waveTableToggle{margin-top:12px;padding:0 var(--space-16);min-height:var(--control-md);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer}
 #heatTableToggle:hover,#waveTableToggle:hover{border-color:var(--accent)}
 /* Keyboard-focused chart tables must not wait for the section reveal animation. */
 .rv .cwrap:has(#heatTableToggle:focus,#heatTableView:focus-within,#waveTableToggle:focus,#waveTableView:focus-within){opacity:1;transform:none;transition:none}
@@ -137,7 +138,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .links span{font:12px/20px "JetBrains Mono",monospace;color:var(--ink);padding:0 8px;border:1px solid color-mix(in srgb,var(--c) 55%,#0000)}
 .links b{color:var(--c)}
 .note{color:var(--dim);font-size:14px}
-.empty{color:var(--dim);font:13px "JetBrains Mono",monospace;padding:18px 0}
+.empty{margin:0;color:var(--dim);font-size:14px;padding:18px 0}
 .scanline{position:relative;overflow:hidden}
 .scanline::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--accent) 3%,#0000) 0 1px,transparent 1px 3px)}
 .credit{font-size:12px;color:var(--dim);text-align:center;padding:26px 0 40px}
@@ -356,7 +357,7 @@ const cells=(x,X,Y,W,H,n,k,c,dir)=>{
 };
 const lit=(f,n,p)=>f>0?Math.max(1,Math.round(f*n*p)):0;
 const cutBox=(x,X,Y,W,H,c)=>{x.beginPath();x.moveTo(X,Y);x.lineTo(X+W,Y);x.lineTo(X+W,Y+H-c);x.lineTo(X+W-c,Y+H);x.lineTo(X,Y+H);x.closePath()};
-const nothing=(x,w,h,t)=>{x.fillStyle=DIM;x.font='12px '+MONO;x.textAlign='center';x.fillText(t,w/2,h/2)};
+const nothing=(x,w,h,...t)=>{x.fillStyle=DIM;x.font='500 14px "Chakra Petch",sans-serif';x.textAlign='center';t.forEach((l,i)=>x.fillText(l,w/2,h/2+(i-(t.length-1)/2)*20))};
 // hover: the chart leaves its zones in _hit, the readout shows the one under the pointer
 const hover=(id,read)=>{
   const cv=$(id),rd=$(read);
@@ -430,6 +431,7 @@ const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
   }
   x.fillStyle=CY;x.fillRect(pad.l,y0+2,iw*p,1.5);
   x.fillStyle=RD;x.textAlign='right';x.fillText('ban',pad.l-7,y0+18);
+  if(!b[pk])nothing(x,w,y0,'No attacks yet.','Give the traps a few hours.');
   if(p===1&&b[pk]>3*(b.reduce((a,v)=>a+v,0)/N)){ // the burst, called out
     const X=pad.l+(pk+.5)*cw,left=X>w/2,Y=pad.t-4,t=new Date((now-(N-1-pk)*3600)*1000),s=`${w<500?'':'BURST '}${num(b[pk])} · ${DOW[t.getDay()]} ${String(t.getHours()).padStart(2,'0')}h`;
     x.font='600 11px '+MONO;const tw=x.measureText(s).width+14,bx=left?X-tw-12:X+12;
@@ -512,7 +514,7 @@ const decoySpokes=()=>Object.entries(S.decoys||{}).filter(([k,v])=>v&&typeof v==
   .map(([k,v])=>({k,hits:v.hits,big:v.big||0})).sort((a,b)=>b.hits-a.hits).slice(0,12);
 const drawRadar=()=>animate($('radar'),(x,w,h,p)=>{
   const ds=decoySpokes(),cx=w/2,cy=h/2,n=ds.length;
-  if(!n){nothing(x,w,h,'no decoy data yet');return}
+  if(!n){nothing(x,w,h,'No fake service attacked yet.','Give the traps a few hours.');return}
   const R=Math.min(w/2-58,h/2-22),r0=R*.2,K=11,rs=(R-r0)/K,mx=ds[0].hits,A=2*Math.PI/n;
   ds.forEach((d,i)=>{
     const a0=-Math.PI/2+(i-.5)*A+.03,a1=a0+A-.06,am=-Math.PI/2+i*A,q=Math.max(0,Math.min(1,p*1.6-i/n*.6));
@@ -619,7 +621,7 @@ const chain=(()=>{
 
 const drawCtry=()=>animate($('ctry'),(x,w,h,p)=>{
   const all=Object.entries(S.countries||{}).map(([cc,c])=>({cc,n:c.n,name:c.name||cc})).sort((a,b)=>b.n-a.n),cs=all.slice(0,10);
-  if(!cs.length){nothing(x,w,h,'no attacks yet');return}
+  if(!cs.length){nothing(x,w,h,'No attacks yet.','Give the traps a few hours.');return}
   const tot=all.reduce((a,c)=>a+c.n,0),sm=w<440,GUT=sm?36:150,END=sm?92:106,mx=cs[0].n,rh=h/cs.length,W=w-GUT-END,n=Math.floor(W/7),hit=[];
   cs.forEach((c,i)=>{
     const Y=i*rh,H=Math.min(15,rh*.62),y=Y+(rh-H)/2,q=Math.max(0,Math.min(1,p*1.5-i*.05)),col=i?CY:YL;
@@ -640,7 +642,7 @@ const RARITY={legendary:AMBER,epic:PU,rare:BLUE,uncommon:GRN,common:'#9aa3b8'};
 const drawSpec=()=>animate($('spec'),(x,w,h,p)=>{
   const sp=(S.bestiary?.species||[]).filter(s=>s.count>0).sort((a,b)=>b.count-a.count).slice(0,12);
   $('specLeg').innerHTML=Object.keys(RARITY).filter(r=>sp.some(s=>s.rarity===r)).map(r=>`<span><i style="color:${RARITY[r]};background:${RARITY[r]}"></i>${r}</span>`).join('');
-  if(!sp.length){nothing(x,w,h,'no specimens yet');return}
+  if(!sp.length){nothing(x,w,h,'No attackers sorted yet.','They need to do something first.');return}
   const mx=sp[0].count,cw=w/sp.length,top=22,H=h-top-4,n=Math.floor(H/8),hit=[],bw=Math.max(7,cw-26);
   sp.forEach((s,i)=>{
     const X=i*cw,c=RARITY[s.rarity]||CY,q=Math.max(0,Math.min(1,p*1.5-i*.04));
@@ -658,7 +660,7 @@ const drawSpec=()=>animate($('spec'),(x,w,h,p)=>{
 const TRAIT_C={host:YL,pw:RD,script:CY,image:PU,key:GRN,sshkey:GRN,setpw:AMBER,marker:BLUE,tool:PINK,user:CY,mac:CY,dns:CY};
 const drawFam=()=>{
   const fs=(S.families||[]).slice(0,6);
-  if(!fs.length){$('fam').innerHTML='<div class="empty">no families linked yet</div>';return}
+  if(!fs.length){$('fam').innerHTML='<p class="empty">No families yet: they show up when two attackers have something in common.</p>';return}
   $('fam').innerHTML=fs.map(f=>{
     const by={};(f.traits||[]).forEach(t=>{const k=by[t.kind]=by[t.kind]||{n:0,label:t.label||t.kind,max:0};k.n++;k.max=Math.max(k.max,t.n||0)});
     const ks=Object.entries(by).sort((a,b)=>b[1].max-a[1].max),c=TRAIT_C[ks[0]?.[0]]||DIM,N=Math.min(f.size,14);

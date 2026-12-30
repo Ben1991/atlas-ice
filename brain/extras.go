@@ -546,11 +546,14 @@ func (b *brain) wall() *Wall {
 	return b.S.Wall
 }
 
+// capWall is how many different entries a list of the Wall keeps.
+const capWall = 3000
+
 func bump(m map[string]int, k string) {
 	if k == "" {
 		return
 	}
-	if _, ok := m[k]; ok || len(m) < 3000 {
+	if _, ok := m[k]; ok || len(m) < capWall {
 		m[k]++
 	}
 }
@@ -625,6 +628,7 @@ func wallView(w *Wall, public bool) map[string]any {
 	}
 	v := map[string]any{"week": w.Week, "passwords": top(w.Passwords, 8), "commands": cmds, "creative": cre, "species": sp,
 		"totalPasswords": len(w.Passwords), "totalCommands": len(w.Commands),
+		"morePasswords": len(w.Passwords) >= capWall, "moreCommands": len(w.Commands) >= capWall, // full: there were more
 		"ransoms": ransomView(w.Ransoms, public), "heists": top(w.Heists, 5), "prompts": promptsView(w.Prompts, public)}
 	if w.Patient != nil {
 		pt := *w.Patient

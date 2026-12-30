@@ -355,6 +355,8 @@ type brain struct {
 	canaryDirty   bool
 	thread        threadState // passwords left for one visitor that came back (thread.go), in thread.json
 	threadDirty   bool
+	let           []*letEntry // who the fake shell let in (letin.go), in letin.json
+	letDirty      bool
 	threadConn    map[string]*threadUse // shell connections whose last password was one of them
 	city          *city                 // one building per attacker (city.go), in city.json
 	ice           blackIce              // the wall around the city (blackice.go)
@@ -399,6 +401,7 @@ func newBrain(cfg config) *brain {
 	b.coverLoad()
 	b.canaryLoad()
 	b.threadLoad()
+	b.letLoad()
 	b.cityLoad()
 	if b.S.Countries == nil {
 		b.S.Countries = map[string]*Country{}
@@ -436,6 +439,7 @@ func (b *brain) save() {
 	b.coverSave()
 	b.canarySave()
 	b.threadSave()
+	b.letSave()
 	b.citySave(false)
 }
 
@@ -912,6 +916,9 @@ func (b *brain) onShell(line string) {
 		b.coverCmd(time.Now(), ip, shellHost(e.Metadata["host"]), e.Command, e.CommandOutput)
 		b.canaryShell(time.Now(), ip, e.Command, e.CommandOutput)
 	}
+	if e.Command != "" && (e.Status == "Start" || e.Status == "Interaction") {
+		b.letTyped(ip, e.RemoteAddr)
+	}
 	switch e.Status {
 	case "Stateless":
 		if e.User != "" {
@@ -924,6 +931,7 @@ func (b *brain) onShell(line string) {
 			}
 			b.wk.login(e.User, e.Password)
 			b.connSeen(e.RemoteAddr, e.DateTime)
+			b.letLogin(time.Now(), strings.ToLower(e.Protocol), ip, e.RemoteAddr, e.User, e.Password, e.Metadata["admitted"])
 			b.event(2, ip, fmt.Sprintf("tries login %s / %s", cut(e.User, 20), cut(e.Password, 20)))
 		}
 	case "Start":

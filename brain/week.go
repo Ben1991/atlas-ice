@@ -4,6 +4,7 @@ package main
 // Kept in its own file (week.json) so state.json stays small. Every map is capped.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -135,6 +136,15 @@ func bumpCap(m map[string]int, k string, max int) {
 	if _, ok := m[k]; ok || len(m) < max {
 		m[k]++
 	}
+}
+
+// orMore writes how many different things a capped list holds: once it is full, the
+// week had at least that many.
+func orMore(n, max int) string {
+	if n < max {
+		return fmt.Sprint(n)
+	}
+	return commas(n) + " or more"
 }
 
 func addCap(m map[string]bool, k string, max int) {

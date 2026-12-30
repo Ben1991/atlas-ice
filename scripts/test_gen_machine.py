@@ -69,7 +69,7 @@ class TestRecon(unittest.TestCase):
 
     def test_known_slots_only(self):
         ok = re.compile(r"^(ip|port|user|tty|now|now_nz|now_hms|login_hm|login_date|login_w|login_long|"
-                        r"up_sec|up_idle|up_dh|up_pretty|up_since|load1|load5|load15|sleep|m[1-9]|m[1-9]_base|up_sec_x\d+|"
+                        r"up_sec|up_idle|up_dh|up_pretty|up_since|boot_md|load1|load5|load15|sleep|m[1-9]|m[1-9]_base|up_sec_x\d+|"
                         r"procs|procs_e|procs_ef|procs_top)(:\d+)?$")
         for rx, out in entries():
             for slot in re.findall(r"\{\{([^{}]+)\}\}", out):

@@ -219,7 +219,7 @@ func renderReport(cur, prev *Week, seen Seen, fams []*Family, m reportMeta) stri
 	}
 
 	p("\n## Credentials tried\n")
-	p("%d login attempts · %d usernames · %d passwords · %d pairs", cur.LoginTries, len(cur.Users), len(cur.Passwords), len(cur.Logins))
+	p("%d login attempts · %s usernames · %s passwords · %s pairs", cur.LoginTries, orMore(len(cur.Users), capLogins), orMore(len(cur.Passwords), capLogins), orMore(len(cur.Logins), capLogins))
 	for _, k := range []struct {
 		title, col string
 		m          map[string]int
