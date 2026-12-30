@@ -29,6 +29,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `BAN_AFTER_CMDS` | `6` | commands in the fake shell before a ban: per session, or per IP over all connections for one-off commands (`ssh host cmd`); 200 for an attacker who got onto the second or third fake server |
 | `BAN_ON_SESSION_END` | `true` | ban when a fake-shell session with commands ends |
 | `ICE_COMMENTS` | `true` | `ICE>` comments under the commands typed in the fake shell, on the dashboard only |
+| `SIEM_EXPORT` | `off` | write every event to a file for a SIEM: `sentinel` or `ecs`; see [Events for a SIEM](siem.md) |
 | `HUMAN_BAN` | `false` | ban a human driving the fake shell as soon as it is spotted; `false` lets it play so you can watch |
 | `SESSION_IDLE_MIN` | `15` | close a fake-shell session that has been idle this many minutes (like an sshd `ClientAlive` timeout) |
 | `OUT_MAX` | `131072` | bytes of a command's output kept for the live view, the dossier and the replay (128 KB so a 64-CPU `cat /proc/cpuinfo` or a full `ps aux` fits); longer ones are cut at a line boundary and flagged |

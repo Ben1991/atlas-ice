@@ -72,6 +72,8 @@ type config struct {
 	Geo, DashUser, DashPass, NodeName             string
 	HomeLat, HomeLon                              float64
 	Public                                        bool
+	Siem                                          string         // off, sentinel or ecs
+	Ports                                         map[string]int // the public port of each decoy
 	LuresLog                                      string
 	GalahLog, GoPotLog                            string
 	Lures, Galah, GoPot                           string // what the installer armed: LURES, GALAH, GOPOT
@@ -161,6 +163,8 @@ func loadConfig() config {
 		SpamhausKey:     env("SPAMHAUS_KEY", ""),
 		NetcraftEmail:   env("NETCRAFT_EMAIL", ""),
 		ReportToken:     env("REPORT_TOKEN", ""),
+		Siem:            siemFormat(env("SIEM_EXPORT", "")),
+		Ports:           decoyPorts(),
 	}
 	if cfg.SessionIdleMin < 1 {
 		cfg.SessionIdleMin = 15
@@ -193,6 +197,9 @@ type Event struct {
 	Kind    string   `json:"kind,omitempty"` // "report", "unban", "error": our actions, not attacks
 	CC      string   `json:"cc"`
 	Country string   `json:"country"`
+	Decoy   string   `json:"decoy,omitempty"` // which decoy, what was done and on which port, when known (siem.go)
+	Action  string   `json:"action,omitempty"`
+	Port    int      `json:"port,omitempty"`
 	Lat     *float64 `json:"lat"`
 	Lon     *float64 `json:"lon"`
 }
@@ -278,6 +285,8 @@ type brain struct {
 	verifyDelay time.Duration // 0: defaultVerifyDelay
 	cfg         config
 	hist        *history // the full event log (history.go)
+	siem        *siemOut // the same for a SIEM, when it is on (siem.go)
+	src         evSource // where the events being booked come from (siem.go)
 	mu          sync.Mutex
 	logins      logins // wrong dashboard passwords (login.go)
 	S           State
@@ -356,6 +365,7 @@ type brain struct {
 func newBrain(cfg config) *brain {
 	b := &brain{
 		cfg: cfg, geo: map[string]Geo{}, hist: newHistory(filepath.Join(cfg.DataDir, "events")),
+		siem: newSiem(filepath.Join(cfg.DataDir, "siem"), cfg.Siem, cfg.NodeName),
 		S:    State{Countries: map[string]*Country{}},
 		open: map[string]int{}, sessions: map[string]*session{},
 		banned: map[string]bool{}, pushed: map[string]bool{}, geoQueue: map[string]bool{},
@@ -555,7 +565,8 @@ func (b *brain) eventK(stage int, ip, msg, kind string) {
 	if ip == "" {
 		return
 	}
-	ev := Event{T: time.Now().UTC().Format(time.RFC3339), Stage: stage, IP: ip, Msg: msg, Kind: kind}
+	ev := Event{T: time.Now().UTC().Format(time.RFC3339), Stage: stage, IP: ip, Msg: msg, Kind: kind,
+		Decoy: b.src.decoy, Action: b.src.action, Port: b.src.port}
 	if b.cfg.Geo == "ip-api" {
 		if _, ok := b.geo[ip]; !ok {
 			b.geoQueue[ip] = true
@@ -592,6 +603,7 @@ func (b *brain) emit(ev Event) {
 		c.N++
 	}
 	b.hist.add(ev)
+	b.siem.add(ev)
 	b.S.Feed = append([]Event{ev}, b.S.Feed...)
 	if len(b.S.Feed) > 40 {
 		b.S.Feed = b.S.Feed[:40]
@@ -768,6 +780,7 @@ func (b *brain) onTarpit(line string) {
 	if m := reAccept.FindStringSubmatch(line); m != nil {
 		ip := clean(m[1])
 		defer b.muteWeek(ip)()
+		defer b.from("tarpit", "connect")()
 		b.open[ip]++
 		b.wk.Conns++
 		b.wk.hit("tarpit", ip, 0)
@@ -785,6 +798,7 @@ func (b *brain) onTarpit(line string) {
 	if m := reClose.FindStringSubmatch(line); m != nil {
 		ip := clean(m[1])
 		defer b.muteWeek(ip)()
+		defer b.from("tarpit", "disconnect")()
 		sec, _ := strconv.ParseFloat(m[2], 64)
 		if b.open[ip] > 1 {
 			b.open[ip]--
@@ -871,7 +885,9 @@ func (b *brain) onShell(line string) {
 			restore := b.muteWeek(ip)
 			b.wk.hit("mcp", ip, 0)
 			b.cityKnock(ip, "mcp")
+			from := b.from("mcp", "call")
 			b.onMCP(ip, e.Command)
+			from()
 			restore()
 			b.mu.Unlock()
 		}
@@ -883,6 +899,11 @@ func (b *brain) onShell(line string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	defer b.muteWeek(ip)()
+	action := map[string]string{"Stateless": "login", "Start": "session", "Interaction": "command"}[e.Status]
+	if e.Command != "" {
+		action = "command"
+	}
+	defer b.from(strings.ToLower(e.Protocol), action)()
 	if e.Protocol == "SSH" && e.Command != "" && !b.allowed(ip) {
 		b.coverCmd(time.Now(), ip, shellHost(e.Metadata["host"]), e.Command, e.CommandOutput)
 		b.canaryShell(time.Now(), ip, e.Command, e.CommandOutput)
@@ -1158,7 +1179,9 @@ func (b *brain) pollDecisions() {
 		if !strings.HasPrefix(d.Scenario, "atlas-ice/") {
 			msg = "banned by CrowdSec (" + cut(d.Scenario, 40) + ")"
 		}
+		from := b.from("", "ban")
 		b.event(3, d.Value, msg)
+		from()
 		b.requestKick(d.Value)
 		b.closeSessionsOf(d.Value)
 		b.banMu.Lock()
@@ -1228,6 +1251,7 @@ func (b *brain) routes() http.Handler {
 	}
 	mux.HandleFunc("/api/state", auth(state(false)))
 	mux.HandleFunc("/api/history", auth(b.historyAPI))
+	mux.HandleFunc("/api/history/export", auth(b.exportAPI))
 	mux.HandleFunc("/api/settings", auth(b.settingsAPI))
 	mux.HandleFunc("/api/decoy", auth(b.decoyAPI))
 	b.intelRoutes(mux, auth)
@@ -1437,7 +1461,8 @@ func main() {
 	every(machineStep, func() { b.machine.tick(time.Now()) })
 	every(10*time.Second, b.shellAccountsTick)
 	b.hist.prune(time.Now())
-	every(time.Hour, func() { b.hist.prune(time.Now()) })
+	b.siem.prune(time.Now())
+	every(time.Hour, func() { b.hist.prune(time.Now()); b.siem.prune(time.Now()) })
 	every(30*time.Second, func() {
 		b.mu.Lock()
 		b.weekTick(time.Now().UTC())

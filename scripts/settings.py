@@ -37,6 +37,7 @@ FIELDS = {
     "BAN_ON_SESSION_END": ("conf", BOOL),
     "HUMAN_BAN": ("conf", BOOL),
     "ICE_COMMENTS": ("conf", BOOL),
+    "SIEM_EXPORT": ("conf", r"^(off|sentinel|ecs)$"),
     "SESSION_IDLE_MIN": ("conf", (1, 1440)),
     "OUT_MAX": ("conf", (1024, 1048576)),
     "SESSION_OUT_MAX": ("conf", (4096, 8388608)),
@@ -62,7 +63,7 @@ FIELDS = {
     "TRACK_DOMAIN": ("conf", r"^([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)?$"),
 }
 DEFAULTS = {"AI_PROVIDER": "deepseek", "BAN_AFTER_CMDS": "6", "SHELL_ADMIT_AFTER": "3", "BAN_ON_SESSION_END": "true",
-            "HUMAN_BAN": "false", "ICE_COMMENTS": "true", "SESSION_IDLE_MIN": "15", "OUT_MAX": "131072", "SESSION_OUT_MAX": "524288",
+            "HUMAN_BAN": "false", "ICE_COMMENTS": "true", "SIEM_EXPORT": "off", "SESSION_IDLE_MIN": "15", "OUT_MAX": "131072", "SESSION_OUT_MAX": "524288",
             "SHELL_PASSWORD_REALISM": "true",
             "LURE_BAN": "true", "TARPIT_BAN": "false", "PUBLIC_PAGE": "false", "ABUSEIPDB_AUTO": "false", "ABUSEIPDB_DAILY": "200",
             "URLHAUS_DAILY": "100", "GALAH": "false", "GALAH_DAILY": "200", "GALAH_IP_DAILY": "20", "GOPOT": "true"}

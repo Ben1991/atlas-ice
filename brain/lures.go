@@ -123,6 +123,11 @@ func (b *brain) onLure(line string) {
 		return
 	}
 	defer b.muteWeek(ip)()
+	port := b.decoyPort(e.Trap)
+	if e.Trap == "mcp" { // this one is on the web port, not the MCP server the shell runs
+		port = 0
+	}
+	defer b.fromPort(e.Trap, e.Action, port)()
 	b.aiProbe(ip, e.Trap, e.Action, e.Detail)
 	if e.Trap == "miss" {
 		b.wk.miss(e.Detail) // statistics only: no card, no feed, no XP

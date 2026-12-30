@@ -50,6 +50,13 @@ class Env(unittest.TestCase):
         with open(path) as f:
             return dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
 
+    def test_siem_export_takes_only_its_three_values(self):
+        for v in ("off", "sentinel", "ecs"):
+            self.assertEqual(settings.check("SIEM_EXPORT", v), v)
+        for v in ("", "splunk", "ecs\nDASH_PASS=x"):
+            with self.assertRaises(ValueError):
+                settings.check("SIEM_EXPORT", v)
+
     def test_apply_updates_files_and_reports_ok(self):
         self.request({"BAN_AFTER_CMDS": "8", "PUBLIC_PAGE": True, "OPEN_AI_SECRET_KEY": "sk-new-key-987654",
                       "BAIT_AWS_KEY_ID": AWS_ID, "BAIT_AWS_SECRET": AWS_SECRET})

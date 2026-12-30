@@ -270,6 +270,7 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 | **[The decks](docs/manual/decks.md)** | Signal, ICE City, Machine, Perimeter and Cover |
 | **[The hunt](docs/manual/hunt.md)** | Dossiers, families, the Lab, AbuseIPDB, weekly report |
 | **[The game](docs/manual/game.md)** | XP, unlocks, species, bosses, wall of shame |
+| **[Events for a SIEM](docs/manual/siem.md)** | Microsoft Sentinel, Elastic, Splunk |
 | **[Settings and rules](docs/manual/settings.md)** | Commands, every setting, security notes |
 
 ## Credits and license

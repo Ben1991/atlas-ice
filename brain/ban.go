@@ -308,6 +308,7 @@ func (b *brain) unban(ip string) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	defer b.from("", "unban")()
 	delete(b.banned, ip)
 	delete(b.pushed, ip) // so a new offence bans it again
 	b.banMu.Lock()
@@ -372,6 +373,7 @@ func (b *brain) endSession(id, why string) {
 	if len(s.cmds) > 0 {
 		b.finish(s.ip, s.client, s.start, time.Now(), s.cmds, false)
 	}
+	defer b.from(s.proto, "session_end")()
 	switch why {
 	case "idle":
 		b.event(2, s.ip, fmt.Sprintf("fake shell session closed: nothing typed for %d minutes", b.cfg.SessionIdleMin))

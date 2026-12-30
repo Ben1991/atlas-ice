@@ -100,11 +100,17 @@ type historyPage struct {
 
 const historyScanMax = 200000 // lines read per request at most
 
+func (q historyQuery) match(ev Event) bool {
+	needle := strings.ToLower(strings.TrimSpace(q.Q))
+	return (q.Stage == 0 || ev.Stage == q.Stage) && (q.Kind == "" || ev.Kind == q.Kind) &&
+		(needle == "" || strings.Contains(strings.ToLower(ev.IP+" "+ev.Msg+" "+ev.Country), needle)) &&
+		(q.Skip == nil || !q.Skip(ev.IP))
+}
+
 func (h *history) query(q historyQuery) historyPage {
 	if q.Limit <= 0 || q.Limit > 500 {
 		q.Limit = 100
 	}
-	needle := strings.ToLower(strings.TrimSpace(q.Q))
 	days := h.days()
 	page := historyPage{Events: []Event{}, Days: days}
 	curDay, curLine := "", -1
@@ -135,16 +141,7 @@ func (h *history) query(q historyQuery) historyPage {
 			if json.Unmarshal(lines[i], &ev) != nil {
 				continue
 			}
-			if q.Stage != 0 && ev.Stage != q.Stage {
-				continue
-			}
-			if q.Kind != "" && ev.Kind != q.Kind {
-				continue
-			}
-			if needle != "" && !strings.Contains(strings.ToLower(ev.IP+" "+ev.Msg+" "+ev.Country), needle) {
-				continue
-			}
-			if q.Skip != nil && q.Skip(ev.IP) {
+			if !q.match(ev) {
 				continue
 			}
 			page.Events = append(page.Events, ev)
@@ -176,11 +173,17 @@ func readLines(path string) [][]byte {
 	return out
 }
 
-func (b *brain) historyAPI(w http.ResponseWriter, r *http.Request) {
+func historyParams(r *http.Request) historyQuery {
 	v := r.URL.Query()
 	stage, _ := strconv.Atoi(v.Get("stage"))
 	limit, _ := strconv.Atoi(v.Get("limit"))
-	page := b.hist.query(historyQuery{Q: v.Get("q"), Stage: stage, Kind: cut(v.Get("kind"), 12), Day: v.Get("day"), Cursor: v.Get("cursor"), Limit: limit, Skip: b.selfCheck()})
+	return historyQuery{Q: v.Get("q"), Stage: stage, Kind: cut(v.Get("kind"), 12), Day: v.Get("day"), Cursor: v.Get("cursor"), Limit: limit}
+}
+
+func (b *brain) historyAPI(w http.ResponseWriter, r *http.Request) {
+	q := historyParams(r)
+	q.Skip = b.selfCheck()
+	page := b.hist.query(q)
 	j, _ := json.Marshal(page)
 	w.Header().Set("content-type", "application/json")
 	w.Header().Set("cache-control", "no-store")
