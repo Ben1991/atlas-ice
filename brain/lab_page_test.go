@@ -54,7 +54,7 @@ func TestLabPageNamesEveryState(t *testing.T) {
 // The lab is private: its link starts hidden and only a private page shows it.
 func TestLabLinkIsHiddenOnPublicPages(t *testing.T) {
 	for name, page := range map[string][]byte{"index": indexHTML, "charts": chartsHTML} {
-		if !regexp.MustCompile(`<a class="navlink" id="labLink" href="lab" hidden>`).Match(page) {
+		if !regexp.MustCompile(`<a id="labLink" href="lab" hidden>`).Match(page) {
 			t.Errorf("%s: no hidden link to the lab", name)
 		}
 	}

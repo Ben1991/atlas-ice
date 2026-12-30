@@ -30,12 +30,11 @@ body{counter-reset:sec}
 .box.box>.sub{display:block;margin:0 0 14px}
 .box.box>.sub>h2{margin:-16px -16px 8px}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
-.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:none;width:142px;align-self:stretch;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M0 0L10 6L0 12z' fill='%2307060b'/%3E%3C/svg%3E") 2px 50%/10px 12px no-repeat,linear-gradient(90deg,var(--accent) 0 18px,#07060b 18px 22px,var(--accent) 22px 28px,#07060b 28px 32px,#0000 32px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
+.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub){border-color:var(--accent)}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
-.box h2 em{font-style:normal}
+.box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
-  .navlink{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}
   button{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
@@ -51,11 +50,18 @@ header .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap
 .logo span{color:var(--accent);text-shadow:0 0 14px color-mix(in srgb,var(--accent) 53%,#0000)}
 .deck{font-size:12px;letter-spacing:.08em;color:var(--dim);font-family:"JetBrains Mono",monospace;text-transform:uppercase}
 .me{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap}
+/* the menu: the same block in every page (nav_test.go checks it) */
+header .wrap{padding-bottom:0}
+.decks{display:flex;flex-wrap:wrap;flex:1 0 100%;margin-left:-14px} /* the first word lines up with the logo */
+.decks a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:var(--control-md);padding:0 14px;font:700 14px/20px "Chakra Petch",sans-serif;color:var(--dim);text-decoration:none;transition:color .15s,background-color .15s}
+.decks a[hidden]{display:none}
+.decks a:hover{color:var(--ink);background:var(--tile)}
+.decks a[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#0000);box-shadow:inset 0 -2px var(--accent)}
+@media(max-width:940px){.decks{margin-left:-10px}.decks a{padding:0 10px}.decks span{display:none}}
+@media(max-width:600px){.decks{margin:0}.decks a{flex:0 0 25%;min-height:44px;padding:0;font-size:13px}}
 .glitch{animation:gl 6s infinite}
-@keyframes gl{0%,92%,100%{transform:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px)}}
+@keyframes gl{0%,92%,100%{transform:none;filter:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px);filter:none}}
 
-.navlink{display:inline-flex;align-items:center;min-height:var(--control-md);padding:0 var(--space-16);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);text-decoration:none;transition:border-color .15s}
-.navlink:hover{border-color:var(--accent)}
 
 
 [hidden]{display:none!important}
@@ -124,7 +130,7 @@ textarea{display:block;width:100%;height:196px;padding:11px 12px;resize:vertical
 .pick2{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .pick2 .btn[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .tl .btn{min-height:28px;padding:0 9px;font-size:12px;height:28px;border:1px solid var(--red);color:var(--red);text-align:center}
-@media(max-width:700px){.gates{grid-template-columns:1fr 1fr}.gate b{font-size:32px}.gate::after{display:none}.q{max-height:330px}.tgt{height:230px}.tgt div{right:16px}.stamp{right:18px;top:158px;font-size:26px}.tl{grid-template-columns:1fr 96px;gap:0 10px}.tl>button,.tl .hd:first-child{grid-column:1/-1;height:24px}.tl .hd:first-child{display:none}.bar{height:28px}.bar i{top:8px}.bar s{top:3px;height:22px}.tl .z{align-self:center}.box.box>.sub>h2::after{width:70px}}
+@media(max-width:700px){.gates{grid-template-columns:1fr 1fr}.gate b{font-size:32px}.gate::after{display:none}.q{max-height:330px}.tgt{height:230px}.tgt div{right:16px}.stamp{right:18px;top:158px;font-size:26px}.tl{grid-template-columns:1fr 96px;gap:0 10px}.tl>button,.tl .hd:first-child{grid-column:1/-1;height:24px}.tl .hd:first-child{display:none}.bar{height:28px}.bar i{top:8px}.bar s{top:3px;height:22px}.tl .z{align-self:center}}
 h4 .ok{color:var(--green)}.act .btn[aria-pressed=true]{border-color:var(--green);color:var(--green)}
 .gone,.old,.skip,.covered,.filed{--c:var(--dim)}.unsure{--c:var(--violet)}
 .cmd{max-height:300px;overflow:auto}
@@ -170,7 +176,16 @@ summary{display:inline-flex;align-items:center;min-height:34px;padding:0 14px;fo
 <body>
 <header><div class="wrap">
   <div><div class="deck">Lab</div><h1 class="logo glitch"><b>ATLAS</b><span>//ICE</span></h1></div>
-  <div class="me"><a class="navlink" href="charts">Signal deck</a><a class="navlink" href="city">ICE City</a><a class="navlink" href="machine.html">Machine deck</a><a class="navlink" href="perimeter.html">Perimeter deck</a><a class="navlink" href="cover.html">Cover deck</a><a class="navlink" href="index.html">Main deck</a></div>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" aria-current="page" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav>
 </div></header>
 
 <section class="wrap"><div class="sys" id="flat" hidden role="status"></div><div class="sys" id="sys" role="status"><b id="sysT">Loading…</b><span class="facts" id="facts"></span></div><div class="gates" id="gates"></div></section>
@@ -528,6 +543,7 @@ if(!STILL){const f=t=>{if(seen)scene(t);requestAnimationFrame(f)};requestAnimati
 addEventListener('resize',()=>STILL&&scene(0));
 
 let tm;const toast=(title,text,back)=>{$('toast').replaceChildren(el('div',{},b_(title),el('span',{},text)),...(back?[el('button',{type:'button',className:'btn',onclick:()=>{$('toast').hidden=true;back()}},'Undo')]:[]));$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,back?12000:5000)};
+for(const a of document.querySelectorAll('.decks [hidden]'))a.hidden=false; // this page is private already
 load();
 setInterval(()=>{if(D&&!document.hidden&&!PLAY&&!Object.values(T).some(m=>m.busy))load()},3e5); // the hours left go down by themselves
 let soon;const es=new EventSource('api/events');

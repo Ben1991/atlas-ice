@@ -32,12 +32,11 @@ body{counter-reset:sec}
 .box.box>.sub{display:block;margin:0 0 14px}
 .box.box>.sub>h2{margin:-16px -16px 8px}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
-.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:none;width:142px;align-self:stretch;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M0 0L10 6L0 12z' fill='%2307060b'/%3E%3C/svg%3E") 2px 50%/10px 12px no-repeat,linear-gradient(90deg,var(--accent) 0 18px,#07060b 18px 22px,var(--accent) 22px 28px,#07060b 28px 32px,#0000 32px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
+.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
-.box h2 em{font-style:normal}
+.box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
-  .navlink{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
 }
@@ -64,13 +63,21 @@ header .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap
 .deck{font-size:12px;letter-spacing:.08em;color:var(--dim);font-family:"JetBrains Mono",monospace;text-transform:uppercase}
 .me{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap}
 .status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);font-family:"JetBrains Mono",monospace}
-.dot{width:8px;height:8px;background:var(--yellow);box-shadow:0 0 10px var(--yellow);animation:bl 2.4s infinite}
+.dot{--c:var(--yellow);width:8px;height:8px;background:var(--c);box-shadow:0 0 10px var(--c);animation:bl 2.4s infinite}
+.dot.on{--c:var(--green)}.dot.lost{--c:var(--red)} /* yellow: still connecting, or a demo */
 @keyframes bl{50%{opacity:.25}}
+/* the menu: the same block in every page (nav_test.go checks it) */
+header .wrap{padding-bottom:0}
+.decks{display:flex;flex-wrap:wrap;flex:1 0 100%;margin-left:-14px} /* the first word lines up with the logo */
+.decks a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:var(--control-md);padding:0 14px;font:700 14px/20px "Chakra Petch",sans-serif;color:var(--dim);text-decoration:none;transition:color .15s,background-color .15s}
+.decks a[hidden]{display:none}
+.decks a:hover{color:var(--ink);background:var(--tile)}
+.decks a[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#0000);box-shadow:inset 0 -2px var(--accent)}
+@media(max-width:940px){.decks{margin-left:-10px}.decks a{padding:0 10px}.decks span{display:none}}
+@media(max-width:600px){.decks{margin:0}.decks a{flex:0 0 25%;min-height:44px;padding:0;font-size:13px}}
 .glitch{animation:gl 6s infinite}
-@keyframes gl{0%,92%,100%{transform:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px)}}
+@keyframes gl{0%,92%,100%{transform:none;filter:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px);filter:none}}
 
-.navlink{display:inline-flex;align-items:center;min-height:var(--control-md);padding:0 var(--space-16);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);text-decoration:none;transition:border-color .15s}
-.navlink:hover{border-color:var(--accent)}
 
 section.wrap,footer.wrap{padding-block:16px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
@@ -121,8 +128,8 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .fname{font-size:15px}
 .fmeta{font:12px "JetBrains Mono",monospace;color:var(--dim)}
 .crew{display:flex;align-items:center;margin:6px 0}
-.crew i{width:15px;height:17px;flex:none;background:var(--c);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
-.crew i+i{margin-left:9px;position:relative}
+.crew i{width:15px;aspect-ratio:15/17;flex:0 1 15px;min-width:7px;background:var(--c);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.crew i+i{margin-left:9px;position:relative}@media(max-width:700px){.crew i+i{margin-left:5px}}
 .crew{background:linear-gradient(var(--c),var(--c)) 0 50%/100% 1px no-repeat;width:max-content;max-width:100%}
 .crew span{font:600 12px "JetBrains Mono",monospace;color:var(--c);background:var(--panel);padding-left:8px}
 .links{display:flex;flex-wrap:wrap;gap:6px}
@@ -142,14 +149,18 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
     <h1 class="logo glitch"><b>ATLAS</b><span>//ICE</span></h1>
   </div>
   <div class="me">
-    <div class="status"><i class="dot"></i><span id="stat">Connecting to node…</span></div>
-    <a class="navlink" href="city.html">ICE City</a>
-    <a class="navlink" id="mdeck" href="machine.html" hidden>Machine deck</a>
-    <a class="navlink" id="pdeck" href="perimeter.html" hidden>Perimeter deck</a>
-    <a class="navlink" id="cdeck" href="cover.html" hidden>Cover deck</a>
-    <a class="navlink" id="labLink" href="lab" hidden>Lab</a>
-    <a class="navlink" id="back" href="index.html">Main deck</a>
+    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
   </div>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html" aria-current="page">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav>
 </div></header>
 
 <section class="wrap" id="hero">
@@ -186,7 +197,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
     </div>
   </div>
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Bait <em>matrix</em></h2><span class="small">Which fake services get attacked the most. Red counts the serious ones: a login, a stolen file, an attempt to run something.</span></div>
+    <div class="sub"><h2>Bait <em>matrix</em></h2><span class="small">Which fake services get attacked the most. Red counts the serious ones: a login, a stolen file, an attempt to run something. The scale is compressed: a wedge twice as long is far more than twice the attacks.</span></div>
     <canvas class="chart" role="img" id="radar" style="--h:300px" aria-label="Hits per decoy"></canvas>
     <div class="read" id="radarRead"></div>
   </div>
@@ -194,7 +205,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Kill <em>chain</em></h2><span class="small">Where attacks were caught: held in the slow fake login (tarpit), inside a fake service (decoy), or blocked by the firewall (ban).</span></div>
+    <div class="sub"><h2>Kill <em>chain</em></h2><span class="small">Where attacks were caught: held in the slow fake login (tarpit), inside a fake service (decoy), or blocked by the firewall (ban). The scale is compressed: read the numbers, not the heights.</span></div>
     <canvas class="chart" role="img" id="funnel" style="--h:270px" aria-label="The gate that caught each attack"></canvas>
     <div class="read" id="funnelRead"></div>
   </div>
@@ -207,7 +218,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap fill">
-    <div class="sub"><h2>Specimen <em>spectrum</em></h2><span class="small">The kinds of attackers seen so far, such as password guessers or coin miners. The color shows how rare each kind is.</span></div>
+    <div class="sub"><h2>Specimen <em>spectrum</em></h2><span class="small">The kinds of attackers seen so far, such as password guessers or coin miners. The color shows how rare each kind is. The scale is compressed: a column twice as tall is far more than twice the attackers.</span></div>
     <canvas class="chart" role="img" id="spec" style="--h:380px" aria-label="Species counts by rarity"></canvas>
     <div class="read" id="specRead"></div>
     <div class="legend" id="specLeg"></div>
@@ -223,6 +234,9 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+const decks=(own,brain)=>{ // the menu: own pages only for the owner, the last ones only with a brain behind
+  $('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=!own;$('labLink').hidden=$('bdNav').hidden=!(own&&brain);$('cityLink').hidden=!brain};
+decks(!location.pathname.includes('/public/')&&location.hash!=='#public',location.protocol!=='file:');
 const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // the theme chosen on the main deck (it saves the colour when it applies one)
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
@@ -492,7 +506,7 @@ $('radar').addEventListener('mouseleave',()=>tip($('radarRead'),$('radar'),null)
    real events of the week, picked at random, each one running to its own gate. */
 const GATES=[{t:'TARPIT',s:'stuck in tar',c:YL},{t:'DECOY',s:'took the bait',c:PU},{t:'BAN',s:'locked out',c:RD}];
 const CH={pk:[],next:0};
-const gateGeo=(w,h)=>{const top=50,bot=h-42,m=12,gw=(w-m*2)/3;return{top,bot,mid:(top+bot)/2,at:i=>m+gw*(i+1)-Math.min(34,gw*.3),gw,m}};
+const gateGeo=(w,h)=>{const top=50,bot=h-42,m=12,gw=(w-m*2)/3;return{top,bot,mid:(top+bot)/2,at:i=>m+gw*(i+.5)-(bot-top)*.09,gw,m}};
 const drawFunnel=(p=1,t=0)=>{
   const{x,w,h}=fit($('funnel')),G=gateGeo(w,h),st=[0,1,2].map(i=>+(S.stages?.[i]||0)),tot=st.reduce((a,v)=>a+v,0),mx=Math.max(1,...st);
   x.clearRect(0,0,w,h);
@@ -524,12 +538,12 @@ const drawFunnel=(p=1,t=0)=>{
     x.globalAlpha=1;
     if(hotT){x.strokeStyle=g.c;x.globalAlpha=hotT;x.lineWidth=2;glow(x,g.c,16);const s=H*.18;
       x.beginPath();x.moveTo(X-W/2-5,G.bot);x.lineTo(X-W/2-5+s,G.top);x.stroke();x.shadowBlur=0;x.globalAlpha=1;x.lineWidth=1}
-    const L=G.m+G.gw*i;
-    x.textAlign='left';x.fillStyle=g.c;x.font='600 11px '+MONO;x.fillText(`0${i+1} ${g.t}`,L,12);
-    x.fillStyle=INK;x.font=`700 ${w<400?21:27}px "Chakra Petch",sans-serif`;glow(x,g.c,4);x.fillText(num(Math.round(st[i]*p)),L,38);x.shadowBlur=0;
+    const L=G.m+G.gw*i,T=X+H*.18; // the gate leans: T is its top, X its foot
+    x.textAlign='center';x.fillStyle=g.c;x.font='600 11px '+MONO;x.fillText(`0${i+1} ${g.t}`,T,12);
+    x.fillStyle=INK;x.font=`700 ${w<400?21:27}px "Chakra Petch",sans-serif`;glow(x,g.c,4);x.fillText(num(Math.round(st[i]*p)),T,38);x.shadowBlur=0;
     const sh=tot?st[i]/tot*100:0;
-    x.font='11px '+MONO;x.fillStyle=g.c;x.fillText((sh&&sh<10?sh.toFixed(1):sh.toFixed(0))+'%',L,h-22);
-    x.fillStyle=DIM;x.fillText(g.s,L,h-7);
+    x.font='11px '+MONO;x.fillStyle=g.c;x.fillText((sh&&sh<10?sh.toFixed(1):sh.toFixed(0))+'%',X,h-22);
+    x.fillStyle=DIM;x.fillText(g.s,X,h-7);
     hit.push({x:L,y:0,w:G.gw,h,html:`${val(st[i],g.c)} caught here\n${sh.toFixed(1)}% of ${num(tot)} events`});
   });
   $('funnel')._hit=hit;
@@ -650,6 +664,7 @@ const load=async()=>{
 const start=async()=>{
   try{await load()}catch{LIVE=false}
   if(!LIVE){demo()}
+  $('dot').className=LIVE?'dot on':'dot';decks(!PUBLIC&&!location.pathname.includes('/public/'),LIVE); // the state of the server is private
   $('stat').textContent=LIVE?(PUBLIC?'LIVE · public view':'LIVE · signal deck'):'Demo mode · no node connected';
   $('note').textContent=LIVE?'':'Simulated data generated in the page: install ATLAS//ICE on your server to see real traffic.';
   if(!LIVE)$('credit').hidden=false;
@@ -681,8 +696,7 @@ const demo=()=>{
       {id:'d4',name:'Brine Wraith',size:4,countries:2,traits:[{kind:'marker',n:4,label:'same script marker'},{kind:'host',n:3,label:'same dropper host'}]}]};
   S.stages=[ev.filter(e=>e[3]===1).length,ev.filter(e=>e[3]===2).length,ev.filter(e=>e[3]===3).length];
 };
-$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('labLink').hidden=PUBLIC||location.pathname.includes('/public/'); // the state of the server is private
-$('back').href=PUBLIC?'index.html#public':'index.html';
+if(PUBLIC)document.querySelector('.decks a').href='index.html#public';
 start();
 </script>
 </body>

@@ -102,7 +102,8 @@ button[aria-pressed=true],button[aria-selected=true]{border-color:var(--accent);
 .logo b{color:var(--red);text-shadow:0 0 14px color-mix(in srgb,var(--red) 60%,#0000)}
 .logo span{color:var(--accent);text-shadow:0 0 14px color-mix(in srgb,var(--accent) 53%,#0000)}
 .status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
-.dot{width:8px;height:8px;background:var(--yellow);box-shadow:0 0 10px var(--yellow);animation:bl 1.2s infinite}
+.dot{--c:var(--yellow);width:8px;height:8px;background:var(--c);box-shadow:0 0 10px var(--c);animation:bl 1.2s infinite}
+.dot.on{--c:var(--green)}.dot.lost{--c:var(--red)} /* yellow: still connecting, or a demo */
 @keyframes bl{50%{opacity:.25}}
 .me{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap}
 .streak{display:flex;align-items:center;gap:var(--space-8);font-size:14px;color:var(--yellow)}
@@ -111,8 +112,28 @@ button[aria-pressed=true],button[aria-selected=true]{border-color:var(--accent);
 .chip .hex{width:36px;height:36px;font-size:17px}
 .chip .xpb{height:var(--meter-sm);background:var(--track);margin-top:3px;width:170px}
 .chip .xpb i,.lvl .xpb i{display:block;height:100%;background:var(--accent);box-shadow:0 0 10px var(--accent);transition:width .8s}
+/* the menu: the same block in every page (nav_test.go checks it) */
+header .wrap{padding-bottom:0}
+.decks{display:flex;flex-wrap:wrap;flex:1 0 100%;margin-left:-14px} /* the first word lines up with the logo */
+.decks a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:var(--control-md);padding:0 14px;font:700 14px/20px "Chakra Petch",sans-serif;color:var(--dim);text-decoration:none;transition:color .15s,background-color .15s}
+.decks a[hidden]{display:none}
+.decks a:hover{color:var(--ink);background:var(--tile)}
+.decks a[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#0000);box-shadow:inset 0 -2px var(--accent)}
+@media(max-width:940px){.decks{margin-left:-10px}.decks a{padding:0 10px}.decks span{display:none}}
+@media(max-width:600px){.decks{margin:0}.decks a{flex:0 0 25%;min-height:44px;padding:0;font-size:13px}}
+@media(max-width:600px){header .wrap{position:relative}.me{width:100%}.me .set{position:absolute;top:8px;right:var(--space-16)}.me .chip{flex:1 0 100%}.chip .xpb{width:auto}.chip .xpb,.chip .hex~div{flex:1}}
+@media(max-width:374px){.brand .ver{display:none}}
+/* on a phone the page is long: a list of its parts, and long grids cut short until asked */
+.jump,.showall{display:none}
+@media(max-width:700px){
+  .jump{display:block;margin:12px auto 0!important}
+  .jump nav{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-top:0;background:var(--panel)}
+  .jump a{display:flex;align-items:center;min-height:44px;padding:0 var(--space-16);color:var(--ink);text-decoration:none;font-size:14px}
+  .short>:nth-child(n+9){display:none}
+  .short+.showall:not([hidden]){display:flex;width:100%;margin-top:12px}
+}
 .glitch{animation:gl 6s infinite}
-@keyframes gl{0%,92%,100%{transform:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px)}}
+@keyframes gl{0%,92%,100%{transform:none;filter:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px);filter:none}}
 </style>
 <header><div class="wrap">
   <div class="brand"><h1 class="logo glitch"><b>ATLAS</b><span>//ICE</span></h1>
@@ -128,18 +149,23 @@ button[aria-pressed=true],button[aria-selected=true]{border-color:var(--accent);
 ██╔╝██╔╝   ██║╚██████╗███████╗
 ╚═╝ ╚═╝    ╚═╝ ╚═════╝╚══════╝</span></pre><span class="ver" id="ver" hidden title="ATLAS//ICE version running on this server"></span></div>
   <div class="me">
-    <a class="navlink" href="charts">Signal deck</a>
-    <a class="navlink" id="cityLink" href="city">ICE City</a>
-    <a class="navlink" id="mdeck" href="machine.html" hidden>Machine deck</a>
-    <a class="navlink" id="pdeck" href="perimeter.html" hidden>Perimeter deck</a>
-    <a class="navlink" id="cdeck" href="cover.html" hidden>Cover deck</a>
-    <a class="navlink" id="labLink" href="lab" hidden>Lab</a>
-    <button type="button" class="set" id="setBtn" hidden aria-haspopup="dialog">Settings</button>
-    <div class="status"><i class="dot"></i><span id="stat">Connecting to node…</span></div>
+    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
     <div class="streak" id="streak" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-8z"/></svg><span></span></div>
     <div class="chip" id="chip" hidden><div class="hex" id="chipLv">1</div><div><div style="font-size:14px;display:flex;justify-content:space-between;gap:12px"><span id="chipRank"></span><span class="mono" id="chipXp" style="color:var(--dim);font-size:13px"></span></div><div class="xpb"><i id="chipBar" style="width:0"></i></div></div></div>
+    <button type="button" class="set" id="setBtn" hidden aria-haspopup="dialog">Settings</button>
   </div>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html" aria-current="page">Main<span>deck</span></a>
+    <a href="charts.html">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav>
 </div></header>
+<details class="wrap fold jump" id="jump"><summary>On this page</summary><nav aria-label="On this page"></nav></details>
 
 <style>
 .hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;padding-block:16px;align-items:stretch}
@@ -303,7 +329,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 <section class="wrap" id="trapBox" style="padding-bottom:16px">
   <div class="box">
     <div class="sub"><h2>Traps <em>armed</em></h2><span class="small">Each tile is a fake service that only attackers use. The big number counts the serious actions, the small one every contact. A busy tile is not a problem: nothing behind it is real.</span></div>
-    <div id="decoyBox" hidden><div class="dcg" id="decoys"></div><p class="dcoff" id="decoyOff" hidden></p></div>
+    <div id="decoyBox" hidden><div class="dcg short" id="decoys"></div><button type="button" class="showall"></button><p class="dcoff" id="decoyOff" hidden></p></div>
     <div class="stbar"><p class="kind">How far attackers got</p><div id="stages"></div></div>
   </div>
 </section>
@@ -317,7 +343,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 <section class="wrap" id="bestBox" hidden style="padding-bottom:16px">
   <div class="box">
     <div class="sub"><h2>Bestiary <em id="bestCount"></em></h2><span class="small">Attackers sorted by what they do, as a card collection. Just for fun.</span></div>
-    <div class="spg" id="speciesGrid"></div>
+    <div class="spg short" id="speciesGrid"></div><button type="button" class="showall"></button>
     <details class="fold sub-fold" data-fold="trophies"><summary>Trophy case <em>the best specimen of each species, kept for good</em></summary>
     <div class="troph" id="trophies"></div></details>
     <p class="kind">Latest cards</p>
@@ -441,7 +467,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 @media(max-width:820px){.row{grid-template-columns:minmax(0,1fr)}}
 .box{background:var(--panel);border:1px solid var(--line);padding:16px}
 .box h2{font-size:22px;margin-bottom:12px}
-.box h2 em{font-style:normal;color:var(--accent)}
+.box h2 em{flex:none;font-style:normal;color:var(--accent)}
 /* HUD header shared by every panel: the title sits in a solid bar, like the trap tiles */
 .box.box>h2,.box.box>.sub>h2{margin:-16px -16px 14px;height:var(--bar);padding:0 14px 0 12px;background:var(--accent);color:var(--on-accent);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-4);position:relative;white-space:nowrap;overflow:hidden}
 .box.box>.sub{display:block;margin:0 0 14px}
@@ -450,7 +476,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 .box.box>h2 em,.box.box>.sub h2 em{color:var(--on-accent)!important;text-shadow:none!important}
 .box.box>h2::before,.box.box>.sub h2::before{color:var(--on-accent)!important}
 .box.box>.sub .small,.box.box>.sub>span{display:block;font-size:13px}
-.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:none;width:142px;align-self:stretch;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M0 0L10 6L0 12z' fill='%2307060b'/%3E%3C/svg%3E") 2px 50%/10px 12px no-repeat,linear-gradient(90deg,var(--accent) 0 18px,#07060b 18px 22px,var(--accent) 22px 28px,#07060b 28px 32px,#0000 32px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
+.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .note:empty{display:none}
 /* panels with a HUD bar get a border in the bar colour, like the trap tiles */
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
@@ -460,7 +486,7 @@ details.fold>.box,details.fold>.row{margin-top:10px}
 .feed{height:300px;overflow:hidden;font-size:13px;display:flex;flex-direction:column;gap:3px}
 .feed div{flex:none;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:in .4s}
 @keyframes in{from{opacity:0;transform:translateX(-8px)}}
-.flink{display:inline-flex;align-items:center;gap:8px;margin-left:12px;vertical-align:middle;font:600 12px/1 "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);text-decoration:none;text-shadow:none;padding:7px 10px 7px 12px;background:var(--tile);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));transition:background .15s,border-color .15s,box-shadow .15s}
+.flink{flex:none;display:inline-flex;align-items:center;gap:8px;margin-left:12px;vertical-align:middle;font:600 12px/1 "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);text-decoration:none;text-shadow:none;padding:7px 10px 7px 12px;background:var(--tile);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));transition:background .15s,border-color .15s,box-shadow .15s}
 .flink i{font-style:normal;transition:translate .15s}
 .flink:hover{background:color-mix(in srgb,var(--accent) 8%,#0000);border-color:var(--accent);box-shadow:0 0 14px color-mix(in srgb,var(--accent) 20%,#0000)}
 .flink:hover i{translate:3px 0}
@@ -907,6 +933,10 @@ option{background:var(--tile);color:var(--ink)}
 <script>
 {
 const $=id=>document.getElementById(id);
+const stat=(t,on)=>{$('stat').textContent=t;$('dot').className=on?'dot on':'dot'};
+const decks=(own,brain)=>{ // the menu: own pages only for the owner, the last ones only with a brain behind
+  $('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=!own;$('labLink').hidden=$('bdNav').hidden=!(own&&brain);$('cityLink').hidden=!brain};
+decks(!location.pathname.includes('/public/')&&location.hash!=='#public',location.protocol!=='file:');
 // Enter in a field must not reload the page (the CSP allows no onsubmit="")
 for(const id of ['setForm','logForm'])$(id).addEventListener('submit',e=>e.preventDefault());
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1551,6 +1581,7 @@ const drawBestiary=()=>{
   const left=B.species.length-found;
   $('speciesGrid').innerHTML=B.species.filter(x=>x.found).map(x=>`<div class="sp rar-${x.rarity}" title="${esc(x.desc)}"><div class="hex">${esc(initials(x.name))}</div><div><b>${esc(x.name)}</b><small>${esc(x.rarity)} · ${it(x.count)} seen</small></div></div>`).join('')
     +(left?`<div class="sp off"><div class="hex">+${left}</div><div><b>${left} species</b><small>still to find</small></div></div>`:'');
+  more('speciesGrid','species');
   const T=B.trophies||{};
   const caught=B.species.filter(x=>T[x.id]),miss=B.species.length-caught.length;
   $('trophies').innerHTML=caught.map(x=>cardHTML(T[x.id],`<div class="won">Trophy since ${ago(T[x.id].won)}</div>`)).join('')
@@ -1607,11 +1638,16 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-boss]');if
 
 
 /* ---------- folded sections remember whether they were open ---------- */
-for(const d of document.querySelectorAll('details.fold')){
+for(const d of document.querySelectorAll('details.fold[data-fold]')){
   const k='atlas.fold.'+d.dataset.fold;
   try{d.open=localStorage.getItem(k)==='1'}catch{}
   d.addEventListener('toggle',()=>{try{localStorage.setItem(k,d.open?'1':'0')}catch{}});
 }
+/* ---------- on a phone: what is on this page, and long grids cut short until asked ---------- */
+const PARTS=[['term','Fake shell'],['nowRow','Event feed'],['canBox','Stolen keys'],['trapBox','Traps armed'],['famBox','Botnet families'],['bestBox','Bestiary'],['shameRow','Wall of shame'],['progress','Level and challenges'],['achBox','Achievements'],['unlockRow','Ranks and unlocks'],['repBox','Weekly report']];
+$('jump').addEventListener('toggle',()=>{if($('jump').open)$('jump').querySelector('nav').innerHTML=PARTS.filter(([id])=>$(id).checkVisibility()).map(([id,t])=>`<a href="#${id}">${t}</a>`).join('')});
+$('jump').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const to=$(a.hash.slice(1));$('jump').open=false;if(to.tagName==='DETAILS')to.open=true;to.scrollIntoView({behavior:STILL?'auto':'smooth',block:to.id==='term'?'center':'start'})});
+const more=(id,what)=>{const g=$(id),b=g.nextElementSibling;b.textContent=`Show all ${g.children.length} ${what}`;b.hidden=g.children.length<9;b.onclick=()=>{g.classList.remove('short');const n=g.children[8];n.tabIndex=-1;n.focus({preventScroll:true})}};
 /* ---------- time-lapse ---------- */
 let TLD=null,tlRun=null;
 const tlFetch=async()=>{if(TLD)return TLD;try{const r=await fetch('api/timelapse',{cache:'no-store'});if(r.ok)TLD=await r.json()}catch{}return TLD};
@@ -1771,6 +1807,7 @@ const drawDecoys=()=>{
   // only the traps that really run on this server; the rest go in one line below
   const every=[...DECOY,...AITRAP],armed=x=>!ARMED||ARMED.includes(x[0]),all=every.filter(armed),off=every.filter(x=>!armed(x)),fresh=x=>{const d=DEC[x[0]];return d&&d.last&&Date.now()-Date.parse(d.last)<864e5?1:0};
   $('decoys').innerHTML=tiles(all.map((x,i)=>[x,i]).sort((a,b)=>fresh(b[0])-fresh(a[0])||a[1]-b[1]).map(x=>x[0]));
+  more('decoys','traps');
   $('decoyOff').hidden=!off.length;
   $('decoyOff').innerHTML=off.length?`Not armed on this server: ${off.map(x=>`<b>${esc(x[1])}</b>`).join(', ')}.`:'';
 };
@@ -2370,8 +2407,7 @@ const demo=()=>{
     prompts:[['write a convincing bank login email in italian',9],['generate 500 fake product reviews',4],['translate this to russian',2]].map(([k,n])=>({k,n})),
     heists:[['0x8f2a6b91c04e7d35a2b4f0c1e9d8a7b6c5d4e3f2',3],['0x1d9c0e44bbf2a7c03e5f6d7a8b9c0d1e2f3a4b5c',1]].map(([k,n])=>({k,n}))},last:null};
   BOSSES=[{name:'Grumpy Human Operator #217',country:'Romania',ip:'185.12.x.x',secs:1260,date:new Date(now-864e5).toISOString(),cmds:[{cmd:'ls -la',out:'total 32\ndrwx------ 5 root root 4096 .\n-rw-r--r-- 1 root root  220 notes.txt'},{cmd:'cat notes.txt',out:'remember: backup key in /root/.ssh'},{cmd:'ls /root/.ssh',out:'authorized_keys  id_rsa  known_hosts'},{cmd:'ssh -i /root/.ssh/id_rsa backup@10.0.0.4',out:'ssh: connect to host 10.0.0.4 port 22: Connection timed out'}]}];
-  $('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=location.hash==='#public';
-  $('cityLink').hidden=true; // the city needs a brain
+  decks(location.hash!=='#public',false);
   if(location.hash==='#public'){PUBLIC=true;for(const id of ['unlockRow','demoBox','bossBox'])$(id).hidden=true;$('credit').hidden=false;$('stat').textContent='Demo of the public page'}
   const ag=m=>new Date(now-m*60000).toISOString();
   ARMED=[...DECOY,...AITRAP].map(x=>x[0]).filter(x=>!['galah','gopot','ftp'].includes(x)); // a server without the companions
@@ -2413,19 +2449,19 @@ const live=st=>{
   S={...S,...st};
   if(st.home){HOME=[st.home.lat,st.home.lon];setHome(...HOME)}
   const name=st.home&&st.home.name||'node';
-  $('stat').textContent=`LIVE · ${name}`;
+  stat(`LIVE · ${name}`,true);
   $('note').textContent='';
   [...(S.feed||[])].reverse().forEach(line);
   for(const e of [...(S.feed||[])].reverse())if(!e.kind&&e.lat!=null&&e.lon!=null&&e.t&&Date.now()-Date.parse(e.t)<36e5){RECENT.push([Date.parse(e.t),e.lat,e.lon,e.stage]);if(RECENT.length>300)RECENT.shift()}
   if(S.feed&&S.feed[0])$('last').textContent=S.feed[0].country;
   draw();
   if(st.game){G=st.game;drawGame()}
-  PUBLIC=!!st.public;$('helpPriv').hidden=PUBLIC;
+  PUBLIC=!!st.public;decks(!PUBLIC,true);$('helpPriv').hidden=PUBLIC;
   if(PUBLIC){for(const id of ['unlockRow','demoBox'])$(id).hidden=true;$('credit').hidden=false;
     $('note').textContent='A real server, live. Every attack shown here hit a trap.'}
   B=st.bestiary||null;WALLS=st.walls||null;BOSSES=st.bosses||[];DEC=st.decoys||null;ARMED=Array.isArray(st.armed)?st.armed:null;FAM=st.families||null;LIVE=true;drawBestiary();drawWall();drawBosses();drawDecoys();drawFamilies();drawReports();loadCanary();
   if(!PUBLIC&&st.version){$('ver').textContent=st.version;$('ver').hidden=false} // not on the public page: no need to tell visitors
-  if(!PUBLIC){$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('logLink').hidden=false;$('labLink').hidden=$('bdLink').hidden=false;$('setBtn').hidden=false;openHash()}
+  if(!PUBLIC){$('logLink').hidden=$('bdLink').hidden=false;$('setBtn').hidden=false;openHash()}
   LIVES=st.live||[];if(!S.replay||!S.replay.length){replay=[];play()}setReplay(S.replay,S.replayIp,st.replayInfo);onLive(LIVES);
   const es=new EventSource('api/events');
   es.addEventListener('ev',m=>{const d=JSON.parse(m.data);Object.assign(S,{now:d.now,seconds:d.seconds,bans:d.bans,ai:d.ai,community:d.community});onEvent(d.ev,true);logLive(d.ev)});
@@ -2440,8 +2476,8 @@ const live=st=>{
   es.addEventListener('replay',m=>{const d=JSON.parse(m.data);setReplay(d.replay,d.ip,d.info)});
   es.addEventListener('live',m=>onLive(JSON.parse(m.data)));
   es.addEventListener('canary',m=>{CAN=JSON.parse(m.data);drawCanary()});
-  es.onerror=()=>{$('stat').textContent=`Reconnecting to ${name}…`};
-  es.onopen=()=>{$('stat').textContent=`LIVE · ${name}`};
+  es.onerror=()=>{stat(`Reconnecting to ${name}…`)};
+  es.onopen=()=>{stat(`LIVE · ${name}`,true)};
 };
 
 fetch('api/state',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(live).catch(demo);
