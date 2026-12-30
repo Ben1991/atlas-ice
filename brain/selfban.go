@@ -1,23 +1,34 @@
 package main
 
 import (
+	"log"
 	"net"
 	"slices"
+	"sync"
 )
 
 // localIPs are the addresses of this machine's network cards.
-func localIPs() []net.IP {
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return nil
-	}
-	var out []net.IP
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok {
-			out = append(out, n.IP)
+var localIPs = ownIPs(net.InterfaceAddrs)
+
+// ownIPs reads the addresses with list. If it fails the brain knows only the
+// loopback, and could ban its own public address: that is worth a line in the log,
+// but only the first time, because the question comes back with every event.
+func ownIPs(list func() ([]net.Addr, error)) func() []net.IP {
+	var once sync.Once
+	return func() []net.IP {
+		addrs, err := list()
+		if err != nil {
+			once.Do(func() { log.Printf("own addresses: %v; only the loopback is known as this server", err) })
+			return nil
 		}
+		var out []net.IP
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				out = append(out, n.IP)
+			}
+		}
+		return out
 	}
-	return out
 }
 
 // isSelf says ip is this server. A program on the machine that opens one of the
