@@ -271,6 +271,7 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 | **[The hunt](docs/manual/hunt.md)** | Dossiers, families, the Lab, AbuseIPDB, weekly report |
 | **[The game](docs/manual/game.md)** | XP, unlocks, species, bosses, wall of shame |
 | **[Events for a SIEM](docs/manual/siem.md)** | Microsoft Sentinel, Elastic, Splunk |
+| **[Dashboard API](docs/manual/api.md)** | Read the numbers from a small display, a script or another program |
 | **[Settings and rules](docs/manual/settings.md)** | Commands, every setting, security notes |
 
 ## Credits and license
