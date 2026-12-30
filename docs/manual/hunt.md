@@ -16,6 +16,7 @@ Click any card, any line of the live feed or any family member to open its **dos
 - its timeline, every event newest first;
 - every login it tried and every command it typed, in order — with the recorded output of each command while its session is still in memory;
 - the hosts and images it downloads from, and the other members of its family;
+- when the fake shell let it in, with which user and password, and whether it then typed anything. If another address later tries the same pair, both dossiers say so: a clue, not proof, because many bots try the same lists. Logins from before this was recorded are left out;
 - the bait passwords it found, and whether they came back ([how it works](traps.md#passwords-that-come-back));
 - whether it is banned — read live from CrowdSec, with the time left — and whether it was reported;
 - when it looks like a person, not a script, and why (interactive SSH client, pauses between commands).
@@ -131,7 +132,7 @@ Every Monday the brain writes a Markdown report on the week just ended (ISO week
 - **AI infrastructure discovery**: requests looking for MCP servers and LLM APIs (`/mcp`, `/sse`, `/v1/models`, Ollama's `/api/tags`…), whether a decoy answered them or not, with how many addresses sent them.
 - **All commands**: every command typed in the fake shell during the week, most used first.
 
-Reports are kept in `/var/lib/atlas-ice/reports/` (the last 26). Open them from the **Reports** panel of the dashboard, or:
+Reports are kept in `/var/lib/atlas-ice/reports/` (the last 26). Read them in the **Weekly reports** panel of the dashboard, laid out with tables; **Download .md** gives you the original file. Or from the server:
 
 ```bash
 sudo atlas-ice report        # the last report
