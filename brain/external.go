@@ -86,6 +86,11 @@ func (b *brain) onGalah(line string) {
 	defer b.muteWeek(ip)()
 	b.wk.hit("galah", ip, 0)
 	b.cityKnock(ip, "galah")
+	action := "request"
+	if len(e.Suricata) > 0 {
+		action = "exploit"
+	}
+	defer b.from("galah", action)()
 	b.weekLure("galah/req", target)
 	b.rollDay(time.Now())
 	p := b.profile(ip)
@@ -157,6 +162,14 @@ func (b *brain) onGoPot(line string) {
 	defer b.muteWeek(ip)()
 	b.wk.hit("gopot", ip, 0)
 	b.cityKnock(ip, "gopot")
+	action := "request"
+	if ftp {
+		action = map[string]string{"auth_user": "login", "client_connected": "connect"}[e.Command]
+		if action == "" {
+			action = cut(e.Command, 40)
+		}
+	}
+	defer b.from("gopot", action)()
 	b.rollDay(time.Now())
 	p := b.profile(ip)
 	big := false

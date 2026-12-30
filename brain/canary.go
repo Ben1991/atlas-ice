@@ -369,6 +369,7 @@ func (b *brain) canaryAlarm(u *canaryUse) {
 		text += " · " + u.Action
 	}
 	if u.IP != "" {
+		defer b.from("", "bait_aws_key")()
 		b.eventK(2, u.IP, "used the AWS key stolen from the bait files"+cond(u.Action != "", " · "+u.Action, ""), "canary")
 	}
 	b.canaryScore(u)

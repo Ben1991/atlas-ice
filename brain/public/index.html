@@ -879,6 +879,11 @@ option{background:var(--tile);color:var(--ink)}
     <label for="s_ICE_COMMENTS">ICE comments on what they type</label><input type="checkbox" id="s_ICE_COMMENTS" data-k="ICE_COMMENTS"></div>
     <p class="help">The comments are for you only: the bots never see them.</p>
   </fieldset>
+  <fieldset><legend>Events for a SIEM</legend>
+    <p class="help" style="margin-top:0">Writes every attack and every ban to a file on this server, ready for a security monitoring system. Its own agent has to pick the file up: <a href="https://github.com/canardu1/atlas-ice/blob/main/docs/manual/siem.md" target="_blank" rel="noopener noreferrer">how to connect it</a>.</p>
+    <div class="row2"><label for="s_SIEM_EXPORT">Format</label><select id="s_SIEM_EXPORT" data-k="SIEM_EXPORT"><option value="off">Off</option><option value="sentinel">Microsoft Sentinel</option><option value="ecs">ECS (Elastic, Splunk and others)</option></select></div>
+    <p class="help">The files hold attackers' addresses and what they typed. They stay private and are deleted after 7 days.</p>
+  </fieldset>
   <fieldset><legend>Public page</legend>
     <div class="row2"><label for="s_PUBLIC_PAGE">Anonymized page at /atlas-ice/public/</label><input type="checkbox" id="s_PUBLIC_PAGE" data-k="PUBLIC_PAGE"></div>
   </fieldset>
@@ -892,6 +897,7 @@ option{background:var(--tile);color:var(--ink)}
     <select id="logStage" aria-label="Stage"><option value="0">All stages</option><option value="1">Tarpit</option><option value="2">Decoy</option><option value="3">Ban</option><option value="k:report">Reports</option><option value="k:unban">Unbans</option><option value="k:error">Errors</option></select>
     <select id="logDay" aria-label="Day"><option value="">All days</option></select>
   </form>
+  <div class="logbar" id="logExp"><select id="logFmt" aria-label="Export format"><option value="csv">CSV for Excel</option><option value="sentinel">JSON for Microsoft Sentinel</option><option value="ecs">JSON in ECS (Elastic, Splunk)</option></select><button type="button" class="x" id="logSave">Export</button></div>
   <p class="mono" id="logInfo" style="font-size:13px;color:var(--dim);margin:0 0 8px" aria-live="polite"></p>
   <div class="loglist mono" id="logList"></div>
   <p style="margin:10px 0 0"><button type="button" class="x" id="logMore" hidden>Load older</button></p>
@@ -2129,6 +2135,9 @@ $('logQ').addEventListener('input',()=>{clearTimeout(logT);logT=setTimeout(()=>l
 for(const id of ['logStage','logDay'])$(id).addEventListener('change',()=>loadLog(false));
 $('logMore').addEventListener('click',()=>loadLog(true));
 $('logX').addEventListener('click',closeLog);
+// everything that matches, not only the rows loaded so far
+$('logSave').addEventListener('click',()=>{const f=logFilter(),a=document.createElement('a');
+  a.href='api/history/export?'+new URLSearchParams({format:$('logFmt').value,q:f.q,stage:f.stage,kind:f.kind,day:f.day});a.download='';document.body.append(a);a.click();a.remove()});
 $('logv').addEventListener('click',e=>{if(e.target.id==='logv')closeLog()});
 addEventListener('hashchange',()=>{openHash()});
 $('logLink').addEventListener('click',e=>{e.preventDefault();history.replaceState(null,'','#log');openLog()});

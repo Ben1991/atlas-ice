@@ -308,7 +308,9 @@ func (b *brain) threadUsed(at time.Time, u threadUse) *threadUse {
 	}
 	g := b.game()
 	g.Returns++
+	from := b.from(cond(u.Door == "shell", "ssh", u.Door), "bait_password")
 	b.eventK(2, u.IP, b.threadSays(&u), "thread")
+	from()
 	b.addXP("lures", threadXP)
 	b.broadcast("toast", map[string]any{"kind": "heist", "title": "A bait password came back", "text": "Tried on " + threadDoor(u.Door), "xp": threadXP}, nil)
 	b.checkAchievements()

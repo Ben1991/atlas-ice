@@ -685,6 +685,7 @@ func sanitizeAll(l []string) []string {
 
 func publicEvent(ev Event) Event {
 	ev.IP = maskIP(ev.IP)
+	ev.Decoy, ev.Action, ev.Port = "", "", 0
 	if strings.HasPrefix(ev.Msg, "grabbed the bait ") { // never reveal which website it was
 		if i := strings.Index(ev.Msg, " on "); i > 0 {
 			ev.Msg = ev.Msg[:i] + " from a website"
