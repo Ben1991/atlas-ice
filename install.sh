@@ -342,6 +342,7 @@ DASH_PASS="$(getv DASH_PASS "$SECRETS")"; DASH_PASS="${DASH_PASS:-$(rand 16)}"
 CS_MACHINE_PASSWORD="$(getv CS_MACHINE_PASSWORD "$SECRETS")"; CS_MACHINE_PASSWORD="${CS_MACHINE_PASSWORD:-$(rand 40)}"
 CS_BOUNCER_KEY="$(getv CS_BOUNCER_KEY "$SECRETS")"; CS_BOUNCER_KEY="${CS_BOUNCER_KEY:-$(rand 40)}"
 REPORT_TOKEN="$(getv REPORT_TOKEN "$SECRETS")"  # made by `atlas-ice report-token`; kept on reconfigure
+READ_TOKEN_SHA256="$(getv READ_TOKEN_SHA256 "$SECRETS")"  # made by `atlas-ice token new`
 HOME_LAT="$(getv HOME_LAT "$CONF")"; HOME_LON="$(getv HOME_LON "$CONF")"
 # reads the real logs of this server as root, for the Perimeter deck
 PERIMETER="${PERIMETER:-$(getv PERIMETER "$CONF")}"; [ "$PERIMETER" = false ] || PERIMETER=true
@@ -641,6 +642,7 @@ ABUSEIPDB_KEY=$ABUSEIPDB_KEY
 URLHAUS_KEY=$URLHAUS_KEY
 SPAMHAUS_KEY=$SPAMHAUS_KEY
 REPORT_TOKEN=$REPORT_TOKEN
+READ_TOKEN_SHA256=$READ_TOKEN_SHA256
 EOF
 umask 022
 chown root:"$SVC_USER" "$CONF" "$SECRETS"; chmod 640 "$CONF"; chmod 600 "$SECRETS"
