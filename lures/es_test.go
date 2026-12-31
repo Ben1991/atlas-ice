@@ -85,3 +85,28 @@ func TestESClosesOnHTTP2Preface(t *testing.T) {
 		t.Fatalf("answered the HTTP/2 preface: %q", b)
 	}
 }
+
+// POST /sdk is how nmap looks for VMware: it writes nothing, and Elasticsearch refuses it.
+func TestESPostToANameIsNotAWrite(t *testing.T) {
+	logs := captureLog(t)
+	for _, p := range []string{"/sdk", "/"} {
+		if rec := esBody(t, "POST", p, "<soap/>"); rec.Code != 405 || !strings.Contains(rec.Body.String(), "Incorrect HTTP method for uri ["+p+"] and method [POST]") {
+			t.Errorf("POST %s: %d %s", p, rec.Code, rec.Body.String())
+		}
+	}
+	if out := logs(); strings.Contains(out, `"action":"write"`) || !strings.Contains(out, `"action":"query","detail":"POST /sdk"`) {
+		t.Errorf("log: %s", out)
+	}
+	for _, c := range [][2]string{{"PUT", "/sdk"}, {"POST", "/_bulk"}, {"POST", "/invoices/_doc"}} {
+		logs := captureLog(t)
+		esBody(t, c[0], c[1], `{"a":1}`)
+		if out := logs(); !strings.Contains(out, `"action":"write"`) {
+			t.Errorf("%s %s is a write: %s", c[0], c[1], out)
+		}
+	}
+	logs = captureLog(t)
+	esBody(t, "POST", "/read_me", `{"message":"send 0.01 BTC to get your data back"}`)
+	if out := logs(); !strings.Contains(out, `"action":"ransom"`) {
+		t.Errorf("a note left on a bare name is still a note: %s", out)
+	}
+}

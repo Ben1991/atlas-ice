@@ -1,0 +1,381 @@
+diff --git a/internal/protocols/strategies/SSH/accounts.go b/internal/protocols/strategies/SSH/accounts.go
+index 64de3db..316e01e 100644
+--- a/internal/protocols/strategies/SSH/accounts.go
++++ b/internal/protocols/strategies/SSH/accounts.go
+@@ -443,9 +443,27 @@ func (fs *fakeFS) setPassword(user, pw string, isHash bool) {
+ 	}
+ }
+ 
++// acctCameInWith: the password this visitor logged in with is the current one to it,
++// also when somebody else had changed the account's before. Not once it set its own.
++func acctCameInWith(user, pw, ip string) bool {
++	if ip == "" || pw == "" {
++		return false
++	}
++	accounts.Lock()
++	acctLoadLocked()
++	a := accounts.u[user]
++	set := a != nil && (a.SetBy == ip || slices.Contains(a.Setters, ip))
++	accounts.Unlock()
++	if set {
++		return false
++	}
++	own, _ := admitPersistent.known(ip, pwHash(pw), time.Now())
++	return own
++}
++
+ func (fs *fakeFS) checkCurrent(user, pw string) bool {
+ 	if !fs.nas {
+-		return acctCheckCurrent(user, pw)
++		return acctCheckCurrent(user, pw) || acctCameInWith(user, pw, fs.ip)
+ 	}
+ 	return pw != "" && fs.pw[user] == pw
+ }
+@@ -515,7 +533,7 @@ func attrString(e *fakeEnt) string {
+ func (fs *fakeFS) chattrCmd(args []string) (string, bool, string, bool) {
+ 	var mode byte // '+' or '-'
+ 	var flags []rune
+-	var recursive bool
++	var recursive, quiet bool
+ 	var paths []string
+ 	for _, a := range args {
+ 		if strings.HasPrefix(a, "-R") {
+@@ -544,7 +562,8 @@ func (fs *fakeFS) chattrCmd(args []string) (string, bool, string, bool) {
+ 			continue
+ 		}
+ 		if strings.HasPrefix(a, "-") {
+-			continue // -V, -f, -v N etc.
++			quiet = quiet || a == "-f"
++			continue // -V, -v N etc.
+ 		}
+ 		paths = append(paths, a)
+ 	}
+@@ -577,9 +596,18 @@ func (fs *fakeFS) chattrCmd(args []string) (string, bool, string, bool) {
+ 			}
+ 		}
+ 	}
++	var out strings.Builder
++	missing := false
+ 	for _, p := range paths {
+ 		rp := fs.resolve(p)
+ 		e := fs.ents[rp]
++		if e == nil && fs.fsZone(rp) {
++			missing = true
++			if !quiet {
++				out.WriteString(fs.complain("chattr: No such file or directory while trying to stat " + p + "\n"))
++			}
++			continue
++		}
+ 		apply(e)
+ 		if recursive && e != nil && e.dir {
+ 			for k, c := range fs.ents {
+@@ -589,7 +617,7 @@ func (fs *fakeFS) chattrCmd(args []string) (string, bool, string, bool) {
+ 			}
+ 		}
+ 	}
+-	return "", true, "atlas-fakefs", true
++	return strings.TrimSuffix(out.String(), "\n"), !missing, "atlas-fakefs", true
+ }
+ 
+ func (fs *fakeFS) lsattrCmd(args []string) (string, bool, string, bool) {
+diff --git a/internal/protocols/strategies/SSH/fakefs.go b/internal/protocols/strategies/SSH/fakefs.go
+index e9ea71c..a41431c 100644
+--- a/internal/protocols/strategies/SSH/fakefs.go
++++ b/internal/protocols/strategies/SSH/fakefs.go
+@@ -31,6 +31,7 @@ import (
+ 	"os"
+ 	"path"
+ 	"regexp"
++	"slices"
+ 	"sort"
+ 	"strconv"
+ 	"strings"
+@@ -2348,24 +2349,75 @@ func (fs *fakeFS) mkdirCmd(cmd string, args []string) (string, bool, string, boo
+ 	return strings.Join(errs, "\n"), len(errs) == 0, "atlas-fakefs", true
+ }
+ 
++// rmGlobs expands what rm is given as bash does, which takes ".*" for . and .. too.
++// That is why "rm -rf /tmp/.*" complains on every real Ubuntu 22.04; the bash of
++// the other machines is newer and leaves them out.
++func (fs *fakeFS) rmGlobs(args []string) []string {
++	var out []string
++	for _, a := range args {
++		if strings.HasPrefix(a, "-") || !strings.ContainsAny(a, "*?[") {
++			out = append(out, a)
++			continue
++		}
++		got := fs.globArgs([]string{"rm", a})[1:]
++		dir, last := path.Split(a)
++		if strings.HasPrefix(last, ".") && !fs.nas && !strings.ContainsAny(dir, "*?[") {
++			re, dots := wildcardRe(last), []string(nil)
++			for _, d := range []string{".", ".."} {
++				if re != nil && re.MatchString(d) {
++					dots = append(dots, dir+d)
++				}
++			}
++			if len(dots) > 0 && len(got) == 1 && got[0] == a {
++				got = nil
++			}
++			got = append(dots, got...)
++		}
++		out = append(out, got...)
++	}
++	return out
++}
++
+ func (fs *fakeFS) rmCmd(args []string) (string, bool, string, bool) {
+ 	defer fs.onLinks()()
+ 	force, rec := false, false
+-	var errs []string
+ 	for _, a := range args {
++		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") {
++			force = force || strings.Contains(a, "f")
++			rec = rec || strings.ContainsAny(a, "rRd")
++		}
++		force, rec = force || a == "--force", rec || a == "--recursive" || a == "--dir"
++	}
++	var errs []string
++	for _, a := range fs.rmGlobs(args) {
+ 		if strings.HasPrefix(a, "-") {
+-			for _, c := range a[1:] {
+-				if c == 'f' {
+-					force = true
+-				}
+-				if c == 'r' || c == 'R' || c == 'd' {
+-					rec = true
+-				}
+-			}
+ 			continue
+ 		}
+ 		rp := fs.resolve(a)
+ 		e := fs.ents[rp]
++		if last := path.Base(strings.TrimRight(a, "/")); last == "." && strings.Trim(a, "/") != "" || last == ".." {
++			if rec {
++				errs = append(errs, "rm: refusing to remove '.' or '..' directory: skipping '"+a+"'")
++			} else {
++				errs = append(errs, "rm: cannot remove '"+a+"': Is a directory")
++			}
++			continue
++		}
++		if rp == "/" && !slices.Contains(args, "--no-preserve-root") {
++			switch {
++			case !rec:
++				errs = append(errs, "rm: cannot remove '"+a+"': Is a directory")
++			case a == "/":
++				errs = append(errs, "rm: it is dangerous to operate recursively on '/'", "rm: use --no-preserve-root to override this failsafe")
++			default:
++				errs = append(errs, "rm: it is dangerous to operate recursively on '"+a+"' (same as '/')", "rm: use --no-preserve-root to override this failsafe")
++			}
++			continue
++		}
++		if e != nil && fs.denied(rp, true) {
++			errs = append(errs, "rm: cannot remove '"+a+"': Permission denied")
++			continue
++		}
+ 		if e == nil {
+ 			if !force && fs.fsZone(rp) {
+ 				errs = append(errs, "rm: cannot remove '"+a+"': No such file or directory")
+diff --git a/internal/protocols/strategies/SSH/fakefs_logs.go b/internal/protocols/strategies/SSH/fakefs_logs.go
+index 760236c..dcd7bf2 100644
+--- a/internal/protocols/strategies/SSH/fakefs_logs.go
++++ b/internal/protocols/strategies/SSH/fakefs_logs.go
+@@ -10,6 +10,7 @@ import (
+ 	"fmt"
+ 	"hash/fnv"
+ 	"math/rand"
++	"path"
+ 	"strings"
+ 	"time"
+ )
+@@ -63,6 +64,22 @@ func (fs *fakeFS) seedLogs() {
+ 	}
+ 	put("/var/log/auth.log.1", "", true, int64(900000+r.Intn(900000)), hour.Add(-7*24*time.Hour))
+ 	put("/var/log/syslog.1", "", true, int64(400000+r.Intn(400000)), hour.Add(-24*time.Hour))
++	// who may read them, as Ubuntu sets it
++	for p, e := range fs.ents {
++		dir, name := path.Split(p)
++		name, _, _ = strings.Cut(name, ".")
++		switch {
++		case e.dir:
++		case dir == "/var/log/" && (name == "auth" || name == "syslog" || name == "kern"):
++			e.mode, e.own = "-rw-r-----", "syslog adm"
++		case dir == "/var/log/nginx/":
++			e.mode, e.own = "-rw-r-----", "www-data adm"
++		case p == "/var/log/btmp":
++			e.mode, e.own = "-rw-rw----", "root utmp"
++		case p == "/var/log/wtmp" || p == "/var/log/lastlog":
++			e.mode, e.own = "-rw-rw-r--", "root utmp"
++		}
++	}
+ }
+ 
+ func randIP(r *rand.Rand) string {
+diff --git a/internal/protocols/strategies/SSH/fakefs_ls.go b/internal/protocols/strategies/SSH/fakefs_ls.go
+index 48d27a3..74a3849 100644
+--- a/internal/protocols/strategies/SSH/fakefs_ls.go
++++ b/internal/protocols/strategies/SSH/fakefs_ls.go
+@@ -124,7 +124,7 @@ func (fs *fakeFS) globExpand(pat string) []string {
+ // globbed are the commands whose file arguments are expanded before they run.
+ var globbed = map[string]bool{"ls": true, "dir": true, "vdir": true, "ll": true, "cat": true, "head": true, "tail": true,
+ 	"stat": true, "file": true, "base64": true, "tar": true, "wc": true, "du": true, "cp": true, "strings": true,
+-	"md5sum": true, "sha1sum": true, "sha256sum": true, "sha512sum": true}
++	"chattr": true, "lsattr": true, "md5sum": true, "sha1sum": true, "sha256sum": true, "sha512sum": true}
+ 
+ func (fs *fakeFS) globArgs(args []string) []string {
+ 	out := args[:1:1]
+diff --git a/internal/protocols/strategies/SSH/fakefs_proc.go b/internal/protocols/strategies/SSH/fakefs_proc.go
+index 886f36f..7f9560c 100644
+--- a/internal/protocols/strategies/SSH/fakefs_proc.go
++++ b/internal/protocols/strategies/SSH/fakefs_proc.go
+@@ -492,7 +492,7 @@ func bareStep(t string) string {
+ var reStderrNull = regexp.MustCompile(`(?:^|\s)(?:2>\s*/dev/null|&>\s*/dev/null|>\s*/dev/null\s+2>&1)`)
+ 
+ // reErrLine is a line a command writes to stderr: "cat: x: No such file…".
+-var reErrLine = regexp.MustCompile(`^(?:-bash|[^\s:]+: (?:-c: )?line \d+): .+$|^[^\s:]+: \d+: .*(?:not found|cannot (?:open|create) .*|can't cd to .*|Syntax error: .*|Permission denied|Is a directory|No such file|No such process|Illegal number: .*)$|^(?:-?bash: )?(?:line \d+: )?[^\s:]+: (?:.*: )?(?:No such file(?: or directory)?|Permission denied|Is a directory|Not a directory|command not found|Operation not permitted|cannot access .*|cannot open .*|cannot stat .*|error reading .*|invalid option.*|unrecognized option.*|missing operand.*)$|^no crontab for \S+$`)
++var reErrLine = regexp.MustCompile(`^(?:-bash|[^\s:]+: (?:-c: )?line \d+): .+$|^[^\s:]+: \d+: .*(?:not found|cannot (?:open|create) .*|can't cd to .*|Syntax error: .*|Permission denied|Is a directory|No such file|No such process|Illegal number: .*)$|^(?:-?bash: )?(?:line \d+: )?[^\s:]+: (?:.*: )?(?:No such file(?: or directory)?|Permission denied|Is a directory|Not a directory|command not found|Operation not permitted|cannot access .*|cannot open .*|cannot stat .*|error reading .*|invalid option.*|unrecognized option.*|missing operand.*)$|^no crontab for \S+$|^rm: (?:refusing to remove|it is dangerous to operate|use --no-preserve-root) .*$`)
+ 
+ func dropErrLines(out string) string {
+ 	if out == "" || !strings.Contains(out, ": ") && !strings.HasPrefix(out, "no crontab") {
+diff --git a/internal/protocols/strategies/SSH/fixes36_test.go b/internal/protocols/strategies/SSH/fixes36_test.go
+new file mode 100644
+index 0000000..71abf10
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/fixes36_test.go
+@@ -0,0 +1,124 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"strings"
++	"testing"
++	"time"
++)
++
++// Somebody changed ubuntu's password; another visitor still gets in with the one it
++// guessed. For that visitor it is the current password, until it sets its own.
++func TestPasswdTakesTheLoginPassword(t *testing.T) {
++	wipeAccounts(t)
++	runWith(newFakeFS("root", "198.51.100.7"), "echo 'ubuntu:first-crew' | chpasswd", stubAnswer)
++	admitPersistent.enter("198.51.100.8", "Guess@1", time.Now())
++
++	fs := newFakeFS("ubuntu", "198.51.100.8")
++	if out := runWith(fs, `echo -e "wrong\nNew@22\nNew@22" | passwd`, stubAnswer); !strings.Contains(out, "manipulation error") {
++		t.Errorf("a wrong password was taken: %q", out)
++	}
++	runWith(fs, "passwd", stubAnswer)
++	runWith(fs, "Guess@1", stubAnswer)
++	runWith(fs, "New@22", stubAnswer)
++	if out := runWith(fs, "New@22", stubAnswer); !strings.Contains(out, "password updated successfully") {
++		t.Fatalf("typed: %q", out)
++	}
++	if out := runWith(fs, `echo -e "Guess@1\nx1234567\nx1234567" | passwd`, stubAnswer); !strings.Contains(out, "manipulation error") {
++		t.Errorf("the password it replaced still counts: %q", out)
++	}
++	if out := runWith(fs, `echo -e "New@22\nLast@333\nLast@333" | passwd`, stubAnswer); !strings.Contains(out, "updated successfully") {
++		t.Errorf("piped: %q", out)
++	}
++	other := newFakeFS("ubuntu", "198.51.100.9")
++	if out := runWith(other, `echo -e "Guess@1\nx1234567\nx1234567" | passwd`, stubAnswer); !strings.Contains(out, "manipulation error") {
++		t.Errorf("somebody else's login password counts: %q", out)
++	}
++}
++
++func TestChattrMissingFile(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.10")
++	for _, c := range [][2]string{
++		{"chattr +i /tmp/nofile", "chattr: No such file or directory while trying to stat /tmp/nofile\n"},
++		{"chattr -ia /root/.ssh/nokeys /tmp/none", "chattr: No such file or directory while trying to stat /root/.ssh/nokeys\nchattr: No such file or directory while trying to stat /tmp/none\n"},
++		{"chattr +i /tmp/nofile 2>/dev/null; echo $?", "1\n"},
++		{"chattr -f +i /tmp/nofile; echo $?", "1\n"},
++		{"touch /tmp/there; chattr +i /tmp/there && echo ok", "ok\n"},
++		{"chattr -i /etc/passwd && echo ok", "ok\n"},
++		{"chattr -i /tmp/nofile /tmp/there 2>/dev/null; echo $?; lsattr /tmp/there", "1\n--------------e----- /tmp/there\n"},
++	} {
++		if out := runWith(fs, c[0], stubAnswer); out != c[1] {
++			t.Errorf("%s\n got %q\nwant %q", c[0], out, c[1])
++		}
++	}
++}
++
++func TestRmRefusesDots(t *testing.T) {
++	const skip = "rm: refusing to remove '.' or '..' directory: skipping "
++	const root = "rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe\n"
++	fs := newFakeFS("root", "198.51.100.11")
++	runWith(fs, "touch /tmp/.a /tmp/b", stubAnswer)
++	for _, c := range [][2]string{
++		{"rm -rf /tmp/.*", skip + "'/tmp/.'\n" + skip + "'/tmp/..'\n"},
++		{"ls -A /tmp/.a", "ls: cannot access '/tmp/.a': No such file or directory\n"},
++		{"cd /tmp; rm -rf .", skip + "'.'\n"},
++		{"rm -rf ..", skip + "'..'\n"},
++		{"rm -r ./", skip + "'./'\n"},
++		{"rm -rf /", root},
++		{"rm -rf / 2>/dev/null; echo $?", "1\n"},
++		{"rm -rf /tmp/.* 2>/dev/null; echo $?", "1\n"},
++		{"ls /tmp/b", "/tmp/b\n"},
++		{"rm .", "rm: cannot remove '.': Is a directory\n"},
++	} {
++		if out := runWith(fs, c[0], stubAnswer); out != c[1] {
++			t.Errorf("%s\n got %q\nwant %q", c[0], out, c[1])
++		}
++	}
++}
++
++// Ubuntu keeps its system logs for root and the adm group.
++func TestSystemLogsBelongToSyslog(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.12")
++	for _, c := range [][2]string{
++		{"stat -c '%a %U %G' /var/log/auth.log", "640 syslog adm\n"},
++		{"stat -c '%a %u %g' /var/log/syslog.1", "640 104 4\n"},
++		{"stat -c '%a %U %G' /var/log/nginx/access.log", "640 www-data adm\n"},
++		{"stat -c '%a %U %G' /var/log/btmp", "660 root utmp\n"},
++		{"stat -c '%a %U %G' /var/log/wtmp", "664 root utmp\n"},
++		{"stat -c '%a %U %G' /var/log/dpkg.log", "644 root root\n"},
++	} {
++		if out := runWith(fs, c[0], stubAnswer); out != c[1] {
++			t.Errorf("%s: %q, want %q", c[0], out, c[1])
++		}
++	}
++	if out := runWith(fs, "ls -l /var/log/auth.log", stubAnswer); !strings.HasPrefix(out, "-rw-r----- 1 syslog adm ") {
++		t.Errorf("ls: %q", out)
++	}
++}
++
++// A wildcard is a list of files for rm and chattr too, and on a machine where the
++// visitor is not root it opens nothing that was closed.
++func TestRmWildcards(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.13")
++	for _, c := range [][2]string{
++		{"mkdir /opt/e; touch /opt/e/a /opt/e/b1 /opt/e/b2 /opt/e/.h; rm -f /opt/e/b*; ls -A /opt/e", ".h  a\n"},
++		{"cd /opt/e; rm -rf *; ls -A", ".h\n"},
++		{"rm -rf .[!.]*; ls -A", ""},
++		{"rm zz*", "rm: cannot remove 'zz*': No such file or directory\n"},
++		{"rm -f zz*; echo $?", "0\n"},
++		{"touch w1 w2; chattr +i w*; lsattr w1", "----i---------e----- w1\n"},
++	} {
++		if out := runWith(fs, c[0], stubAnswer); out != c[1] {
++			t.Errorf("%s\n got %q\nwant %q", c[0], out, c[1])
++		}
++	}
++	s := visit(t, "198.51.100.14")
++	sessRun(s, "ssh backup@10.20.0.12")
++	for _, c := range []string{"rm -rf /etc/cron.d/*", "rm -rf /etc/cron*", "cd /etc; rm -rf cron*"} {
++		has(t, sessRun(s, c), "Permission denied")
++	}
++	has(t, sessRun(s, "ls /etc/cron.d"), "mdadm")
++	if out := sessRun(s, "cd /tmp; touch .q; rm -rf /tmp/.*; ls -A /tmp/.q"); out != "ls: cannot access '/tmp/.q': No such file or directory\n" {
++		t.Errorf("a newer bash leaves . and .. out: %q", out)
++	}
++}
+diff --git a/internal/protocols/strategies/SSH/nas.go b/internal/protocols/strategies/SSH/nas.go
+index 4a2c6c7..1b01759 100644
+--- a/internal/protocols/strategies/SSH/nas.go
++++ b/internal/protocols/strategies/SSH/nas.go
+@@ -508,7 +508,7 @@ func (fs *fakeFS) denied(p string, write bool) bool {
+ }
+ 
+ // officeIDs are the first machine's ids, as its /etc/passwd and /etc/group say.
+-var officeIDs = map[string]int{"root": 0, "admin": 1000, "accounting": 1001, "dialout": 20, "shadow": 42}
++var officeIDs = map[string]int{"root": 0, "admin": 1000, "accounting": 1001, "dialout": 20, "shadow": 42, "adm": 4, "www-data": 33, "utmp": 43, "syslog": 104}
+ 
+ func (fs *fakeFS) ownedBy(p string) (uid int, user string, gid int, group string) {
+ 	under := func(d string) bool { return p == d || strings.HasPrefix(p, d+"/") }

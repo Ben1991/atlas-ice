@@ -1,0 +1,48 @@
+diff --git a/internal/protocols/strategies/TELNET/early.go b/internal/protocols/strategies/TELNET/early.go
+index 44702b5..387746e 100644
+--- a/internal/protocols/strategies/TELNET/early.go
++++ b/internal/protocols/strategies/TELNET/early.go
+@@ -52,8 +52,9 @@ func (c *telnetConn) afterCR() {
+ 	}
+ }
+ 
+-// Scanners knock on every port with the request of another protocol.
+-var reRequest = regexp.MustCompile(`^[A-Z][A-Z-]{2,15} \S+ (?:HTTP|SIP|RTSP)/\d|^(?:GET|HEAD|POST|PUT|OPTIONS) /\S*$`)
++// Scanners knock on every port with the request of another protocol. The last
++// form is the greeting of Oracle WebLogic, "t3 12.1.2".
++var reRequest = regexp.MustCompile(`^[A-Z][A-Z-]{2,15} \S+ (?:HTTP|SIP|RTSP)/\d|^(?:GET|HEAD|POST|PUT|OPTIONS) /\S*$|^t3s? \d+\.\d`)
+ 
+ // notALogin names a first line that nobody typed at a login prompt.
+ func (c *telnetConn) notALogin(line string) string {
+diff --git a/internal/protocols/strategies/TELNET/early_test.go b/internal/protocols/strategies/TELNET/early_test.go
+index 7b6eee1..1da45a5 100644
+--- a/internal/protocols/strategies/TELNET/early_test.go
++++ b/internal/protocols/strategies/TELNET/early_test.go
+@@ -70,7 +70,9 @@ func TestALateNewlineIsNotAnEmptyLine(t *testing.T) {
+ func TestAWebRequestIsNotALogin(t *testing.T) {
+ 	for sent, want := range map[string]string{
+ 		"GET /setup.cgi?a=b HTTP/1.1\r\nHost: 198.51.100.9\r\n\r\n": "GET /setup.cgi?a=b HTTP/1.1",
+-		"GET /\r\n\r\n": "GET /",
++		"GET /\r\n\r\n":                     "GET /",
++		"t3 12.1.2\nAS:2048\nHL:19\n\n":     "t3 12.1.2",  // Oracle WebLogic's greeting
++		"t3s 10.3.6\r\nAS:255\r\nHL:19\r\n": "t3s 10.3.6", // and the same over TLS
+ 		"OPTIONS sip:nm SIP/2.0\r\nVia: SIP/2.0/TCP nm;branch=foo\r\n\r\n":                 "OPTIONS sip:nm SIP/2.0",
+ 		"POST /HNAP1/ HTTP/1.0\r\n" + strings.Repeat("X: y\r\n", 100) + "\r\n":             "POST /HNAP1/ HTTP/1.0",
+ 		"\x16\x03\x01\x00\xa5\x01\x00\x00\xa1\x03\x03abc\ndef\n":                           "binary data",
+@@ -89,6 +91,16 @@ func TestAWebRequestIsNotALogin(t *testing.T) {
+ 	}
+ }
+ 
++// A name that only looks a little like a greeting is still a name.
++func TestANameLikeAGreetingIsStillALogin(t *testing.T) {
++	for _, name := range []string{"t3", "t3 user", "t3admin", "t30 12", "GET"} {
++		ev, _ := telnetTalk(t, name+"\nadmin\nexit\n")
++		if len(ev) == 0 || ev[0].User != name || ev[0].Password != "admin" || ev[0].Metadata["request"] != "" {
++			t.Errorf("%q: %+v", name, ev)
++		}
++	}
++}
++
+ // A connection that never says anything must not stay for ever.
+ func TestASilentClientIsDropped(t *testing.T) {
+ 	if ev, _ := telnetTalk(t, ""); len(ev) != 0 {
