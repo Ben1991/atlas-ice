@@ -518,6 +518,18 @@ func elastic(w http.ResponseWriter, r *http.Request) {
 		body := readBody(r)
 		if reRansom.MatchString(body) || strings.Contains(strings.ToLower(p), "read") {
 			L.put("es", ip, "ransom", strings.TrimSpace(body))
+		} else if name := strings.Trim(p, "/"); r.Method == http.MethodPost && !strings.Contains(name, "/") && !strings.HasPrefix(name, "_") {
+			// only a PUT makes an index. nmap looks for VMware with POST /sdk
+			L.put("es", ip, "query", "POST "+p)
+			allowed := "GET, DELETE, HEAD, PUT"
+			if name == "" {
+				allowed = "HEAD, GET"
+			}
+			said, _ := json.Marshal("Incorrect HTTP method for uri [" + p + "] and method [POST], allowed: [" + allowed + "]")
+			w.Header().Set("Allow", strings.ReplaceAll(allowed, " ", ""))
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			io.WriteString(w, `{"error":`+string(said)+`,"status":405}`)
+			return
 		} else {
 			L.put("es", ip, "write", p)
 		}

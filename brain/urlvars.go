@@ -6,6 +6,7 @@ package main
 // sure it leaves the hole, and an address with a hole is never reported.
 
 import (
+	"cmp"
 	"net"
 	"net/url"
 	"regexp"
@@ -39,7 +40,8 @@ var (
 // urlHoles tells whether an address still has a part only the script can fill.
 func urlHoles(u string) bool { return reVarHole.MatchString(u) }
 
-// foundURLs finds the http(s) URLs of a text, without those that point home. One
+// foundURLs finds the http(s) URLs of a text, without those that point home, and
+// what wget and curl fetch without saying http (urlbare.go). One
 // with variables becomes every address it stands for, or stays as it is.
 func foundURLs(text string) []foundURL {
 	var out []foundURL
@@ -63,7 +65,7 @@ func foundURLs(text string) []foundURL {
 	for _, at := range reURLFull.FindAllStringIndex(text, 40) {
 		as := urlTrim(urlWord(text, at[0], at[1]))
 		if !strings.Contains(as, "$") {
-			add(as, as)
+			add(cmp.Or(unbroken(as), as), as)
 			continue
 		}
 		bare := strings.NewReplacer(`"`, "", "'", "", `\$`, "$").Replace(as)
@@ -82,6 +84,7 @@ func foundURLs(text string) []foundURL {
 			add(u, as)
 		}
 	}
+	bareURLs(text, add)
 	return out
 }
 

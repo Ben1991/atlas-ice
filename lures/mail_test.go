@@ -167,3 +167,26 @@ func TestIMAPDialogue(t *testing.T) {
 		}
 	}
 }
+
+// A client may say more after the address: SIZE, BODY, NOTIFY… It is not part of it.
+func TestSMTPAddressAlone(t *testing.T) {
+	logs := captureLog(t)
+	session(t, smtpConn, [][2]string{
+		{"MAIL FROM:<spammer@evil.example> size=85 BODY=8BITMIME", "250"},
+		{"RCPT TO:<victim@other.example> NOTIFY=NEVER", "250"},
+		{"RCPT TO: second@other.example", "250"},
+		{"DATA", "354"},
+		{"Subject: hi\r\n\r\nx\r\n.", "250"},
+		{"MAIL FROM:<> SIZE=10", "250"},
+		{"QUIT", "221"},
+	})
+	if out := logs(); !strings.Contains(out, `"detail":"spammer@evil.example -\u003e victim@other.example,second@other.example | `) &&
+		!strings.Contains(out, `"detail":"spammer@evil.example -> victim@other.example,second@other.example | `) {
+		t.Errorf("log: %s", out)
+	}
+	for in, want := range map[string]string{"<a@b.example> size=1": "a@b.example", " <a@b.example>": "a@b.example", "<> SIZE=1": "", "a@b.example size=1": "a@b.example", "": "", "<a@b.example": "a@b.example"} {
+		if got := smtpAddr(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

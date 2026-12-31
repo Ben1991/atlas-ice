@@ -251,7 +251,7 @@ func (b *brain) onLure(line string) {
 		p.Tags["squatter"] = true
 		p.Sample = addUnique(p.Sample, "CONFIG SET "+cut(d, 90), 6)
 		b.addXP("lures", 10)
-		b.event(2, ip, "tried the Redis cron trick: CONFIG SET "+cut(d, 50))
+		b.event(2, ip, redisSetSays(d)+": CONFIG SET "+cut(d, 50))
 		b.lureBan(e.Trap, ip, "Redis CONFIG SET")
 	case "redis/payload":
 		p.Tags["squatter"] = true
@@ -783,4 +783,22 @@ func (b *brain) decoyAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json")
 	w.Header().Set("cache-control", "no-store")
 	w.Write(j)
+}
+
+// redisSetSays tells what a CONFIG SET is for. Attackers point the file Redis saves
+// to at a folder the system reads by itself; most other settings are just settings.
+func redisSetSays(set string) string {
+	name, value, _ := strings.Cut(strings.TrimSpace(set), " ")
+	name, value = strings.ToLower(name), strings.Trim(strings.ToLower(value), "\"' /")
+	if name == "dir" || name == "dbfilename" {
+		switch {
+		case strings.Contains(value, "cron"):
+			return "tried the Redis cron trick"
+		case strings.HasSuffix(value, ".ssh") || value == "authorized_keys":
+			return "tried the Redis SSH key trick"
+		case name == "dbfilename" && strings.HasSuffix(value, ".so"):
+			return "tried to plant a Redis module"
+		}
+	}
+	return "changed a Redis setting"
 }

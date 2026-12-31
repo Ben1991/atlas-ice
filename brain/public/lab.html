@@ -238,7 +238,7 @@ const el=(tag,props,...kids)=>{const e=document.createElement(tag);
 const b_=(...k)=>el('b',{},...k);
 // control, direction and invisible characters are spelled out: they can make a command look like another
 const vis=s=>String(s??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-const TRAP={ssh:'SSH',telnet:'Telnet',adb:'Android (ADB)',docker:'Docker',redis:'Redis',es:'Elasticsearch',eth:'Ethereum node',btc:'Bitcoin node',weblogic:'WebLogic',pulsar:'Pulsar',wp:'WordPress',ollama:'Ollama',vector:'Vector database',gateway:'AI gateway',aiop:'AIOps',ftp:'FTP',miss:'Web'};
+const TRAP={ssh:'SSH',telnet:'Telnet',adb:'Android (ADB)',docker:'Docker',redis:'Redis',es:'Elasticsearch',eth:'Ethereum node',btc:'Bitcoin node',weblogic:'WebLogic',pulsar:'Pulsar',wp:'WordPress',ollama:'Ollama',vector:'Vector database',gateway:'AI gateway',aiop:'AIOps',ftp:'FTP',galah:'Web decoy (Galah)',miss:'Web'};
 const trap=t=>TRAP[t]||vis(t);
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
 // effects: the main deck saves which are on, every deck wears them; keep the block the same on each page

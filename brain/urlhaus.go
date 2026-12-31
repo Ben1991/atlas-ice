@@ -160,7 +160,17 @@ func urlRuns(text, u string) bool {
 		}
 	}
 	for _, s := range parts {
-		if !strings.Contains(s, "://") && slices.ContainsFunc(names, func(n string) bool { return runsFile(s, n) }) {
+		if !strings.Contains(s, "://") && !strings.Contains(s, u) && slices.ContainsFunc(names, func(n string) bool { return runsFile(s, n) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// fetched tells whether a download command, or a variable, stands before u.
+func fetched(text, u string) bool {
+	for _, s := range reURLSplit.Split(text, -1) {
+		if before, _, ok := strings.Cut(s, u); ok && (reLabGets.MatchString(before) || reURLHeld.MatchString(before)) {
 			return true
 		}
 	}
@@ -231,6 +241,9 @@ func (b *brain) seeURLs(trap, ip, text string) {
 		return
 	}
 	found := urlsUnder(text)
+	if trap == "galah" {
+		found = galahURLs(text)
+	}
 	if len(found) > 0 {
 		b.profile(ip)
 	}
@@ -312,6 +325,13 @@ func (b *brain) oldURLs() {
 			all = append(all, seen{at, trap, ip, text, f})
 		}
 	})
+	if b.cfg.GalahLog != "" {
+		b.oldGalah(func(at time.Time, ip, text string) {
+			if f := galahURLs(text); len(f) > 0 && len(all) < 5000 {
+				all = append(all, seen{at, "galah", ip, text, f})
+			}
+		})
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	first, idle := map[string]time.Time{}, map[string]string{}

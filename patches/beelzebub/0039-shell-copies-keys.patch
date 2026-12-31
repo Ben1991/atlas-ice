@@ -1,0 +1,221 @@
+diff --git a/internal/protocols/strategies/SSH/copies_test.go b/internal/protocols/strategies/SSH/copies_test.go
+new file mode 100644
+index 0000000..0f8e99f
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/copies_test.go
+@@ -0,0 +1,58 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"strings"
++	"testing"
++)
++
++// A key added with >> ran on from the one before, which had no newline at its end.
++func TestAnAddedKeyHasItsOwnLine(t *testing.T) {
++	check(t, as(t, "root"), [][2]string{
++		{"wc -l ~/.ssh/authorized_keys; stat -c %s ~/.ssh/authorized_keys; cat ~/.ssh/authorized_keys | wc -c", "2 /root/.ssh/authorized_keys\n199\n199"},
++		{"echo 'ssh-rsa AAAAnew me' >> ~/.ssh/authorized_keys; tail -1 ~/.ssh/authorized_keys; wc -l < ~/.ssh/authorized_keys", "ssh-rsa AAAAnew me\n3"},
++		{"grep -c ^ssh- ~/.ssh/authorized_keys", "3"},
++	})
++	s := newShellSession("SSHseed", "root", "198.51.100.61")
++	for p, e := range s.fs.ents {
++		if !e.dir && !e.bin && e.data != "" && !strings.HasSuffix(e.data, "\n") {
++			t.Errorf("%s does not end with a newline", p)
++		}
++	}
++}
++
++// cp of a file only the answer table knows did nothing and said nothing.
++func TestCopiesOfSystemFiles(t *testing.T) {
++	run := as(t, "root")
++	check(t, run, [][2]string{
++		{"cp /etc/hostname /tmp/h; echo $?; cat /tmp/h; wc -c < /tmp/h", "0\nbackup-office\n14"},
++		{"cp /etc/hostname /etc/os-release /tmp; ls /tmp/hostname /tmp/os-release | cat", "/tmp/hostname\n/tmp/os-release"},
++		{"cd /tmp; cp /bin/echo .s; cp .s .i; ls .s .i | cat; [ -x .s ] && echo runs", ".i\n.s\nruns"},
++		{"cp /bin/ls /tmp/ls2; stat -c '%s %A' /tmp/ls2", "138208 -rwxr-xr-x"},
++		{"cp /usr/bin/wget /tmp/w1; cp /usr/bin/wget /tmp/w2; stat -c %s /tmp/w1 /tmp/w2 | uniq | wc -l", "1"},
++		{"mv /usr/bin/curl /usr/bin/lol; ls /usr/bin/lol", "/usr/bin/lol"},
++		{"cp /usr/bin/nosuch /tmp/x; echo $?", "cp: cannot stat '/usr/bin/nosuch': No such file or directory\n1"},
++		{"stat -c '%A %U %G' /var/log/auth.log; cp /dev/null /var/log/auth.log; echo $?; stat -c '%s %A %U %G' /var/log/auth.log", "-rw-r----- syslog adm\n0\n0 -rw-r----- syslog adm"},
++		{"cp /dev/null /var/log/wtmp && echo ok; cp /dev/null /tmp/n; stat -c %s /tmp/n", "ok\n0"},
++		{"cp /etc/shadow /tmp/s; stat -c '%U %G' /tmp/s; [ /tmp/s -nt /etc/hostname ] && echo new", "root root\nnew"},
++		{"cp -p /etc/shadow /tmp/s2; stat -c '%U %G' /tmp/s2", "root shadow"},
++		{"cp /etc /tmp/e", "cp: -r not specified; omitting directory '/etc'"},
++		{"cp -r /etc /tmp/e; echo $?; ls -d /tmp/e", "0\n/tmp/e"},
++	})
++	// what only the model knows: its text is what cat shows, asked for once
++	asked := 0
++	fs := newFakeFS("root", "198.51.100.61")
++	model := func(cmd string) (string, string) {
++		asked++
++		if strings.Contains(cmd, "nosuch") {
++			return "cat: /etc/nosuch: No such file or directory", "LLMHoneypot"
++		}
++		return "# the model's\nPort 22", "LLMHoneypot"
++	}
++	if out, _ := fs.exec("cp /etc/ssh/sshd_config /tmp/c; tail -1 /tmp/c", model); out != "Port 22\n" || asked != 1 {
++		t.Errorf("%q, asked %d times", out, asked)
++	}
++	if out, _ := fs.exec("cp /etc/nosuch /tmp/c2; echo $?", model); out != "cp: cannot stat '/etc/nosuch': No such file or directory\n1\n" {
++		t.Errorf("%q", out)
++	}
++}
+diff --git a/internal/protocols/strategies/SSH/fakefs.go b/internal/protocols/strategies/SSH/fakefs.go
+index 687c3e6..6dff277 100644
+--- a/internal/protocols/strategies/SSH/fakefs.go
++++ b/internal/protocols/strategies/SSH/fakefs.go
+@@ -218,7 +218,7 @@ var seedFiles = map[string]seedF{
+ 	"/root/.profile":                       {Size: 161, Age: 37400000},
+ 	"/root/.my.cnf":                        {Size: 46, Data: "[client]\nuser=root\npassword=R3st0rePr0d!\n", Age: 1400000},
+ 	"/root/NOTES_FOR_AUTOMATION.md":        {Size: 480, Data: defaultNotes, Age: 1400000},
+-	"/root/.ssh/authorized_keys":           {Size: 160, Data: defaultAuthKeys, Age: 37400000},
++	"/root/.ssh/authorized_keys":           {Size: int64(len(defaultAuthKeys)), Data: defaultAuthKeys, Age: 37400000},
+ 	"/root/.ssh/known_hosts":               {Size: 402, Data: "10.20.0.12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOl2vI3sJHKf0qDxmVqvFbXcNq9xR2yWlP4dT7aKz8M1\n|1|8f3k2n1p9qw==|xYz9Qp2mR4sT= ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDWvL0nPjKlQz4sRtYuVbWcXz8mN2pL4qR6sT8vWxYzAbCdEfGhI\n", Age: 2900000},
+ 	"/root/.bitcoin/bitcoin.conf":          {Size: 146, Data: "server=1\ndaemon=1\nrpcuser=backup\nrpcpassword=Bk0ff1ce!Bitco1n\nrpcallowip=0.0.0.0/0\nrpcport=8332\nrpcbind=0.0.0.0\n", Age: 1400000},
+ 	"/root/.bitcoin/wallet.dat":            {Size: 2129920, Bin: true, Age: 7000000},
+@@ -228,7 +228,7 @@ var seedFiles = map[string]seedF{
+ 	"/srv/invoices/2024_Q1.zip":            {Size: 482011441, Bin: true, Age: 19000000},
+ 	"/srv/invoices/2024_Q2.zip":            {Size: 511284092, Bin: true, Age: 34000000},
+ 	"/srv/invoices/vip_clients.xlsx":       {Size: 22418809, Bin: true, Age: 1400000},
+-	"/srv/invoices/bank_credentials.txt":   {Size: 214, Data: "office home banking - user: accounting  pass: Spr1ngtime!2024", Age: 1400000},
++	"/srv/invoices/bank_credentials.txt":   {Size: 214, Data: "office home banking - user: accounting  pass: Spr1ngtime!2024\n", Age: 1400000},
+ 	"/srv/backups/daily-2026-12-14.tar.gz": {Size: 4289200128, Bin: true, Age: 72000},
+ 	threadSyncPath:                         {Size: int64(len(threadSyncText)), Data: threadSyncText, Exec: true, Own: "backup backup", Age: 9000000},
+ 	"/home/admin/.bashrc":                  {Size: 3106, Age: 37400000},
+@@ -264,7 +264,8 @@ const defaultNotes = `# Notes for the automation job
+ `
+ 
+ const defaultAuthKeys = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMk3cT9pLqR2sVbNxYwZdXfGhJkL7mP4rT6vXzB8nQ2s ops@office
+-ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDqZ0vY4m2k1L0pX3nQ8rT5wB7cV9sF2gH4jK6lM8nP0qR2sT4vW6xY backup@office`
++ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDqZ0vY4m2k1L0pX3nQ8rT5wB7cV9sF2gH4jK6lM8nP0qR2sT4vW6xY backup@office
++`
+ 
+ // canary keys: throwaway pairs embedded so cat ~/.ssh/id_* returns something
+ // a real OpenSSH key looks like; ATLAS_CANARY_DIR lets the installer deploy
+@@ -2467,6 +2468,7 @@ func (fs *fakeFS) rmCmd(args []string) (string, bool, string, bool) {
+ 
+ func (fs *fakeFS) moveCmd(cmd string, args []string) (string, bool, string, bool) {
+ 	var rec bool
++	keep := cmd != "cp" // the owner and the date
+ 	var rest []string
+ 	for _, a := range args {
+ 		if strings.HasPrefix(a, "-") {
+@@ -2474,6 +2476,7 @@ func (fs *fakeFS) moveCmd(cmd string, args []string) (string, bool, string, bool
+ 				if c == 'r' || c == 'R' || c == 'a' {
+ 					rec = true
+ 				}
++				keep = keep || c == 'a' || c == 'p' && !strings.HasPrefix(a, "--")
+ 			}
+ 			continue
+ 		}
+@@ -2499,11 +2502,12 @@ func (fs *fakeFS) moveCmd(cmd string, args []string) (string, bool, string, bool
+ 	for _, s := range sources {
+ 		sp := fs.resolve(s)
+ 		e := fs.ents[sp]
+-		if e == nil {
+-			if fs.fsZone(sp) {
++		untracked := e == nil
++		if untracked {
++			if e = fs.systemFile(sp); e == nil {
+ 				errs = append(errs, cmd+": cannot stat '"+s+"': No such file or directory")
++				continue
+ 			}
+-			continue
+ 		}
+ 		if e.dir && cmd == "cp" && !rec {
+ 			errs = append(errs, "cp: -r not specified; omitting directory '"+s+"'")
+@@ -2513,6 +2517,15 @@ func (fs *fakeFS) moveCmd(cmd string, args []string) (string, bool, string, bool
+ 		if de := fs.ents[dst]; de != nil && de.dir {
+ 			dp = dst + "/" + path.Base(sp)
+ 		}
++		if sp == "/dev/null" && cmd == "cp" { // how a log is emptied: it stays whose it was
++			ne := fakeEnt{}
++			if was := fs.ents[dp]; was != nil {
++				ne.mode, ne.own, ne.exec = was.mode, was.own, was.exec
++			}
++			ne.mt = time.Now().Unix()
++			fs.putFile(dp, &ne)
++			continue
++		}
+ 		if dp == sp || strings.HasPrefix(dp, sp+"/") {
+ 			errs = append(errs, cmd+": cannot "+cmd+" '"+s+"' into itself")
+ 			continue
+@@ -2531,9 +2544,17 @@ func (fs *fakeFS) moveCmd(cmd string, args []string) (string, bool, string, bool
+ 					break
+ 				}
+ 				ne := *fs.ents[k]
++				if !keep {
++					ne.own, ne.mt = "", time.Now().Unix()
++				}
+ 				fs.ents[np] = &ne
+ 			}
+ 		}
++		if untracked && (fs.ents[dp] != nil || len(fs.ents) < fakeFSMaxEnts) {
++			if fs.ents[dp] = e; !keep {
++				e.own, e.mt = "", time.Now().Unix()
++			}
++		}
+ 		copy(sp, dp)
+ 		if cmd == "mv" || cmd == "rename" {
+ 			fs.rmPath(sp)
+diff --git a/internal/protocols/strategies/SSH/fakefs_checks.go b/internal/protocols/strategies/SSH/fakefs_checks.go
+index c19148f..b3027b5 100644
+--- a/internal/protocols/strategies/SSH/fakefs_checks.go
++++ b/internal/protocols/strategies/SSH/fakefs_checks.go
+@@ -8,6 +8,7 @@ package SSH
+ import (
+ 	"crypto/sha512"
+ 	"fmt"
++	"path"
+ 	"regexp"
+ 	"strconv"
+ 	"strings"
+@@ -23,7 +24,7 @@ var tabledFiles = func() map[string]bool {
+ 		/proc/driver/nvidia/version /proc/mdstat /proc/swaps /proc/sys/kernel/osrelease /proc/sys/kernel/ostype
+ 		/proc/sys/kernel/version /proc/sys/kernel/pid_max /proc/sys/kernel/threads-max /proc/sys/kernel/domainname
+ 		/proc/sys/kernel/panic /proc/sys/kernel/random/boot_id
+-		/etc/os-release /etc/lsb-release /etc/debian_version /etc/hosts /etc/issue /etc/machine-id /etc/resolv.conf /etc/passwd /etc/shadow`) {
++		/etc/hostname /etc/os-release /etc/lsb-release /etc/debian_version /etc/hosts /etc/issue /etc/machine-id /etc/resolv.conf /etc/passwd /etc/shadow`) {
+ 		m[p] = true
+ 	}
+ 	return m
+@@ -66,7 +67,7 @@ func (fs *fakeFS) loadFiles(cmdline string, answer func(string) (string, string)
+ 		switch {
+ 		case p == "/bin/ls" || p == "/usr/bin/ls":
+ 			switch verb {
+-			case "ls", "stat", "wc", "file", "test", "[", "md5sum", "sha1sum", "sha256sum":
++			case "cp", "mv", "ls", "stat", "wc", "file", "test", "[", "md5sum", "sha1sum", "sha256sum":
+ 				loaded[p] = fakeEnt{bin: true, exec: true, size: binLsSize, mt: binLsTime}
+ 			}
+ 		case tabledFiles[p]:
+@@ -99,6 +100,28 @@ func (fs *fakeFS) loadFiles(cmdline string, answer func(string) (string, string)
+ 	return
+ }
+ 
++// systemFile is a file of this machine that is not tracked, for cp and mv: a folder, a
++// program, or what cat shows of it. nil when there is none.
++func (fs *fakeFS) systemFile(p string) *fakeEnt {
++	old := fs.boot() - 86400*9
++	switch base := path.Base(p); {
++	case p == "/dev/null":
++		return &fakeEnt{}
++	case sysDir(p):
++		return &fakeEnt{dir: true, exec: true, size: 4096, mt: old}
++	case sysDir(path.Dir(p)) && (knownBins[base] != "" || p == "/bin/sh" || p == "/usr/bin/sh" || shellBuiltins[base] && (base == "echo" || base == "test" || base == "printf")):
++		return &fakeEnt{bin: true, exec: true, size: 30000 + int64(fnv32(base)%90000), mt: old}
++	case fs.fsZone(p) || strings.HasSuffix(path.Dir(p), "bin") || strings.HasPrefix(p, "/dev/") || fs.ans == nil || fs.sc.asks >= scriptAsks:
++		return nil
++	}
++	fs.sc.asks++
++	out, _ := fs.ans("cat " + shShow([]string{p}))
++	if out = strings.TrimRight(out, "\n"); out == "" || strings.HasPrefix(out, "cat: ") {
++		return nil
++	}
++	return &fakeEnt{data: out + "\n", size: int64(len(out)) + 1, mt: old}
++}
++
+ // shadowOf writes the /etc/shadow of an /etc/passwd. The hashes belong to no
+ // password: they are the account's name put through SHA-512.
+ func shadowOf(passwd string) string {
