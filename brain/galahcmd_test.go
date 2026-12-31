@@ -7,11 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func galahPost(ip, path, body string) string {
 	var e galahLine
-	e.EventTime, e.SrcIP, e.Msg = "2026-12-31T10:00:00Z", ip, "successfulResponse"
+	e.EventTime, e.SrcIP, e.Msg = "2026-12-31 05:40:31.326612483 +0100 CET m=+27560.796501266", ip, "successfulResponse"
 	e.Request.Method, e.Request.Request, e.Request.Body = "POST", path, body
 	raw, _ := json.Marshal(e)
 	return string(raw)
@@ -118,7 +119,20 @@ func TestOldGalahAddresses(t *testing.T) {
 	}
 	b.oldURLs()
 	k := b.S.URLInfo["http://94.102.61.22/u.x86"]
-	if len(b.S.URLInfo) != 1 || k == nil || k.First != "2026-12-31T10:00:00Z" {
+	if len(b.S.URLInfo) != 1 || k == nil || k.First != "2026-12-31T04:40:31Z" {
 		t.Fatalf("got %+v", b.S.URLInfo)
+	}
+}
+
+// Galah writes the time as Go prints it, clock reading included.
+func TestGalahTime(t *testing.T) {
+	want := time.Date(2026, 12, 31, 4, 40, 31, 0, time.UTC)
+	for _, s := range []string{"2026-12-31 05:40:31.326612483 +0100 CET m=+27560.796501266", "2026-12-31 04:40:31 +0000 UTC", "2026-12-31 06:40:31.3 +0200 +0200 m=+1.5", "2026-12-31T04:40:31Z", "2026-12-31T05:40:31.3+01:00"} {
+		if at, err := galahTime(s); err != nil || !at.Truncate(time.Second).Equal(want) {
+			t.Errorf("%s: %v %v", s, at, err)
+		}
+	}
+	if _, err := galahTime("t"); err == nil {
+		t.Error("no time taken for one")
 	}
 }
