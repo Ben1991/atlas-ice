@@ -183,9 +183,9 @@ func TestLabBriefIsQuick(t *testing.T) {
 		}
 		b.lab.Finds = append(b.lab.Finds, &labFind{ID: fmt.Sprint(i), Trap: "ssh", IP: fmt.Sprintf("198.51.100.%d", i), T: "2026-12-22T10:00:00Z", Steps: steps})
 	}
-	b.labView()
+	b.labAttacks()
 	start := time.Now()
-	b.labView()
+	b.labAttacks()
 	if d := time.Since(start); d > 300*time.Millisecond {
 		t.Errorf("the second look took %s", d)
 	}

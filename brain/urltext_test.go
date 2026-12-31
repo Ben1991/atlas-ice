@@ -94,7 +94,7 @@ func TestLabLeavesOutPlainText(t *testing.T) {
 			t.Errorf("%s can be reported: %v %v", u, n.canSend(u, now), n.canShoot(u, now))
 		}
 	}
-	if v, st := b.downViews(now); len(v) != 1 || v[0].URL != miner || st.Waiting != 1 {
+	if v, st := b.downViews(now); len(v) != 1 || v[0].URL != miner || st.Decide != 1 {
 		t.Errorf("the lab offers %+v %+v", v, st)
 	}
 	why := map[string]string{}

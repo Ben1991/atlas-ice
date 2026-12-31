@@ -95,6 +95,17 @@ func galahURLs(text string) map[string]urlNote {
 	return found
 }
 
+// galahTime reads the time of a line: Galah writes it as Go prints it, with the
+// reading of the clock after it.
+func galahTime(s string) (time.Time, error) {
+	if at, err := time.Parse(time.RFC3339, s); err == nil {
+		return at, nil
+	}
+	s, _, _ = strings.Cut(s, " m=")
+	f := strings.Fields(s) // day, hour, offset, and a zone name that adds nothing
+	return time.Parse("2006-01-02 15:04:05 -0700", strings.Join(f[:min(3, len(f))], " "))
+}
+
 // oldGalah hands over the commands in the logs still on disk.
 func (b *brain) oldGalah(see func(at time.Time, ip, text string)) {
 	files, _ := filepath.Glob(b.cfg.GalahLog + "*")
@@ -107,7 +118,7 @@ func (b *brain) oldGalah(see func(at time.Time, ip, text string)) {
 			}
 			path, _, _ := strings.Cut(e.Request.Request, " ")
 			text := galahText(path, e.Request.Body)
-			if at, err := time.Parse(time.RFC3339, e.EventTime); err == nil && clean(e.SrcIP) != "" && galahCommand(text) != "" {
+			if at, err := galahTime(e.EventTime); err == nil && clean(e.SrcIP) != "" && galahCommand(text) != "" {
 				see(at, clean(e.SrcIP), text)
 			}
 		})

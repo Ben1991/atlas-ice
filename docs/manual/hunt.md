@@ -76,28 +76,41 @@ Linked attackers form a **family** with a generated name, such as *Rusty Hydra*.
 
 ## Lab
 
-**Lab** at the top of the dashboard opens `/atlas-ice/lab`, a private page with one job: take the addresses attackers download their malware from, report them, and see whether they go dark.
+**Lab** at the top of the dashboard opens `/atlas-ice/lab`, a private page with one job: take the addresses attackers download their malware from, report them, and see whether they go offline.
 
-![The lab: the addresses to report, the one you are looking at with the command it came in, and how long each reported address stayed online](../images/lab.png)
+![The lab: the three groups, the address you are looking at with the command it came in, and how long each reported address stayed online](../images/lab.png)
 
-1. **To report.** One row for each address, not for each attacker. The ones [URLhaus](https://urlhaus.abuse.ch) does not know come first. *Left out* holds what needs nothing from you: too old, already offline, already told to the provider, set aside or archived by you. An address is not offered at all when the script only reads words from it, or when its line is switched off: the attacker's dossier still shows it, and says why. If URLhaus lists it, it comes back. Scripts often leave a hole in the address, such as `/bins/$A`, and fill it with the kind of processor: the lab reads the values from the script, without running it, and gives you every complete address. When the script works the value out by itself, the address stays incomplete: the dossier shows it, and nobody can report it.
-2. **Target.** The command with the address marked, why it matters, what URLhaus knows, and who to tell: the three services of the **triple shot**, the hosting provider or, when it looks like a hacked website, its owner. When attackers hid the address under Base64, Hex, URL encoding or Gzip, **Decrypt** takes the layers off one by one.
-3. **Takedowns.** What you reported, from the day it was found to the day URLhaus saw it offline. With five reports or more it becomes a chart. After a week still online, it suggests a reminder. **Archive here** takes away a report that was wrong or leads nowhere: it moves to *Left out*, it is no longer checked by itself, its bounty is no longer in play, and the XP you already earned stays. It changes only your list. Nothing is withdrawn from URLhaus, Spamhaus or Netcraft: for that, write to them. **Follow it again** brings it back.
-4. **Known attacks.** The attacks you named in earlier versions, still counted when they come back.
+Every address is in one of three groups, and the numbers at the top are the lengths of their lists. Press one to see its list.
+
+1. **To decide.** Attackers used these lately, and nobody took care of them. Report them or set them aside. The ones [URLhaus](https://urlhaus.abuse.ch) does not know come first.
+2. **Waiting for an answer.** You reported these, and URLhaus has not seen them go offline yet. You can tell another service too, or just wait. *Used again by attackers* means that URLhaus had seen the address offline and an attacker used it again since: the next check says whether it is back.
+3. **Closed.** Nothing left to do: offline, too old, already told to the provider by somebody else, set aside, or archived by you. An old address comes back by itself when attackers use it again.
+
+Addresses on the same server stay together in the list.
+
+**This address** shows the command with the address marked, why it matters, what URLhaus knows, and who to tell: three services, the hosting provider or, when it looks like a hacked website, its owner. When attackers hid the address under Base64, Hex, URL encoding or Gzip, **Decrypt** takes the layers off one by one. When the name belongs to a known company (file storage, a rented server, a tunnel, a free name) the lab says which one.
+
+**Your reports** is the history of what you reported, from the day each address was found to the day URLhaus saw it offline. With five reports or more it becomes a chart. After a week still online, it suggests a reminder to the provider. **Archive here** takes away a report that was wrong or leads nowhere: it moves to *Closed*, it is no longer checked by itself, it can no longer earn points, and the XP you already earned stays. It changes only your list. Nothing is withdrawn from URLhaus, Spamhaus or Netcraft: for that, write to them. **Follow it again** brings it back.
+
+An address is not offered at all when the script only reads words from it, or when its line is switched off: the attacker's dossier still shows it, and says why. If URLhaus lists it, it comes back. Scripts often leave a hole in the address, such as `/bins/$A`, and fill it with the kind of processor: the lab reads the values from the script, without running it, and gives you every complete address. When the script works the value out by itself, the address stays incomplete: the dossier shows it, and nobody can report it.
 
 **Bounties.** Every address has one, and it adds up in the open:
 
 | What | XP |
 |------|----|
-| It was caught in your traps | 50 |
+| Your traps found it | 50 |
 | Each further attacker who used it | 5, up to 50 |
 | The script runs the file | 20 |
 | The address was hidden under encoding | 20 |
 | URLhaus did not know it | 30 |
 
-The bounty is locked in when you report the address to one of the three services, or write to its provider. It is paid once, and only when URLhaus sees the address offline after having seen it work since your report. Then the server on the page goes dark, floor by floor: **Flatline**. If it happened while you were away, the lab shows it when you come back. Making up your mind pays 5 XP whether you report an address or set it aside, once for each address: sending more is never worth more.
+The points are set when you report the address to one of the three services, or write to its provider. You earn them once, and only when URLhaus sees the address offline after having seen it online since your report. Then the server on the page switches off, floor by floor. If it happened while you were away, the lab shows it when you come back.
 
-**Triple shot.** An address can be reported to up to three services, one click each, and each of them protects different people:
+A server that goes offline right after your report may pay nothing: if nobody saw it online after the report, there is no proof that the report did it. With the automatic check on, the lab asks URLhaus early, so this happens less.
+
+Making up your mind pays 5 XP whether you report an address or set it aside, once for each address: sending more is never worth more.
+
+**Three services.** An address can be reported to up to three services, one click each, and each of them protects different people:
 
 | Service | Needs | What it gets |
 |---------|-------|--------------|
@@ -105,17 +118,34 @@ The bounty is locked in when you report the address to one of the three services
 | [Spamhaus](https://submit.spamhaus.org) | `SPAMHAUS_KEY`, free at auth.spamhaus.org | the server's IP address as an attack, and a short text written by the brain with the full address. It has no category for malware links, so a server with a name cannot go |
 | [Netcraft](https://report.netcraft.com) | `NETCRAFT_EMAIL`, your email: it takes no anonymous reports | the address, the same text, and your email, where it answers |
 
-*What goes out* shows the exact text before you press: how many attackers, which days, whether the script runs the file. It quotes nothing they typed and names no machine of yours. A service counts as hit only when it accepted the report. When every service that takes the address knows it the target is **locked on**: there are no points for that, because points for sending would reward sending rubbish. An address URLhaus lists already can still go to the other two while it is online. **Check again** also asks Spamhaus and Netcraft what they made of your report. At most 50 a day go to each.
+*What goes out* shows the exact text before you press: how many attackers, which days, whether the script runs the file. It quotes nothing they typed and names no machine of yours. An address URLhaus lists already can still go to the other two while it is online, unless its provider was told already. When every service that takes the address knows it, the page says **All told**: there are no points for that, because points for sending would reward sending rubbish.
+
+Sending is not the same as being believed, so each service shows its real answer:
+
+| Answer | What it means |
+|--------|---------------|
+| **Sent** | It has the report. No answer yet |
+| **Accepted** | URLhaus or Spamhaus lists it now, or Netcraft found it malicious |
+| **Found nothing** | It looked and saw no threat, so it blocks nothing |
+| **Knew it** | Somebody had told it before you |
+
+**Check again** also asks Spamhaus and Netcraft for their answer. At most 50 a day go to each.
 
 **Sending.** Right before every report to URLhaus the brain asks it again. If somebody listed the address in the meantime no duplicate goes out, and if URLhaus does not answer nothing is sent. Only addresses an attacker used in the last 48 hours can go: URLhaus takes only what still works, and may close the account of who keeps sending the rest. The same rules hold for the dossier. Mails to providers and owners are only written for you: you read them and send them yourself.
 
-**Automatic check** is off until you turn it on. Then the brain asks URLhaus by itself about new addresses, and once a day about the ones you reported, 30 questions a day at most. It never sends a report.
+**Automatic check** is off until you turn it on. Then the brain asks URLhaus by itself, 30 questions a day at most:
 
-**What the numbers mean.** Online and offline are what URLhaus says: nothing here ever opens those addresses. *Offline after the report* counts only the addresses you reported that were still seen working afterwards. It is a clue that the report helped, not proof. *Probably a hacked site* is a guess from the folder the file is in.
+- about new addresses;
+- about each report: one hour after it, then every 6 hours for three days, then once a day until it is offline;
+- about an address that was offline, or left to its provider, when attackers use it again. One left to its provider is also asked once a week.
+
+It never sends a report.
+
+**What the numbers mean.** Online and offline are what URLhaus says: nothing here ever opens those addresses. *Offline after your report* counts only the addresses you reported that were still seen working afterwards. It is a clue that the report helped, not proof. *Probably a hacked website* is a guess from the folder the file is in.
 
 **Finding the provider** happens only on your click. For an IP address the public registries answer; a name has to be looked up first, and whoever runs it may notice.
 
-The page needs `URLHAUS_KEY` to check addresses and to know when one goes dark. It bans nobody, runs nothing and never appears on the public page. The addresses are kept with the rest of the state in `/var/lib/atlas-ice/state.json`; the attacks collected by earlier versions stay in `/var/lib/atlas-ice/lab.json`.
+The page needs `URLHAUS_KEY` to check addresses and to know when one goes offline. It bans nobody, runs nothing and never appears on the public page. The addresses are kept with the rest of the state in `/var/lib/atlas-ice/state.json`; the attacks collected by earlier versions stay in `/var/lib/atlas-ice/lab.json`.
 
 ## Weekly report
 

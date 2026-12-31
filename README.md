@@ -156,7 +156,7 @@ Want to show it off? The [public page](docs/manual/dashboard.md#public-showcase)
   1. URLHAUS    2. SPAMHAUS    3. NETCRAFT
        └──────────────┼──────────────┘
                       ▼
-               ► LOCKED ON ◄
+               ► ALL TOLD ◄
 
   __/\____/\____/\_________________________
              server offline
@@ -171,7 +171,7 @@ Want to show it off? The [public page](docs/manual/dashboard.md#public-showcase)
 
 The Lab sends nothing without your click, and never opens those addresses itself. Reports to AbuseIPDB can be automatic, if you want. CrowdSec shares what it bans with its community.
 
-![The lab: the addresses to report, the one you are looking at with the command it came in, and how long each reported address stayed online](docs/images/lab.png)
+![The lab: the three groups, the address you are looking at with the command it came in, and how long each reported address stayed online](docs/images/lab.png)
 
 <br>
 
