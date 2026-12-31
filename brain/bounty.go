@@ -103,7 +103,7 @@ func (b *brain) bountyPay(u string, n *urlNote) {
 	n.Paid = time.Now().UTC().Format(time.RFC3339)
 	won := bountySum(n.Prize)
 	b.game().DownXP += won
-	b.labToast("Flatline", "A server you reported went dark, says URLhaus.")
+	b.labToast("Server offline", "A server you reported is offline, says URLhaus.")
 	b.addXP("bonus", won)
 }
 

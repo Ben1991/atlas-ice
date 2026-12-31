@@ -14,8 +14,15 @@ import (
 
 const labBodyMax = 16 << 10
 
-// labView is what the page shows. The shapes stay out: they are only for comparing.
+// labView is what the page shows.
 func (b *brain) labView() map[string]any {
+	urls, stats := b.downViews(time.Now())
+	return map[string]any{"urls": urls, "stats": stats, "auto": b.downAutoView(), "broken": b.labBroken}
+}
+
+// labAttacks is what the lab collected about whole attacks: the page does not show
+// it. The shapes stay out: they are only for comparing.
+func (b *brain) labAttacks() map[string]any {
 	type find struct {
 		*labFind
 		Shapes   any        `json:"shapes,omitempty"` // hides the field of labFind
@@ -45,8 +52,7 @@ func (b *brain) labView() map[string]any {
 	if links == nil {
 		links = []labLink{}
 	}
-	urls, stats := b.downViews(time.Now())
-	return map[string]any{"urls": urls, "stats": stats, "auto": b.downAutoView(), "cases": b.labCases(), "servers": b.labServers(), "finds": finds, "strains": strains, "links": links, "techs": labTechs,
+	return map[string]any{"cases": b.labCases(), "servers": b.labServers(), "finds": finds, "strains": strains, "links": links, "techs": labTechs,
 		"dropped": b.lab.Dropped[time.Now().UTC().Format("2006-01-02")], "broken": b.labBroken}
 }
 
@@ -124,12 +130,16 @@ func (b *brain) labRoutes(mux *http.ServeMux, auth func(http.HandlerFunc) http.H
 			return json.RawMessage(j), err
 		})
 	}
-	mux.HandleFunc("/api/lab", auth(func(w http.ResponseWriter, r *http.Request) {
-		b.mu.Lock()
-		j, _ := json.Marshal(b.labView())
-		b.mu.Unlock()
-		say(w, http.StatusOK, j)
-	}))
+	get := func(view func() map[string]any) http.HandlerFunc {
+		return auth(func(w http.ResponseWriter, r *http.Request) {
+			b.mu.Lock()
+			j, _ := json.Marshal(view())
+			b.mu.Unlock()
+			say(w, http.StatusOK, j)
+		})
+	}
+	mux.HandleFunc("/api/lab", get(b.labView))
+	mux.HandleFunc("/api/lab/attacks", get(b.labAttacks))
 	// one address of the queue: every answer is the address as it is now
 	mux.HandleFunc("/api/lab/check", postFree(func(ctx context.Context, q body) (any, error) {
 		if _, err := b.downOne(q.URL); err != nil {

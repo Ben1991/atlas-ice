@@ -65,7 +65,6 @@ Everything else is there because it is interesting, or fun.
 | **Boss** | A real person typing in the fake shell, not a program |
 | **Crack** | A wrong answer from the fake shell, one a real server would not give |
 | **Bounty**, **XP**, **levels** | Points. They are a game and change nothing in your protection |
-| **Flatline** | A malware server you reported went offline |
 | **Black ICE** | In ICE City, the red wall. Blocked addresses are outside it |
 | **The brain** | The program that collects the data, asks for the bans and shows the pages |
 

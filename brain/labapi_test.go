@@ -28,17 +28,17 @@ func labAPIBrain(t *testing.T) (*brain, http.Handler) {
 
 func TestLabAPI(t *testing.T) {
 	b, h := labAPIBrain(t)
-	for _, p := range []string{"/api/lab", "/api/lab/name", "/api/lab/dismiss", "/api/lab/undo", "/api/lab/strain", "/api/lab/decode", "/api/lab/pair", "/api/lab/trace"} {
+	for _, p := range []string{"/api/lab", "/api/lab/attacks", "/api/lab/name", "/api/lab/dismiss", "/api/lab/undo", "/api/lab/strain", "/api/lab/decode", "/api/lab/pair", "/api/lab/trace"} {
 		if w := do(h, "GET", p, ""); w.Code != 401 {
 			t.Errorf("%s without a password: %d", p, w.Code)
 		}
 	}
-	for _, p := range []string{"/public/lab", "/public/lab.html", "/public/api/lab", "/public/api/lab/decode", "/public/api/lab/trace", "/public/api/lab/pair", "/public/api/lab/name"} {
+	for _, p := range []string{"/public/lab", "/public/lab.html", "/public/api/lab", "/public/api/lab/attacks", "/public/api/lab/decode", "/public/api/lab/trace", "/public/api/lab/pair", "/public/api/lab/name"} {
 		if w := do(h, "GET", p, ""); w.Code != 404 {
 			t.Errorf("%s: %d", p, w.Code)
 		}
 	}
-	w := do(h, "GET", "/api/lab", basicPW)
+	w := do(h, "GET", "/api/lab/attacks", basicPW)
 	if w.Code != 200 || w.Header().Get("cache-control") != "no-store" || !strings.Contains(w.Body.String(), "Downloads a program.") || strings.Contains(w.Body.String(), "shapes") {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -86,7 +86,7 @@ func TestLabAPIDiff(t *testing.T) {
 			Diff     []labLine
 		}
 	}
-	json.Unmarshal(do(h, "GET", "/api/lab", basicPW).Body.Bytes(), &got)
+	json.Unmarshal(do(h, "GET", "/api/lab/attacks", basicPW).Body.Bytes(), &got)
 	if len(got.Finds) != 1 || got.Finds[0].NearName != "Tin Oracle" {
 		t.Fatalf("%+v", got)
 	}
@@ -145,7 +145,7 @@ func TestLabTraceAPI(t *testing.T) {
 	if w := labPost(h, "/api/lab/name", `{"ids":["a"],"name":"Night Kiln"}`, true); w.Code != 200 {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	if s := do(h, "GET", "/api/lab", basicPW).Body.String(); !strings.Contains(s, `"frag":"c4d91a"`) || !strings.Contains(s, "Night Kiln") {
+	if s := do(h, "GET", "/api/lab/attacks", basicPW).Body.String(); !strings.Contains(s, `"frag":"c4d91a"`) || !strings.Contains(s, "Night Kiln") {
 		t.Errorf("%s", s)
 	}
 	if raw, _ := os.ReadFile(b.labFile()); !strings.Contains(string(raw), "Night Kiln") {

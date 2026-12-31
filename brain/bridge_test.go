@@ -58,7 +58,7 @@ func TestBridgeOnAFreshNode(t *testing.T) {
 
 func TestReadTokenScope(t *testing.T) {
 	_, h := bridgeBrain(t)
-	for _, p := range []string{"/", "/api/state", "/api/timelapse", "/api/history", "/api/settings", "/api/weekly", "/api/events", "/api/dossier?ip=198.51.100.4", "/api/machine", "/api/lab"} {
+	for _, p := range []string{"/", "/api/state", "/api/timelapse", "/api/history", "/api/settings", "/api/weekly", "/api/events", "/api/dossier?ip=198.51.100.4", "/api/machine", "/api/lab", "/api/lab/attacks"} {
 		if w := do(h, "GET", p, "Bearer "+readTok); w.Code != 401 {
 			t.Errorf("the token opens %s: %d", p, w.Code)
 		}
