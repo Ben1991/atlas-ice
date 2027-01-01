@@ -12,17 +12,20 @@ for u in atlas-ice-settings.path atlas-ice-kick.path atlas-ice-update.timer atla
 done
 # stop removes the tagged NAT rules via ExecStop; drop any applied by hand too
 [ -x /opt/atlas-ice/current/scripts/atlas-ice-redirect.sh ] && bash /opt/atlas-ice/current/scripts/atlas-ice-redirect.sh remove >/dev/null 2>&1 || true
-rm -f /etc/systemd/system/atlas-ice-*.service /etc/systemd/system/atlas-ice-*.timer /etc/systemd/system/atlas-ice-*.path
+rm -f /etc/systemd/system/atlas-ice-*.service /etc/systemd/system/atlas-ice-*.timer /etc/systemd/system/atlas-ice-*.path /etc/systemd/system/ollama.service.d/atlas-ice.conf
+rmdir /etc/systemd/system/ollama.service.d 2>/dev/null || true
 systemctl daemon-reload
 
 if [ -n "$DOMAIN" ] && [ -f "/var/www/vhosts/system/$DOMAIN/conf/vhost_nginx.conf" ]; then
   sed -i '/# BEGIN ATLAS-ICE/,/# END ATLAS-ICE/d' "/var/www/vhosts/system/$DOMAIN/conf/vhost_nginx.conf"
+  rm -f "/var/www/vhosts/system/$DOMAIN/conf/vhost_nginx.conf.atlas-ice.bak"
   /usr/local/psa/admin/sbin/httpdmng --reconfigure-domain "$DOMAIN" >/dev/null 2>&1 || true
 fi
 
 for d in ${BAITD//,/ }; do
   NG="/var/www/vhosts/system/$d/conf/vhost_nginx.conf"
   [ -f "$NG" ] && sed -i '/# BEGIN ATLAS-ICE-BAIT/,/# END ATLAS-ICE-BAIT/d' "$NG"
+  rm -f "$NG.atlas-ice.bak" "$NG.atlas-ice-bait.bak"
   /usr/local/psa/admin/sbin/httpdmng --reconfigure-domain "$d" >/dev/null 2>&1 || true
 done
 
@@ -36,7 +39,7 @@ if command -v cscli >/dev/null; then
   systemctl reload-or-restart crowdsec >/dev/null 2>&1 || true
 fi
 
-rm -rf /opt/atlas-ice /etc/atlas-ice /usr/local/bin/atlas-ice /usr/local/bin/atlas-ice-galah /usr/local/bin/atlas-ice-gopot /etc/logrotate.d/atlas-ice /etc/tmpfiles.d/atlas-ice.conf
+rm -rf /opt/atlas-ice /etc/atlas-ice /usr/local/bin/atlas-ice /usr/local/bin/atlas-ice-galah /usr/local/bin/atlas-ice-gopot /etc/logrotate.d/atlas-ice /etc/tmpfiles.d/atlas-ice.conf /run/atlas-ice-wall
 if [ "$PURGE" -eq 1 ]; then
   rm -rf /var/log/atlas-ice /var/lib/atlas-ice /var/lib/atlas-ice-perimeter
   userdel atlas-ice >/dev/null 2>&1 || true

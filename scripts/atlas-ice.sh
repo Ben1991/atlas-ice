@@ -3,12 +3,21 @@
 set -uo pipefail
 PREFIX=/opt/atlas-ice
 UNITS=(atlas-ice-tarpit atlas-ice-shell atlas-ice-brain atlas-ice-lures)
+OPTIONAL_UNITS=(atlas-ice-galah atlas-ice-gopot atlas-ice-redirect)
 need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run with sudo."; exit 1; }; }
 
 case "${1:-help}" in
   status)
     echo "ATLAS//ICE $(cat $PREFIX/current/VERSION 2>/dev/null || echo '?')"
-    for u in "${UNITS[@]}" crowdsec crowdsec-firewall-bouncer; do
+    for u in "${UNITS[@]}"; do
+      printf '  %-28s %s\n' "$u" "$(systemctl is-active "$u")"
+    done
+    for u in "${OPTIONAL_UNITS[@]}"; do
+      if systemctl is-enabled --quiet "$u" 2>/dev/null || systemctl is-active --quiet "$u" 2>/dev/null; then
+        printf '  %-28s %s\n' "$u" "$(systemctl is-active "$u")"
+      fi
+    done
+    for u in crowdsec crowdsec-firewall-bouncer; do
       printf '  %-28s %s\n' "$u" "$(systemctl is-active "$u")"
     done
     printf '  %-28s %s\n' "auto-update" "$(systemctl is-enabled atlas-ice-update.timer 2>/dev/null)"
@@ -22,7 +31,11 @@ case "${1:-help}" in
   bans)
     need_root; cscli decisions list ;;
   restart)
-    need_root; for u in "${UNITS[@]}"; do systemctl is-enabled --quiet "$u" && systemctl restart "$u"; done ;;
+    need_root; rc=0
+    for u in "${UNITS[@]}" "${OPTIONAL_UNITS[@]}"; do
+      if systemctl is-enabled --quiet "$u" 2>/dev/null; then systemctl restart "$u" || rc=1; fi
+    done
+    exit "$rc" ;;
   update)
     need_root; "$PREFIX/current/scripts/update.sh" --force ;;
   reconfigure)

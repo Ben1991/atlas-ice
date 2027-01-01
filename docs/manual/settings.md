@@ -23,7 +23,9 @@ sudo atlas-ice reconfigure
 sudo atlas-ice uninstall [--purge]
 ```
 
-Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` after editing it.
+Settings live in `/etc/atlas-ice/atlas-ice.env`. After editing the file, run `sudo atlas-ice reconfigure`: it asks the setup questions again with your new values already filled in, so you can press Enter through them.
+
+These only need `sudo atlas-ice restart`: `TARPIT_STEPS`, `QUICKSAND`, `NODE_NAME`, `DASH_LAN`, `PUBLIC_PAGE`, `HUMAN_BAN`, `SESSION_IDLE_MIN`, `SIEM_EXPORT`, `BAN_DURATION`. `ALLOWLIST` needs nothing: it is read again every 5 minutes.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
@@ -40,7 +42,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `HOME_LAT` / `HOME_LON` | `43.46` / `11.88` | where your server sits on the globe |
 | `AUTO_UPDATE` | `true` | daily update check |
 | `PERIMETER` | `true` | read the security logs of the real systems for the Perimeter deck |
-| `LURES` | all | decoys to run: `maze,wp,bait,es,eth,redis,telnet,mcp,ollama,vector,agentbait,docker,weblogic,pulsar,btc,smtp,pop3,imap,ftp,adb` |
+| `LURES` | all | decoys to run: `maze,wp,bait,es,eth,redis,telnet,mcp,ollama,vector,agentbait,docker,weblogic,pulsar,btc,smtp,pop3,imap,ftp,adb`. If another service is using a decoy's port, that decoy is left out and tried again at the next update or reconfigure |
 | `LURE_BAN` | `true` | ban bots that take the strongest baits |
 | `BAIT_DOMAINS` | none | Plesk websites that get the bait files |
 | `LURE_HTTP_PORT`, `LURE_ES_PORT`, `LURE_ETH_PORT`, `LURE_REDIS_PORT`, `TELNET_PORT`, `MCP_PORT`, `LURE_OLLAMA_PORT`, `LURE_VECTOR_PORT`, `LURE_DOCKER_PORT`, `LURE_WEBLOGIC_PORT`, `LURE_PULSAR_PORT`, `LURE_BTC_PORT` | 8088, 9200, 8545, 6379, 23, 8000, 11434, 6333, 2375, 7001, 8080, 8332 | decoy ports |
