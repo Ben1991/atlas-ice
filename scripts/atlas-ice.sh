@@ -31,7 +31,11 @@ case "${1:-help}" in
   bans)
     need_root; cscli decisions list ;;
   restart)
-    need_root; for u in "${UNITS[@]}" "${OPTIONAL_UNITS[@]}"; do systemctl is-enabled --quiet "$u" && systemctl restart "$u"; done ;;
+    need_root; rc=0
+    for u in "${UNITS[@]}" "${OPTIONAL_UNITS[@]}"; do
+      if systemctl is-enabled --quiet "$u" 2>/dev/null; then systemctl restart "$u" || rc=1; fi
+    done
+    exit "$rc" ;;
   update)
     need_root; "$PREFIX/current/scripts/update.sh" --force ;;
   reconfigure)
