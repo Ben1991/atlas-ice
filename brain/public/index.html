@@ -909,7 +909,7 @@ option{background:var(--tile);color:var(--ink)}
   <fieldset><legend>Bans</legend>
     <p class="help" style="margin-top:0">A ban blocks an address on every port of this server. The defaults are fine for most servers. Do add your own address under <b>Never ban</b>, so you cannot lock yourself out.</p>
     <div class="row2"><label for="s_BAN_AFTER_CMDS">Ban after this many commands in the fake shell</label><input type="number" min="1" max="100" id="s_BAN_AFTER_CMDS" data-k="BAN_AFTER_CMDS">
-    <label for="s_SHELL_ADMIT_AFTER">Let a bot in at this login attempt</label><input type="number" min="1" max="20" id="s_SHELL_ADMIT_AFTER" data-k="SHELL_ADMIT_AFTER">
+    <label for="s_SHELL_ADMIT_AFTER">Let a bot in at this login attempt (0 = only with a password from its list)</label><input type="number" min="0" max="20" id="s_SHELL_ADMIT_AFTER" data-k="SHELL_ADMIT_AFTER">
     <label for="s_SHELL_PASSWORD_REALISM">After a bot changes the password, accept only the new one</label><input type="checkbox" id="s_SHELL_PASSWORD_REALISM" data-k="SHELL_PASSWORD_REALISM">
     <label for="s_BAN_ON_SESSION_END">Ban when a visit to the fake shell ends</label><input type="checkbox" id="s_BAN_ON_SESSION_END" data-k="BAN_ON_SESSION_END">
     <label for="s_HUMAN_BAN">Ban real people at once (off: let them play, so you can watch)</label><input type="checkbox" id="s_HUMAN_BAN" data-k="HUMAN_BAN">

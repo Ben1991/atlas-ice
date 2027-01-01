@@ -312,6 +312,9 @@ func (b *brain) coverBriefing(now time.Time) string {
 		p("- Nothing in the shell.")
 	}
 	for _, x := range view.Web {
+		if x.Leave {
+			continue
+		}
 		p("- On the web, %s: %s this week.", briefQuote(x.Name, 80), briefCount(x.Addr, "request"))
 	}
 

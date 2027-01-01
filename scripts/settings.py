@@ -32,7 +32,7 @@ FIELDS = {
     "AI_MODEL": ("conf", r"^[A-Za-z0-9._:/-]{0,64}$"),
     "ALLOWLIST": ("conf", r"^[A-Za-z0-9.:/,-]{0,500}$"),
     "BAN_AFTER_CMDS": ("conf", (1, 100)),
-    "SHELL_ADMIT_AFTER": ("conf", (1, 20)),
+    "SHELL_ADMIT_AFTER": ("conf", (0, 20)),
     "SHELL_PASSWORD_REALISM": ("conf", BOOL),
     "BAN_ON_SESSION_END": ("conf", BOOL),
     "HUMAN_BAN": ("conf", BOOL),
@@ -141,9 +141,12 @@ def check(name, value):
     which, rule = FIELDS[name]
     if which == "secrets" and value == "":
         return value
+    if name == "ALLOWLIST":
+        value = re.sub(r"[ \t,]+", ",", value).strip(",")
     if isinstance(rule, tuple):
-        if not re.fullmatch(r"\d{1,4}", value) or not rule[0] <= int(value) <= rule[1]:
+        if not re.fullmatch(r"[0-9]{1,9}", value) or not rule[0] <= int(value) <= rule[1]:
             raise ValueError(f"{name}: must be a number from {rule[0]} to {rule[1]}")
+        value = str(int(value))
     elif not re.fullmatch(rule, value):
         raise ValueError(f"{name}: invalid value")
     return value

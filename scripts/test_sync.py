@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The part of sync.sh that counts the packets stopped by the CrowdSec rules."""
+"""sync.sh: the never-ban list, and the packets stopped by the CrowdSec rules."""
 import os
 import subprocess
 import tempfile
@@ -42,6 +42,73 @@ class Stopped(unittest.TestCase):
 
     def test_no_rules_no_file(self):
         self.assertIsNone(run("Chain INPUT (policy DROP)\n"))
+
+
+class NeverBan(unittest.TestCase):
+    """Runs the whole script with a fake cscli that keeps the allowlist in a file."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = self.tmp.name
+        self.list, self.dns = os.path.join(d, "list"), os.path.join(d, "dns")
+        os.makedirs(os.path.join(d, "bin"))
+        open(self.list, "w").close()
+        for name, body in {
+            "cscli": f"""L={self.list}
+case "$1 $2" in
+  "allowlists add") grep -qxF "$4" $L || echo "$4" >> $L ;;
+  "allowlists remove") grep -vxF "$4" $L > $L.new; mv $L.new $L ;;
+esac""",
+            # getent ahosts NAME: one "address STREAM name" line each; exit 2 when the name has no answer
+            "getent": f"""r=$(awk -v n="$2" '$1 == n {{print $2, "STREAM", n; print $2, "DGRAM", n}}' {self.dns})
+[ -n "$r" ] || exit 2
+echo "$r\"""",
+            "systemctl": "exit 1", "iptables": "", "ip6tables": "",
+        }.items():
+            f = os.path.join(d, "bin", name)
+            with open(f, "w") as out:
+                out.write("#!/bin/bash\n" + body + "\n")
+            os.chmod(f, 0o755)
+
+    def sync(self, allow, dns):
+        d = self.tmp.name
+        with open(os.path.join(d, "atlas-ice.env"), "w") as f:
+            f.write(f"ALLOWLIST={allow}\n")
+        with open(self.dns, "w") as f:
+            f.write("".join(f"{n} {ip}\n" for n, ip in dns))
+        env = dict(os.environ, PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"], ATLAS_ETC=d, ATLAS_DATA=d, WALL_DIR=os.path.join(d, "wall"))
+        r = subprocess.run(["bash", os.path.join(HERE, "sync.sh")], env=env, capture_output=True, text=True)
+        self.assertEqual(r.stderr, "")
+        with open(self.list) as f:
+            return sorted(f.read().split())
+
+    HOME = [("home.example.net", "198.51.100.7")]
+
+    def test_a_failed_lookup_keeps_the_last_address(self):
+        self.assertEqual(self.sync("203.0.113.1,home.example.net", self.HOME), ["198.51.100.7", "203.0.113.1"])
+        for _ in range(2):
+            self.assertEqual(self.sync("203.0.113.1,home.example.net", []), ["198.51.100.7", "203.0.113.1"])
+
+    def test_a_new_answer_replaces_the_address(self):
+        self.sync("home.example.net", self.HOME)
+        self.sync("home.example.net", [])
+        self.assertEqual(self.sync("home.example.net", [("home.example.net", "198.51.100.8")]), ["198.51.100.8"])
+
+    def test_a_name_taken_off_the_list_loses_its_address(self):
+        self.sync("203.0.113.1,home.example.net", self.HOME)
+        self.sync("203.0.113.1,home.example.net", [])
+        self.assertEqual(self.sync("203.0.113.1", []), ["203.0.113.1"])
+
+    def test_first_run_after_the_update_with_no_answer(self):
+        # older versions left the addresses, but not which name they came from
+        self.sync("203.0.113.1,home.example.net", self.HOME)
+        os.unlink(os.path.join(self.tmp.name, "allowlist.names"))
+        self.assertEqual(self.sync("203.0.113.1,home.example.net", []), ["198.51.100.7", "203.0.113.1"])
+
+    def test_the_remembered_addresses_are_for_root_only(self):
+        self.sync("home.example.net", self.HOME)
+        self.assertEqual(os.stat(os.path.join(self.tmp.name, "allowlist.names")).st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":

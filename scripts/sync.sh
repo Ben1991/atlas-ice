@@ -3,18 +3,28 @@
 # re-resolved every run) and makes sure the firewall bouncer's rules survive a
 # Plesk firewall reload. Run by atlas-ice-sync.timer every 5 minutes.
 set -uo pipefail
-. /etc/atlas-ice/atlas-ice.env
-LAST=/var/lib/atlas-ice/allowlist.synced
+. "${ATLAS_ETC:-/etc/atlas-ice}/atlas-ice.env"
+DATA="${ATLAS_DATA:-/var/lib/atlas-ice}"
+LAST="$DATA/allowlist.synced"
+NAMES="$DATA/allowlist.names"  # "name address", one line for each address a name last had
 LIST=atlas-ice
 
 want=()
+names=()
 IFS=',' read -ra entries <<< "${ALLOWLIST:-}"
 for e in "${entries[@]}"; do
   e="$(echo "$e" | tr -d '[:space:]')"; [ -z "$e" ] && continue
   if [[ "$e" =~ ^[0-9a-fA-F:.]+(/[0-9]+)?$ ]]; then
     want+=("$e")
   else
-    while read -r ip; do [ -n "$ip" ] && want+=("$ip"); done < <(getent ahosts "$e" | awk '{print $1}' | sort -u)
+    found="$(getent ahosts "$e" | awk '{print $1}' | sort -u)"
+    if [ -z "$found" ]; then
+      # no answer says nothing about the address: keep the last ones this name had
+      if [ -f "$NAMES" ]; then found="$(awk -v n="$e" '$1 == n {print $2}' "$NAMES")"
+      # first run after an update from a version that did not note the names
+      elif [ -f "$LAST" ]; then found="$(grep -vxF -f <(tr -d ' \t' <<< "$ALLOWLIST" | tr ',' '\n') "$LAST")"; fi
+    fi
+    while read -r ip; do [ -n "$ip" ] && want+=("$ip") && names+=("$e $ip"); done <<< "$found"
   fi
 done
 
@@ -32,6 +42,10 @@ if cscli allowlists --help >/dev/null 2>&1; then
     done < "$LAST"
   fi
   printf '%s\n' "${want[@]}" > "$LAST"
+  if t="$(mktemp "$DATA/.allow-XXXXXX")"; then  # made readable by root only
+    [ "${#names[@]}" -eq 0 ] || printf '%s\n' "${names[@]}" > "$t"
+    mv -f "$t" "$NAMES"
+  fi
 else
   echo "This CrowdSec version has no allowlists: update CrowdSec (apt upgrade crowdsec)." >&2
 fi

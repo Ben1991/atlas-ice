@@ -714,7 +714,7 @@ type coverProgram struct {
 type coverWish struct {
 	Name  string `json:"name"`
 	Addr  int    `json:"addr"`
-	Leave bool   `json:"leave,omitempty"` // a real Ubuntu lacks it too
+	Leave bool   `json:"leave,omitempty"` // right to be missing: nothing to do
 }
 
 type coverViewT struct {
@@ -734,9 +734,23 @@ type coverViewT struct {
 	Web      []coverWish      `json:"web"`
 }
 
+// wishOrder puts the ideas first: what is right to be missing must not push them off the list.
 func wishOrder(a, z coverWish) int {
+	if a.Leave != z.Leave {
+		if z.Leave {
+			return -1
+		}
+		return 1
+	}
 	return cmp.Or(z.Addr-a.Addr, strings.Compare(a.Name, z.Name))
 }
+
+// Programs and files a real Ubuntu server lacks too: most belong to routers and modems, and
+// all together they would look wrong here. A name may be the pattern as typed (/dev/modem*).
+var coverNotHere = regexp.MustCompile(`^(?:lockr|/dev/modem[^/]*|/dev/ttyUSB-mod[^/]*|/etc/config/simman|/usr/bin/qmuxd|/var/config/sms(?:/.*)?|/var/qmux_connect_socket|/root/\.local/share/TelegramDesktop/tdata(?:/.*)?)$`)
+
+// Requests every website gets, from browsers and crawlers.
+var coverOrdinary = map[string]bool{"/favicon.ico": true, "/sitemap.xml": true, "*": true}
 
 // coverWishes lists what the visits asked for and did not find, by number of addresses.
 func coverWishes(vs []*coverVisit) []coverWish {
@@ -751,7 +765,7 @@ func coverWishes(vs []*coverVisit) []coverWish {
 	}
 	out := []coverWish{}
 	for name, ips := range who {
-		out = append(out, coverWish{name, len(ips), name == "lockr"})
+		out = append(out, coverWish{name, len(ips), coverNotHere.MatchString(name)})
 	}
 	slices.SortFunc(out, wishOrder)
 	return out
@@ -854,7 +868,7 @@ func (b *brain) coverView(now time.Time) coverViewT {
 	v.Wish = coverWishes(shown)
 	v.Wish = v.Wish[:min(len(v.Wish), coverShown)]
 	for path, n := range b.wk.Misses {
-		v.Web = append(v.Web, coverWish{Name: coverShow(path, 60), Addr: n})
+		v.Web = append(v.Web, coverWish{Name: coverShow(path, 60), Addr: n, Leave: coverOrdinary[path]})
 	}
 	slices.SortFunc(v.Web, wishOrder)
 	v.Web = v.Web[:min(len(v.Web), 6)]

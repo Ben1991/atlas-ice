@@ -103,6 +103,16 @@ VAL=NONE; clear_none VAL; echo "upper=$VAL"
         self.assertEqual(value(first, "LURES"), "")
         self.assertEqual(value(decoys(first), "LURES"), "es")
 
+    def test_no_decoys_stays_no_decoys_after_an_update(self):
+        first = decoys("LURES=maze,es\n", answer="none")
+        self.assertEqual(value(first, "LURES"), "")
+        again = decoys(first)
+        self.assertEqual(value(again, "LURES"), "")
+        self.assertEqual(value(decoys(again, answer="maze,es"), "LURES"), "maze,es")
+
+    def test_a_first_install_starts_every_decoy(self):
+        self.assertEqual(value(decoys(""), "LURES"), "maze,bait,es,redis")
+
     def test_bait_sites_come_back_with_the_bait_decoy(self):
         first = decoys("LURES=bait,es\nBAIT_DOMAINS=a.example.com\n", busy=[8088])
         self.assertEqual(value(first, "BAIT_DOMAINS"), "")

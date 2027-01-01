@@ -1,9 +1,48 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"net"
 	"strings"
 	"testing"
 )
+
+func TestAllowedNameSurvivesAFailedLookup(t *testing.T) {
+	b := testBrain(t)
+	var answer []net.IPAddr
+	b.lookup = func(context.Context, string) ([]net.IPAddr, error) {
+		if answer == nil {
+			return nil, errors.New("no answer")
+		}
+		return answer, nil
+	}
+	is := func(ip string) bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.allowed(ip)
+	}
+	b.cfg.Allow = []string{"203.0.113.1", "home.example.net"}
+	answer = []net.IPAddr{{IP: net.ParseIP("198.51.100.7")}}
+	b.refreshAllow()
+	answer = nil
+	for range 2 {
+		b.refreshAllow()
+		if !is("198.51.100.7") || !is("203.0.113.1") {
+			t.Fatal("a lookup without an answer must not take the protection away")
+		}
+	}
+	answer = []net.IPAddr{{IP: net.ParseIP("198.51.100.8")}}
+	b.refreshAllow()
+	if is("198.51.100.7") || !is("198.51.100.8") {
+		t.Fatal("a new answer replaces the old address")
+	}
+	answer, b.cfg.Allow = nil, []string{"203.0.113.1"}
+	b.refreshAllow()
+	if is("198.51.100.8") {
+		t.Fatal("a name taken off the list keeps nothing")
+	}
+}
 
 func TestAllowedIPsLeaveTheWeekAlone(t *testing.T) {
 	b := testBrain(t)

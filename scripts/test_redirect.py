@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for atlas-ice-redirect.sh: rules applied once, removable, no dupes.
 
-Runs the script against a fake `iptables` binary that mimics -C/-A/-D/-L
+Runs the script against a fake `iptables` binary that mimics -C/-A/-D/-S/-L
 against a state file, so it works on machines without iptables (or root).
 """
 import os
@@ -26,9 +26,15 @@ elif [ "$3" = "-A" ]; then
   echo "$spec" >> "$STATE"
   exit 0
 elif [ "$3" = "-D" ]; then
+  # one rule per call, like the real one; no match is an error
   spec="${args#*PREROUTING }"
-  grep -Fxv -- "$spec" "$STATE" > "$STATE.tmp" 2>/dev/null || true
+  grep -Fxq -- "$spec" "$STATE" || exit 1
+  awk -v s="$spec" '$0 == s && !d {d = 1; next} {print}' "$STATE" > "$STATE.tmp"
   mv "$STATE.tmp" "$STATE"
+  exit 0
+elif [ "$3" = "-S" ]; then
+  echo "-P PREROUTING ACCEPT"
+  sed 's/^/-A PREROUTING /' "$STATE"
   exit 0
 elif [ "$3" = "-L" ]; then
   n=0
@@ -121,6 +127,57 @@ class TestRedirect(unittest.TestCase):
         rules = self.rules()
         self.assertTrue(any("--dport 25 " in r and "--to-ports 2526" in r for r in rules))
         self.assertTrue(any("--dport 21 " in r and "--to-ports 8022" in r for r in rules))
+
+    def test_a_decoy_turned_off_loses_its_rule(self):
+        run("apply", self.env, self.state)
+        run("apply", dict(self.env, REDIRECT_ENABLE="110,143,21"), self.state)
+        self.assertEqual(len(self.rules()), 3)
+        self.assertFalse(any("--dport 25 " in r for r in self.rules()))
+
+    def test_a_changed_port_replaces_the_rule(self):
+        run("apply", self.env, self.state)
+        run("apply", dict(self.env, LURE_SMTP_PORT="2526"), self.state)
+        smtp = [r for r in self.rules() if "--dport 25 " in r]
+        self.assertEqual(len(smtp), 1, smtp)
+        self.assertIn("--to-ports 2526", smtp[0])
+
+    def test_remove_after_a_changed_port(self):
+        run("apply", self.env, self.state)
+        r = run("remove", dict(self.env, LURE_SMTP_PORT="2526", REDIRECT_ENABLE=""), self.state)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.rules(), [])
+
+    def test_rules_of_others_stay(self):
+        mine = ["-p tcp -m tcp --dport 80 -j REDIRECT --to-ports 8080",
+                '-p tcp -m tcp --dport 25 -m comment --comment "not atlas-ice-redirect" -j REDIRECT --to-ports 2525',
+                "-p tcp -m tcp --dport 21 -m comment --comment atlas-ice-redirect-old -j ACCEPT"]
+        with open(self.state, "w") as f:
+            f.write("\n".join(mine) + "\n")
+        run("apply", self.env, self.state)
+        run("remove", self.env, self.state)
+        self.assertEqual(self.rules(), mine)
+
+    def test_rules_as_iptables_prints_them(self):
+        # older versions quote the comment, and -S adds "-m tcp"
+        with open(self.state, "w") as f:
+            f.write('-p tcp -m tcp --dport 25 -m addrtype --dst-type LOCAL -m comment --comment atlas-ice-redirect -j REDIRECT --to-ports 2525\n')
+        run("remove", self.env, self.state)
+        self.assertEqual(self.rules(), [])
+
+    def test_installer_restarts_the_unit(self):
+        # "enable --now" does nothing on a unit that is already active
+        with open(os.path.join(HERE, "..", "install.sh")) as f:
+            src = f.read()
+        part = src[src.index('if [ -n "$REDIRECT_ENABLE" ]; then'):]
+        part = part[:part.index("\nfi\n") + 4]
+        for ports, want in (("25,110", ["enable atlas-ice-redirect", "restart atlas-ice-redirect"]), ("", ["disable --now atlas-ice-redirect"])):
+            log = os.path.join(self.tmp, "calls")
+            open(log, "w").close()
+            script = f'REDIRECT_ENABLE={ports}; UNITS=(); warn() {{ echo "$*" >&2; }}; systemctl() {{ echo "$*" >> {log}; }}\n{part}'
+            r = subprocess.run(["bash", "-euc", script], capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            with open(log) as f:
+                self.assertEqual(f.read().splitlines(), want)
 
 
 if __name__ == "__main__":
