@@ -180,6 +180,8 @@ ask QUICKSAND "Quicksand: slow the tarpit down for bots that come back (true/fal
 D_TBAN="${TARPIT_BAN:-$(getv TARPIT_BAN "$CONF")}"; D_TBAN="${D_TBAN:-false}"
 ask TARPIT_BAN "Also ban IPs that scan the tarpit? (false keeps more bots playing; true is stricter)" "$D_TBAN"
 ask ALLOWLIST "Never ban these (IPs, CIDRs or dynamic-DNS hostnames, comma separated)" "$D_ALLOW"
+# commas only: the env file is also sourced by bash, where an unquoted space breaks it
+ALLOWLIST="$(printf '%s' "$ALLOWLIST" | tr -s '[:space:],' ',' | sed 's/^,//; s/,$//')"
 # ----- AI behind the fake shell
 default_model() { case "$1" in openai) echo gpt-4o-mini ;; claude) echo claude-haiku-5-5 ;; deepseek) echo deepseek-chat ;; ollama) echo qwen2.5:1.5b ;; *) echo "" ;; esac; }
 while :; do
@@ -219,7 +221,10 @@ fi
 # ----- decoys
 # LURES_SKIPPED: decoys left out last time because their port was busy, tried again now
 D_LURES="$(getv LURES "$CONF"),$(getv LURES_SKIPPED "$CONF")"; D_LURES="${D_LURES#,}"
-D_LURES="${LURES:-${D_LURES%,}}"; D_LURES="${D_LURES:-$ALL_LURES}"
+D_LURES="${LURES:-${D_LURES%,}}"
+# an empty LURES in the saved settings is a choice (none), not a missing answer
+if [ -z "$D_LURES" ] && grep -q '^LURES=' "$CONF" 2>/dev/null; then D_LURES=none; fi
+D_LURES="${D_LURES:-$ALL_LURES}"
 ask LURES "Decoys to run: maze, wp, bait, es, eth, redis, telnet, mcp, ollama, vector, agentbait, docker, weblogic, pulsar, btc, smtp, pop3, imap, ftp, adb (comma separated, or none)" "$D_LURES"
 LURES="$(echo "$LURES" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"; [ "$LURES" = none ] && LURES=""
 lure_port() { local v; v="$(getv "$1" "$CONF")"; printf -v "$1" '%s' "${!1:-${v:-$2}}"; }
@@ -382,6 +387,8 @@ BAN_DURATION="$(getv BAN_DURATION "$CONF")"; BAN_AFTER_CMDS="$(getv BAN_AFTER_CM
 BAN_ON_SESSION_END="$(getv BAN_ON_SESSION_END "$CONF")"; GEO="$(getv GEO "$CONF")"
 SIEM_EXPORT="$(getv SIEM_EXPORT "$CONF")"
 HUMAN_BAN="$(getv HUMAN_BAN "$CONF")"; ICE_COMMENTS="$(getv ICE_COMMENTS "$CONF")"; SESSION_IDLE_MIN="$(getv SESSION_IDLE_MIN "$CONF")"
+SHELL_PASSWORD_REALISM="${SHELL_PASSWORD_REALISM:-$(getv SHELL_PASSWORD_REALISM "$CONF")}"
+OUT_MAX="${OUT_MAX:-$(getv OUT_MAX "$CONF")}"; SESSION_OUT_MAX="${SESSION_OUT_MAX:-$(getv SESSION_OUT_MAX "$CONF")}"
 
 # ---------------------------------------------------------------- CrowdSec
 if ! command -v cscli >/dev/null; then
@@ -575,6 +582,7 @@ if [ "$AI_PROVIDER" = ollama ]; then
 fi
 
 umask 077
+OLD_CONF="$(cat "$CONF" 2>/dev/null || true)"
 cat > "$CONF" <<EOF
 # ATLAS//ICE settings. After editing run "sudo atlas-ice reconfigure"; a few only need "sudo atlas-ice restart" (see the manual, Settings).
 TARPIT_PORT=$TARPIT_PORT
@@ -656,6 +664,9 @@ ATLAS_CANARY_DIR=$ETC/canary
 ATLAS_FAKEFS_SEED=$ETC/fakefs-seed.json
 TRACK_DOMAIN=$TRACK_DOMAIN
 EOF
+# keys this installer does not write were added by hand: keep them
+BY_HAND="$(printf '%s\n' "$OLD_CONF" | awk -F= 'NR == FNR { ours[$1] = 1; next } /^[A-Za-z_][A-Za-z0-9_]*=/ && !($1 in ours)' "$CONF" -)"
+[ -z "$BY_HAND" ] || printf '# added by hand\n%s\n' "$BY_HAND" >> "$CONF"
 cat > "$SECRETS" <<EOF
 OPEN_AI_SECRET_KEY=$OPEN_AI_SECRET_KEY
 DASH_PASS=$DASH_PASS
@@ -717,7 +728,9 @@ else
 fi
 # the NAT redirect unit claims the real mail/FTP ports for the decoys
 if [ -n "$REDIRECT_ENABLE" ]; then
-  systemctl enable --now atlas-ice-redirect >/dev/null 2>&1 || warn "Redirect unit did not start: the mail/FTP decoys only listen on their high ports."
+  # restart: "enable --now" does nothing on an active unit, and the decoys or their ports may have changed
+  systemctl enable atlas-ice-redirect >/dev/null 2>&1
+  systemctl restart atlas-ice-redirect >/dev/null 2>&1 || warn "Redirect unit did not start: the mail/FTP decoys only listen on their high ports."
   UNITS+=(atlas-ice-redirect)
 else
   systemctl disable --now atlas-ice-redirect >/dev/null 2>&1 || true

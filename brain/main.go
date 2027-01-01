@@ -314,6 +314,8 @@ type brain struct {
 
 	allowIPs  map[string]bool
 	allowNets []*net.IPNet
+	allowLast map[string][]string // the last addresses each name had; only refreshAllow touches it
+	lookup    func(context.Context, string) ([]net.IPAddr, error)
 	selfIPs   func() []net.IP // the server's own addresses, never banned
 
 	clients       map[chan []byte]bool
@@ -383,6 +385,7 @@ func newBrain(cfg config) *brain {
 	b.ice.rate = -1
 	b.netLookup, b.research = b.netForBan, map[string]bool{}
 	b.selfIPs = localIPs
+	b.lookup = net.DefaultResolver.LookupIPAddr
 	b.pubKey = make([]byte, 32)
 	if _, err := crand.Read(b.pubKey); err != nil {
 		panic(err)
@@ -504,8 +507,10 @@ func (b *brain) counters() map[string]any {
 
 // ---------- allowlist ----------
 
+// refreshAllow looks the never-ban names up again. A lookup that fails says nothing about the
+// address: the name keeps the last ones it had, or its owner could be banned from their own server.
 func (b *brain) refreshAllow() {
-	ips := map[string]bool{}
+	ips, last := map[string]bool{}, map[string][]string{}
 	var nets []*net.IPNet
 	for _, a := range b.cfg.Allow {
 		if _, n, err := net.ParseCIDR(a); err == nil {
@@ -517,16 +522,20 @@ func (b *brain) refreshAllow() {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, a) // dynamic DNS hostname
+		addrs, err := b.lookup(ctx, a) // dynamic DNS hostname
 		cancel()
 		if err != nil {
-			log.Printf("allowlist: cannot resolve %s: %v", a, err)
-			continue
+			last[a] = b.allowLast[a]
+			log.Printf("allowlist: cannot resolve %s, keeping its last %d addresses: %v", a, len(last[a]), err)
 		}
 		for _, ad := range addrs {
-			ips[ad.IP.String()] = true
+			last[a] = append(last[a], ad.IP.String())
+		}
+		for _, ip := range last[a] {
+			ips[ip] = true
 		}
 	}
+	b.allowLast = last
 	b.mu.Lock()
 	b.allowIPs, b.allowNets = ips, nets
 	b.mu.Unlock()

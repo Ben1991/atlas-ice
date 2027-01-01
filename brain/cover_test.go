@@ -265,6 +265,56 @@ func TestCoverPrograms(t *testing.T) {
 	}
 }
 
+func TestCoverWishesThatNeedNoWork(t *testing.T) {
+	b := coverOf(t)
+	miss := func(n int, files ...string) {
+		for i := range n {
+			var p []string
+			for _, f := range files {
+				p = append(p, "ls "+f, "ls: cannot access '"+f+"': No such file or directory")
+			}
+			b.coverTyped(coverT0, fmt.Sprintf("198.51.100.%d", i+1), p...)
+		}
+	}
+	leave := []string{"/dev/modem*", "/dev/modem0", "/dev/ttyUSB-mod*", "/etc/config/simman", "/usr/bin/qmuxd", "/var/config/sms/*", "/var/qmux_connect_socket", "/root/.local/share/TelegramDesktop/tdata"}
+	ideas := []string{"/etc/config.json", "/opt/app/simman", "/usr/bin/docker", "/var/config.php"}
+	miss(5, leave...)
+	miss(2, ideas...)
+	b.wk.Misses = map[string]int{"/favicon.ico": 90, "/sitemap.xml": 80, "*": 70, "/favicon.ico/admin": 3, "/admin/sitemap.xml": 2}
+	v := b.coverView(coverT0.Add(time.Hour))
+	got := map[string]bool{}
+	for _, w := range coverWishes(b.cover.Visits) {
+		got[w.Name] = w.Leave
+	}
+	for _, n := range leave {
+		if l, ok := got[n]; !ok || !l {
+			t.Errorf("%s belongs to other machines: leave it (listed %v)", n, ok)
+		}
+	}
+	for _, n := range ideas {
+		if l, ok := got[n]; !ok || l {
+			t.Errorf("%s is an idea (listed %v)", n, ok)
+		}
+	}
+	// the ideas come first, however few asked for them
+	for i, n := range ideas {
+		if v.Wish[i].Name != n || v.Wish[i].Leave {
+			t.Fatalf("wish %d: %+v", i, v.Wish)
+		}
+	}
+	if len(v.Web) != 5 || v.Web[0].Name != "/favicon.ico/admin" || v.Web[1].Name != "/admin/sitemap.xml" || v.Web[1].Leave {
+		t.Fatalf("web: %+v", v.Web)
+	}
+	for _, w := range v.Web[2:] {
+		if !w.Leave {
+			t.Errorf("%s is an ordinary request", w.Name)
+		}
+	}
+	if s := b.coverBriefing(coverT0.Add(time.Hour)); strings.Contains(s, "On the web, `/favicon.ico`:") || strings.Contains(s, "On the web, `*`") || !strings.Contains(s, "On the web, `/favicon.ico/admin`") {
+		t.Errorf("the briefing lists ideas only:\n%s", s)
+	}
+}
+
 func TestCoverHidesSecrets(t *testing.T) {
 	b := coverOf(t)
 	for i := range 4 {

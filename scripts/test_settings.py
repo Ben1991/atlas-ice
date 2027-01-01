@@ -57,6 +57,28 @@ class Env(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings.check("SIEM_EXPORT", v)
 
+    def test_the_defaults_are_accepted(self):
+        for k, v in settings.DEFAULTS.items():
+            self.assertEqual(settings.check(k, v), v, k)
+
+    def test_numbers_up_to_their_limit(self):
+        for v in ("1024", "131072", "1048576"):
+            self.assertEqual(settings.check("OUT_MAX", v), v)
+        self.assertEqual(settings.check("OUT_MAX", "009000"), "9000")
+        self.assertEqual(settings.check("SHELL_ADMIT_AFTER", "0"), "0")  # never let anyone in
+        for k, v in (("OUT_MAX", "1048577"), ("OUT_MAX", "1023"), ("OUT_MAX", "9" * 5000), ("OUT_MAX", "-1"),
+                     ("OUT_MAX", "1e5"), ("OUT_MAX", "\u0661\u0660\u0662\u0664"), ("SHELL_ADMIT_AFTER", "21")):
+            with self.assertRaises(ValueError, msg=f"{k} {v[:9]}"):
+                settings.check(k, v)
+
+    def test_never_ban_list_with_spaces(self):
+        for v in ("198.51.100.7, home.example.net", " 198.51.100.7 ,home.example.net, ", "198.51.100.7 home.example.net"):
+            self.assertEqual(settings.check("ALLOWLIST", v), "198.51.100.7,home.example.net")
+        self.assertEqual(settings.check("ALLOWLIST", " "), "")
+        for v in ("198.51.100.7\nDASH_PASS=x", "a;b", "$(id)"):
+            with self.assertRaises(ValueError):
+                settings.check("ALLOWLIST", v)
+
     def test_apply_updates_files_and_reports_ok(self):
         self.request({"BAN_AFTER_CMDS": "8", "PUBLIC_PAGE": True, "OPEN_AI_SECRET_KEY": "sk-new-key-987654",
                       "BAIT_AWS_KEY_ID": AWS_ID, "BAIT_AWS_SECRET": AWS_SECRET})

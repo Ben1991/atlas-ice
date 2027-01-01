@@ -45,14 +45,19 @@ func esSourceFor(ip, ix string, n int) map[string]any {
 	return doc
 }
 
-// esCatIndices is _cat/indices with the fourth one.
-func esCatIndices(verbose bool) string {
-	head := []string{"health", "status", "index", "uuid", "pri", "rep", "docs.count", "docs.deleted", "store.size", "pri.store.size"}
-	rows := [][]string{
+// esCatIndices is _cat/indices: the three data indices, and the fourth one where it is.
+func esCatIndices() esList {
+	l := esList{head: []string{"health", "status", "index", "uuid", "pri", "rep", "docs.count", "docs.deleted", "store.size", "pri.store.size"},
+		right: func(i int) bool { return i >= 4 }}
+	for _, row := range [][]string{
 		{"yellow", "open", esConfig, "Tq5w", "1", "1", strconv.Itoa(len(esConfigDocs)), "0", "19.6kb", "9.8kb"},
 		{"yellow", "open", "customers", "9Xk2", "1", "1", "48211", "0", "31.2mb", "15.6mb"},
 		{"yellow", "open", "invoices", "aQ7d", "1", "1", "210430", "0", "190.4mb", "95.2mb"},
 		{"yellow", "open", "payments", "Lm3s", "1", "1", "91233", "0", "60.1mb", "30.0mb"},
+	} {
+		if slices.Contains(esIndices, row[2]) {
+			l.rows = append(l.rows, row)
+		}
 	}
-	return esCatTable(head, rows, func(i int) bool { return i >= 4 }, verbose)
+	return l
 }

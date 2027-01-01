@@ -66,18 +66,18 @@ func TestBriefWishesAndNewPrograms(t *testing.T) {
 		t.Error(s)
 	}
 	for i := range 3 {
-		b.coverTyped(coverT0, fmt.Sprintf("198.51.100.%d", i+2), "ls /etc/config/simman", "ls: cannot access '/etc/config/simman': No such file or directory", "lockr -ia .ssh", "bash: lockr: command not found")
+		b.coverTyped(coverT0, fmt.Sprintf("198.51.100.%d", i+2), "ls /srv/app/settings.yml", "ls: cannot access '/srv/app/settings.yml': No such file or directory", "lockr -ia .ssh", "bash: lockr: command not found")
 	}
 	b.coverTyped(coverT0, "198.51.100.9", "id", "uid=0(root)", "ps", "x") // an old one
 	b.coverTyped(coverT0, "198.51.100.8", "make a", "", "make b", "")
 	s := b.coverBriefing(now)
 	wish := briefPart(t, s, 4)
-	wantIn(t, wish, "- `/etc/config/simman`: 3 addresses.\n")
+	wantIn(t, wish, "- `/srv/app/settings.yml`: 3 addresses.\n")
 	if strings.Contains(wish, "lockr") {
 		t.Error("lockr is not on a real server either")
 	}
 	fresh := briefPart(t, s, 5)
-	wantIn(t, fresh, "Unnamed, starts with `ls /etc/config/simman`: 3 visits from 3 addresses", "Starts with: `ls /etc/config/simman`, `lockr -ia .ssh`", "1 other opening came only once.")
+	wantIn(t, fresh, "Unnamed, starts with `ls /srv/app/settings.yml`: 3 visits from 3 addresses", "Starts with: `ls /srv/app/settings.yml`, `lockr -ia .ssh`", "1 other opening came only once.")
 	if strings.Contains(fresh, "`id`") {
 		t.Error("seen before:\n", fresh)
 	}
