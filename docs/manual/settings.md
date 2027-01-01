@@ -23,7 +23,7 @@ sudo atlas-ice reconfigure
 sudo atlas-ice uninstall [--purge]
 ```
 
-Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` after editing it.
+Settings live in `/etc/atlas-ice/atlas-ice.env`. For runtime-only settings (such as `TARPIT_STEPS`, `QUICKSAND`, `TARPIT_BAN`, `ALLOWLIST`, `DASH_LAN`, `HUMAN_BAN`, `SESSION_IDLE_MIN`, `SIEM_EXPORT`, `BAN_DURATION`, `AUTO_UPDATE`), run `sudo atlas-ice restart` after editing. Settings that change generated configs, units, firewall/redirect rules or Plesk vhosts (`LURES`, ports, `AI_PROVIDER`, `AI_MODEL`, `DASH_DOMAIN`, `BAIT_DOMAINS`, `GALAH`, `GOPOT`) need `sudo atlas-ice reconfigure` instead.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|

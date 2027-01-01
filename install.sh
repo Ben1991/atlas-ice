@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1 ;;
     --upgrade) UPGRADE=1; YES=1 ;;
     --version) WANT_VERSION="${2:-}"; shift ;;
-    -h|--help) sed -n '2,13p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) awk 'NR>1{if(/^#/)print;else exit}' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -115,6 +115,13 @@ ask() { # ask VAR "Question" default
     printf -v "$var" '%s' "$def"
   fi
 }
+clear_none() {
+  local name="$1" v=""
+  v="${!name}"
+  [ "$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')" = none ] && printf -v "$name" '%s' ""
+  return 0
+}
+
 ask_secret() {
   local var="$1" q="$2" def="$3" ans shown="none"
   [ -n "$def" ] && shown="keep current"
@@ -211,6 +218,7 @@ fi
 D_LURES="${LURES:-$(getv LURES "$CONF")}"; D_LURES="${D_LURES:-$ALL_LURES}"
 ask LURES "Decoys to run: maze, wp, bait, es, eth, redis, telnet, mcp, ollama, vector, agentbait, docker, weblogic, pulsar, btc, smtp, pop3, imap, ftp, adb (comma separated, or none)" "$D_LURES"
 LURES="$(echo "$LURES" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"; [ "$LURES" = none ] && LURES=""
+CONFIGURED_LURES="$LURES"
 lure_port() { local v; v="$(getv "$1" "$CONF")"; printf -v "$1" '%s' "${!1:-${v:-$2}}"; }
 lure_port LURE_HTTP_PORT 8088; lure_port LURE_ES_PORT 9200; lure_port LURE_ETH_PORT 8545
 lure_port LURE_REDIS_PORT 6379; lure_port TELNET_PORT 23; lure_port MCP_PORT 8000
@@ -247,7 +255,8 @@ REDIRECT_ENABLE="${REDIRECT_ENABLE#,}"
 D_BAITD="${BAIT_DOMAINS:-$(getv BAIT_DOMAINS "$CONF")}"
 BAIT_DOMAINS=""
 if [ "$PLESK" -eq 1 ] && lure_on bait; then
-  ask BAIT_DOMAINS "Plesk domains that get bait files (/.env, /.git/config...), comma separated, empty for none" "$D_BAITD"
+  ask BAIT_DOMAINS "Plesk domains that get bait files (/.env, /.git/config...), comma separated (or none to clear)" "$D_BAITD"
+  clear_none BAIT_DOMAINS
 fi
 LURE_BAN="${LURE_BAN:-$(getv LURE_BAN "$CONF")}"; LURE_BAN="${LURE_BAN:-true}"
 # ----- companion honeypots (optional third-party daemons the brain tails) -----
@@ -304,14 +313,16 @@ BTC_SEED_WORDS="${BTC_SEED_WORDS:-$(getv BTC_SEED_WORDS "$SECRETS" | tr -d '"')}
 # ----- tracking addresses in the stolen client lists (optional, off by default)
 D_TRACK="${TRACK_DOMAIN:-$(getv TRACK_DOMAIN "$CONF")}"
 if lure_on bait; then
-  ask TRACK_DOMAIN "A domain of yours with a catch-all mailbox, for tracking addresses in the fake client lists (empty = off)" "$D_TRACK"
+  ask TRACK_DOMAIN "A domain of yours with a catch-all mailbox, for tracking addresses in the fake client lists (or none to turn off)" "$D_TRACK"
+  clear_none TRACK_DOMAIN
 else
   TRACK_DOMAIN="$D_TRACK"
 fi
 [ -z "$TRACK_DOMAIN" ] || [[ "$TRACK_DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "TRACK_DOMAIN is not a domain name: $TRACK_DOMAIN"
 # ----- AbuseIPDB (optional): report attackers from their dossier, or automatically on ban
 D_ABUSE="${ABUSEIPDB_KEY:-$(getv ABUSEIPDB_KEY "$SECRETS")}"
-ask_secret ABUSEIPDB_KEY "AbuseIPDB API key, free at abuseipdb.com (empty = no reports)" "$D_ABUSE"
+ask_secret ABUSEIPDB_KEY "AbuseIPDB API key, free at abuseipdb.com (or none to clear)" "$D_ABUSE"
+clear_none ABUSEIPDB_KEY
 D_AAUTO="${ABUSEIPDB_AUTO:-$(getv ABUSEIPDB_AUTO "$CONF")}"; D_AAUTO="${D_AAUTO:-false}"
 ABUSEIPDB_AUTO=false
 if [ -n "$ABUSEIPDB_KEY" ]; then
@@ -322,16 +333,19 @@ ABUSEIPDB_DAILY="$(getv ABUSEIPDB_DAILY "$CONF")"; ABUSEIPDB_DAILY="${ABUSEIPDB_
 # ----- URLhaus (optional): share the malware URLs attackers try to download
 # only on a click in the dossier; without the Auth-Key nothing is asked or sent
 D_UHK="${URLHAUS_KEY:-$(getv URLHAUS_KEY "$SECRETS")}"
-ask_secret URLHAUS_KEY "URLhaus Auth-Key, free at auth.abuse.ch (empty = no URL checks or reports)" "$D_UHK"
+ask_secret URLHAUS_KEY "URLhaus Auth-Key, free at auth.abuse.ch (or none to clear)" "$D_UHK"
+clear_none URLHAUS_KEY
 URLHAUS_DAILY="$(getv URLHAUS_DAILY "$CONF")"; URLHAUS_DAILY="${URLHAUS_DAILY:-100}"
 
 # ----- Spamhaus and Netcraft (optional): the lab's other two reports, one click each
 D_SPK="${SPAMHAUS_KEY:-$(getv SPAMHAUS_KEY "$SECRETS")}"
-ask_secret SPAMHAUS_KEY "Spamhaus submission key, free at auth.spamhaus.org (empty = no reports to Spamhaus)" "$D_SPK"
+ask_secret SPAMHAUS_KEY "Spamhaus submission key, free at auth.spamhaus.org (or none to clear)" "$D_SPK"
+clear_none SPAMHAUS_KEY
 NETCRAFT_EMAIL="${NETCRAFT_EMAIL:-$(getv NETCRAFT_EMAIL "$CONF")}"
 
 if [ "$PLESK" -eq 1 ]; then
-  ask DASH_DOMAIN "Plesk domain for the dashboard (must exist, HTTPS on; empty = none)" "$D_DOMAIN"
+  ask DASH_DOMAIN "Plesk domain for the dashboard (must exist, HTTPS on; or none to clear)" "$D_DOMAIN"
+  clear_none DASH_DOMAIN
 else
   DASH_DOMAIN=""
 fi
@@ -565,7 +579,7 @@ DASH_DOMAIN=$DASH_DOMAIN
 NODE_NAME=$NODE_NAME
 AUTO_UPDATE=$AUTO_UPDATE
 PERIMETER=$PERIMETER
-LURES=$LURES
+LURES=$CONFIGURED_LURES
 LURE_BAN=$LURE_BAN
 BAIT_DOMAINS=$BAIT_DOMAINS
 LURE_HTTP_PORT=$LURE_HTTP_PORT
