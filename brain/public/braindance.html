@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ATLAS//ICE - Braindance</title>
+<title>ATLAS//ICE — Braindance</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2307060b'/><path d='M4 27 13 5h3l9 22h-4l-2-5h-9l-2 5z' fill='%23ff2a5f'/><path d='M11 19h7l-3.5-9z' fill='%2307060b'/><path d='M22 5h3l-6 22h-3z' fill='%2318f0ff'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -106,8 +106,8 @@ footer{grid-area:t;border-top:1px solid var(--line);padding:10px 16px calc(12px 
 <div class="lays" role="group" aria-label="Layer"><button type="button" style="--c:var(--accent)">Commands</button><button type="button" style="--c:var(--yellow)">Network</button><button type="button" style="--c:var(--red)">Intent</button></div></header>
 <main id="main-content" tabindex="-1">
 <div id="scene"><canvas id="gl" role="img" aria-label="The fake server drawn as a room of light points, with the visitor walking to each thing it looked at"></canvas><div class="tag" id="who" hidden></div></div>
-<section id="panel" aria-label="What happens now"><div id="info" aria-live="polite"><h2>Loading the tapes.</h2></div><div class="clues" id="clues" hidden></div></section>
-<footer id="foot" hidden><div class="pb"><button type="button" id="prev" aria-label="Previous command">?</button><button type="button" id="play">Play</button><button type="button" id="next" aria-label="Next command">?</button><button type="button" id="spd" aria-label="Playback speed">1�</button><span id="clock" class="m"></span></div>
+<section id="panel" aria-label="What happens now"><div id="info" aria-live="polite"><h2>Loading the tapes…</h2></div><div class="clues" id="clues" hidden></div></section>
+<footer id="foot" hidden><div class="pb"><button type="button" id="prev" aria-label="Previous command">◀</button><button type="button" id="play">Play</button><button type="button" id="next" aria-label="Next command">▶</button><button type="button" id="spd" aria-label="Playback speed">1×</button><span id="clock" class="m"></span></div>
 <div id="tape" role="slider" tabindex="0" aria-label="Tape position" aria-valuemin="0"><div class="tr" style="top:2px;--c:var(--accent)"></div><div class="tr" style="top:24px;--c:var(--yellow)"></div><div class="tr" style="top:46px;--c:var(--red)"></div><div id="head"></div></div></footer>
 </main>
 <script>
@@ -292,7 +292,7 @@ function where(x){let i=0;stops.forEach((s,k)=>{if(x>=s[0])i=k});const f=stops[i
 const hostOf=q=>q.host?q.host.split('@').pop():'backup-office';
 const promptOf=h=>h?h+(h.startsWith('root@')?':~# ':':~$ '):'root@backup-office:~# ';
 function info(){const s=S[cur],q=s.q,main=(s.bait[0]||q.spots[0]).p,P0=PL[main],when=(TAPE.est?'about ':'')+mmss(q.ms/1000);let h;
- if(layer===0){const more=q.more?(q.lines>q.out?.split('\n').length?`\n+ ${plural(q.lines-(q.out?q.out.split('\n').length:0),'more line')}`:'\n.'):'';
+ if(layer===0){const more=q.more?(q.lines>q.out?.split('\n').length?`\n+ ${plural(q.lines-(q.out?q.out.split('\n').length:0),'more line')}`:'\n…'):'';
   h=`<span class="k">Command ${cur+1} of ${S.length}</span><h2>${P0.q}</h2><pre><b>${esc(promptOf(q.host))}${esc(q.cmd)}</b>\n${q.out||more?esc(q.out)+more:'(no answer)'}</pre>${q.ice?`<p class="ice">ICE&gt; ${esc(q.ice)}</p>`:''}`}
  else if(layer===1){const url=q.spots.filter(z=>z.p==='drop'&&z.found).map(z=>z.found);
   h=`<span class="k">${when} after the first command</span><h2>${q.lines?plural(q.lines,'line')+' of answer':'An empty answer'}</h2><dl><dt>Came from</dt><dd class="m">${esc(TAPE.ip)}</dd>${TAPE.country?`<dt>Country</dt><dd>${esc(TAPE.country)}</dd>`:''}<dt>Is on</dt><dd>${esc(hostOf(q))}, a fake server</dd><dt>Goes to</dt><dd>${s.p.map(k=>PL[k].n).join(', ')}</dd>${url.length?`<dt>Asks for</dt><dd class="m">${esc(url[0])}</dd>`:''}</dl><p>${url.length?'It tried to download this. The shell is fake: nothing was fetched and nothing ran. Do not open the address.':'This command asks for no download.'}</p>`}
@@ -316,7 +316,7 @@ tp.onpointerdown=e=>{scr=true;was=playing;playing=false;tp.setPointerCapture(e.p
 const go=d=>{const i=stepAt(t);seek(d>0?(S[i+1]?S[i+1].t:END):(t-S[i].t>1.2||!i?S[i].t:S[i-1].t))};
 tp.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(!TAPE)return;if(d){e.preventDefault();seek(t+d,.1)}else if(e.key==='Home')seek(0);else if(e.key==='End')seek(END)};
 $('play').onclick=()=>{if(t>=END)seek(0,1);playing=!playing;sync();sound(playing?'play':'stop')};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
-$('spd').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('spd').textContent=speed+'�'};
+$('spd').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('spd').textContent=speed+'×'};
 document.querySelectorAll('.lays button').forEach((b,i)=>b.onclick=()=>{setLayer(i);sound('layer',i)});
 const pick=i=>{open=open===i?-1:i;sync();const e=document.querySelector(`[data-c="${i}"]`);if(e&&open===i)(e.nextElementSibling||e).scrollIntoView({block:'nearest'})};
 $('clues').onclick=e=>{const b=e.target.closest('[data-c]');if(b){const i=+b.dataset.c;pick(i);const n=document.querySelector(`[data-c="${i}"]`);n&&n.focus({preventScroll:true})}};
@@ -359,11 +359,11 @@ function draw(dt){T+=calm?0:dt;if(playing){t+=dt*speed;if(t>=END){t=END;playing=
  const m=mat(W,H,cam[0],cam[1]);
  if(ok){gl.viewport(0,0,cv.width,cv.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniformMatrix4fv(U.m,false,m);gl.uniform1fv(U.st,st);gl.uniform1f(U.T,T);gl.uniform1f(U.px,28*dp);gl.uniform1f(U.tear,tear);gl.uniform1f(U.hum,TAPE&&TAPE.boss?1:0);gl.uniform1f(U.hit,hit);gl.uniform3fv(U.tl,tl);gl.uniform4f(U.o,ob[0],ob[2],a.h||0,a.w==='b'?0:1);gl.uniform1f(U.flow,nb);gl.uniform4f(U.net,nt.x,nt.y*w.s,nt.z,nt.d*w.s);gl.uniform3fv(U.A,A);gl.uniform3fv(U.Q,Q);gl.uniform3f(U.g,w.p[0],w.p[1],w.s);gl.uniform3fv(U.col,col);gl.drawArrays(gl.POINTS,0,KEEP+(N-KEEP)*QUAL[ql][0]|0)}
  KEYS.forEach((n,i)=>{const e=tags[i],c=CL.filter(q=>q.p===n&&t>=q.t).length,show=w.f===n&&!(layer===1&&n==='door')||layer===2&&c>0&&W>=600;e.hidden=!show;if(!show)return;
-  const x=c?'our bait � tap to see':w.f===n&&n!=='door'&&TAPE&&S[cur].q.miss?'not found here':'';e.disabled=!c;const h=PL[n].n+(x?`<small>${x}</small>`:'');if(e._h!==h){e._h=h;e.innerHTML=h}put(e,m,PL[n].a,W,H)});
+  const x=c?'our bait · tap to see':w.f===n&&n!=='door'&&TAPE&&S[cur].q.miss?'not found here':'';e.disabled=!c;const h=PL[n].n+(x?`<small>${x}</small>`:'');if(e._h!==h){e._h=h;e.innerHTML=h}put(e,m,PL[n].a,W,H)});
  nIn.hidden=!(layer===1&&TAPE);if(!nIn.hidden){tell(nIn,TAPE.ip,TAPE.country||'');put(nIn,m,PL.door.a,W,H)}
  nOut.hidden=!(net&&nt.back&&w.s>.3&&(nt.lines||!nt.url));if(!nOut.hidden){tell(nOut,nt.lines?plural(nt.lines,'line')+' back':'no answer');put(nOut,m,[A[0]*.5,1.6,(A[2]+9.4)/2],W,H,1)}
- nUrl.hidden=!(net&&nt.d>.6&&w.s>.3);if(!nUrl.hidden){tell(nUrl,nt.url.length>30?nt.url.slice(0,29)+'.':nt.url,'nothing was fetched');put(nUrl,m,[Q[0],0,Q[2]],W,H,1)}
- const o=$('who');o.style.visibility=layer===1?'hidden':'';o.textContent=TAPE&&TAPE.boss?'visitor � looks human':'visitor';put(o,m,[w.p[0],.7,w.p[1]],W,H,1)}
+ nUrl.hidden=!(net&&nt.d>.6&&w.s>.3);if(!nUrl.hidden){tell(nUrl,nt.url.length>30?nt.url.slice(0,29)+'…':nt.url,'nothing was fetched');put(nUrl,m,[Q[0],0,Q[2]],W,H,1)}
+ const o=$('who');o.style.visibility=layer===1?'hidden':'';o.textContent=TAPE&&TAPE.boss?'visitor · looks human':'visitor';put(o,m,[w.p[0],.7,w.p[1]],W,H,1)}
 if(!ok)$('scene').insertAdjacentHTML('beforeend','<p style="position:absolute;left:16px;right:16px;top:16px;margin:0;z-index:2">This browser cannot draw the 3D scene. The tape still works.</p>');
 /* ---------- sound ----------
    Nothing is downloaded: the music and the sounds are made here, with the browser's own
@@ -464,11 +464,10 @@ $('pick').onchange=e=>{history.replaceState(null,'','#'+e.target.value);show(e.t
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if([...$('pick').options].some(o=>o.value===h))show(h)});
 (async()=>{setLayer(0);try{const l=(await get('api/braindance')).tapes;
  if(!l.length)return say('No tapes yet','Braindance records the visits to the fake shell, and plays them back here. The first one shows up when a visitor who typed at least two commands leaves.');
- $('pick').innerHTML=l.map(x=>`<option value="${esc(x.id)}">${esc(x.ip)} � ${esc(x.country||'Unknown')} � ${plural(x.total,'command')} � ${ago(x.start)}${x.boss?' � looks human':''}${x.bait?' � found a bait':''}${x.seen>1?` � seen ${x.seen} times`:''}</option>`).join('');$('pick').hidden=false;
+ $('pick').innerHTML=l.map(x=>`<option value="${esc(x.id)}">${esc(x.ip)} · ${esc(x.country||'Unknown')} · ${plural(x.total,'command')} · ${ago(x.start)}${x.boss?' · looks human':''}${x.bait?' · found a bait':''}${x.seen>1?` · seen ${x.seen} times`:''}</option>`).join('');$('pick').hidden=false;
  const h=location.hash.slice(1);show((l.find(x=>x.id===h)||l[0]).id)}
  catch(e){say('The server did not answer','Reload the page to try again.')}})();
 requestAnimationFrame(frame);
 </script>
 </body>
 </html>
-
