@@ -358,6 +358,10 @@ ask_secret SPAMHAUS_KEY "Spamhaus submission key, free at auth.spamhaus.org (or 
 clear_none SPAMHAUS_KEY
 NETCRAFT_EMAIL="${NETCRAFT_EMAIL:-$(getv NETCRAFT_EMAIL "$CONF")}"
 
+# ----- where the internet reaches the dashboard, for the alarms of Canarytokens (not asked: Settings)
+PUBLIC_URL="${PUBLIC_URL:-$(getv PUBLIC_URL "$CONF")}"
+[ -z "$PUBLIC_URL" ] || [[ "$PUBLIC_URL" =~ ^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._/-]{0,200})?$ ]] || die "PUBLIC_URL is not a web address such as https://ice.example.com: $PUBLIC_URL"
+
 if [ "$PLESK" -eq 1 ]; then
   ask DASH_DOMAIN "Plesk domain for the dashboard (must exist, HTTPS on; or none to clear)" "$D_DOMAIN"
   clear_none DASH_DOMAIN
@@ -632,6 +636,7 @@ ABUSEIPDB_AUTO=$ABUSEIPDB_AUTO
 ABUSEIPDB_DAILY=$ABUSEIPDB_DAILY
 URLHAUS_DAILY=$URLHAUS_DAILY
 NETCRAFT_EMAIL=$NETCRAFT_EMAIL
+PUBLIC_URL=$PUBLIC_URL
 QUICKSAND=$QUICKSAND
 TARPIT_STEPS=$TARPIT_STEPS
 TARPIT_BAN=$TARPIT_BAN

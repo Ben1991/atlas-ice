@@ -28,6 +28,7 @@ CONF = {
     "NETCRAFT_EMAIL": "ops@example.com", "URLHAUS_DAILY": "40", "QUICKSAND": "false", "SHELL_ADMIT_AFTER": "0",
     "SHELL_PASSWORD_REALISM": "false", "TARPIT_BAN": "true", "TARPIT_STEPS": "5s,6s,7s", "AI_PROVIDER": "openai", "AI_MODEL": "some-model",
     "DASH_LAN": "true", "PUBLIC_PAGE": "true", "AI_VALIDATE": "false", "TRACK_DOMAIN": "mail.example.org",
+    "PUBLIC_URL": "https://ice.example.com/atlas-ice",
 }
 SECRETS = {
     "DASH_PASS": "p1", "OPEN_AI_SECRET_KEY": "sk-test", "ABUSEIPDB_KEY": "a1", "URLHAUS_KEY": "u1", "SPAMHAUS_KEY": "s1", "REPORT_TOKEN": "r1",
@@ -66,6 +67,11 @@ ss() {{ :; }}; systemctl() {{ return 1; }}; who() {{ :; }}; command -v sha256sum
         manual = (ROOT / "docs/manual/settings.md").read_text()
         names = {n for line in manual.splitlines() if line.startswith("| `") for n in re.findall(r"`([A-Z][A-Z0-9_]{2,})`", line.split("|")[1])}
         self.assertEqual(names - set(CONF) - set(SECRETS), set())
+
+    def test_a_wrong_public_url_stops_the_installer(self):
+        with self.assertRaises(AssertionError) as e:
+            self.step("PUBLIC_URL='https://ice.example.com/?x=1'")
+        self.assertIn("PUBLIC_URL", str(e.exception))
 
     def test_settings_stick(self):
         self.step()

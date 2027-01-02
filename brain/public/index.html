@@ -69,6 +69,8 @@ body{counter-reset:sec}
 #canBox ol{margin:10px 0;padding-left:22px;font-size:15px;line-height:1.6}#canBox li{margin:4px 0}
 .canUrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.canUrl code{flex:1 1 260px;min-width:0;overflow-wrap:anywhere;background:var(--well);border:1px solid var(--line);padding:9px 11px;font-size:13px;color:var(--code)}
 .canForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0;align-items:end}.canForm label{display:grid;gap:5px;font-size:14px;color:var(--dim)}.canForm input{width:100%;box-sizing:border-box;font:14px "JetBrains Mono",monospace;background:var(--well);color:var(--ink);border:1px solid var(--line-control);padding:9px 10px;min-height:42px}
+.canNo a{margin-left:10px}.canNo{margin:8px 0;padding:4px 14px;border-left:3px solid var(--yellow);background:var(--well)}.canNo p{margin:10px 0}
+.canUrl[hidden],.canNo[hidden]{display:none}
 .canRead{list-style:none;margin:10px 0 0;padding:0;font-size:14px;color:var(--dim)}.canRead li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 0;border-top:1px solid var(--line)}
 .canNew{animation:canNew 1.6s ease-out}@keyframes canNew{0%{box-shadow:0 0 0 2px var(--red),0 0 60px var(--red)}100%{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.canNew{animation:none}}
@@ -315,7 +317,8 @@ details.fold>.box,details.fold>.row{margin-top:10px}
     <details id="canHow"><summary>Get the alarms here, live</summary>
       <ol>
         <li>Copy this address. It is a password: whoever has it can send false alarms.
-          <div class="canUrl"><code id="canUrl"></code><button type="button" id="canShow" aria-pressed="false">Show</button><button type="button" class="pri" id="canCopy">Copy</button><button type="button" id="canRenew">New address</button></div></li>
+          <div class="canUrl" id="canUrlBox"><code id="canUrl"></code><button type="button" id="canShow" aria-pressed="false">Show</button><button type="button" class="pri" id="canCopy">Copy</button><button type="button" id="canRenew">New address</button></div>
+          <div class="canNo" id="canNo" hidden><p><b>No address to copy yet.</b> Canarytokens calls from the internet, and the address of this page works only inside your network. Write the public one in Settings. Opening a port on your router is not enough: the dashboard refuses visitors from outside, so you need a web server or a tunnel in front of it.</p><p><button type="button" class="pri" id="canSet">Open Settings</button> <a href="https://github.com/canardu1/atlas-ice/blob/main/docs/manual/traps.md#canary-keys" target="_blank" rel="noopener noreferrer">How to do it</a></p></div></li>
         <li>On <a href="https://canarytokens.org/nest/" target="_blank" rel="noopener noreferrer">canarytokens.org</a> make a <b>new</b> AWS API key token: turn on the webhook, next to your email, and paste the address there. A token that exists already cannot get one.</li>
         <li>Put the new key ID and secret in Settings, under <i>Canary tokens in the bait files</i>. From then on the bait files hand out that key.</li>
       </ol>
@@ -951,7 +954,9 @@ option{background:var(--tile);color:var(--ink)}
     <div class="row2"><label for="s_BAIT_AWS_KEY_ID">AWS access key ID</label><div data-sec="BAIT_AWS_KEY_ID"></div>
     <label for="s_BAIT_AWS_SECRET">AWS secret access key</label><div data-sec="BAIT_AWS_SECRET"></div>
     <label for="s_BAIT_AI_KEY">AI key in the bait files</label><div data-sec="BAIT_AI_KEY"></div>
+    <label for="s_PUBLIC_URL">Public address of the dashboard</label><input type="text" inputmode="url" id="s_PUBLIC_URL" data-k="PUBLIC_URL" placeholder="empty = the one you opened" spellcheck="false" autocomplete="off">
     <label for="s_TRACK_DOMAIN">Tracking domain</label><input type="text" id="s_TRACK_DOMAIN" data-k="TRACK_DOMAIN" placeholder="empty = off" spellcheck="false"></div>
+    <p class="help">The public address, such as <code>https://ice.example.com</code>, is where Canarytokens sends its alarms. You need it only when you open the dashboard from your own network.</p>
     <p class="help">With a domain of yours that has a catch-all mailbox, the fake client list and SQL dump each get one address on it, unique to the visitor (<code>fatture.&lt;token&gt;@domain</code>), and the feed logs the token. A mail to that address later tells you which attacker took the list.</p>
   </fieldset>
   <fieldset><legend>Fake shell output</legend>
@@ -2494,7 +2499,10 @@ let CAN=null,canSeen=null;
 const canT=s=>new Date(s*1e3).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'})+' UTC';
 const canGap=s=>s<180?`${Math.max(0,Math.round(s))} s`:s<5400?`${Math.round(s/60)} min`:s<172800?`${Math.round(s/3600)} hours`:`${Math.round(s/86400)} days`;
 const canIP=ip=>`<div class="canIP mono"><button type="button" data-ip="${esc(ip)}" title="Open the dossier">${esc(ip)}</button></div>`;
-const canURL=()=>CAN?new URL(CAN.path,location.href.split(/[?#]/)[0]).href:'';
+// Canarytokens calls from the internet: an address only this network can reach is never offered
+const canPrivate=h=>/^\d+(\.\d+){3}$/.test(h)?/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(h):h[0]==='['?!/^\[[23]/.test(h):!h.includes('.')||/\.(local|localhost|localdomain|lan|home|internal|test|home\.arpa|ts\.net)\.?$/.test(h);
+const canAddr=(path,base,page)=>{try{const u=new URL(path,base?base.replace(/\/*$/,'/'):page.split(/[?#]/)[0]);return canPrivate(u.hostname)?'':u.href}catch{return''}};
+const canURL=()=>CAN?canAddr(CAN.path,CAN.base,location.href):'';
 const canUseHTML=u=>`<div class="canUse">${u.ip?canIP(u.ip):''}
   <p>${canT(u.at)}${u.country?` · ${esc(u.country)}`:''}${u.n>1?` · ${it(u.n)} tries`:''}${u.manual?' · added by hand':''}</p>
   <p>${u.kind==='exposed'?`Found published${u.where?`: <code>${esc(u.where)}</code>`:''}`:u.action?`Asked AWS for <code class="canAct">${esc(u.action)}</code>`:'Tried the key on AWS'}${u.agent?` with <code>${esc(u.agent)}</code>`:''}</p>
@@ -2512,19 +2520,21 @@ const drawCanary=()=>{
     return`<article class="canCase${fresh?' canNew':''}"><div class="canTook">${took}</div><div class="canGap"><span>${t?`${canGap(us[0].at-t.at)}<br>later`:'?'}</span></div><div class="canUsed"><h3>${us[0].kind==='exposed'?'Found':us.length>1?`Used from ${new Set(us.map(u=>u.ip)).size} addresses`:'Used by'}</h3>${us.map(canUseHTML).join('')}</div></article>`}).join('')
     ||`<p class="small" style="margin:0">No alarm yet. ${c.takers?'The key is out there: the first who tries it shows up here.':'Nobody took the key so far.'}</p>`;
   canSeen=new Set(uses.map(u=>u.id));
-  $('canUrl').textContent=$('canShow').getAttribute('aria-pressed')==='true'?canURL():canURL().replace(/[^/]+$/,'•'.repeat(24));
+  const url=canURL();$('canUrlBox').hidden=!url;$('canNo').hidden=!!url;
+  $('canUrl').textContent=$('canShow').getAttribute('aria-pressed')==='true'?url:url.replace(/[^/]+$/,'•'.repeat(24));
   $('canTakers').textContent=c.takers?it(c.takers):'';
   $('canReads').innerHTML=(c.reads||[]).map(r=>`<li><button type="button" class="tchip" data-ip="${esc(r.ip)}">${esc(r.ip)}</button><code>${esc(r.file)}</code><span>${canT(r.at)}</span></li>`).join('')||'<li>Nobody yet.</li>';
 };
 const loadCanary=async()=>{if(PUBLIC)return;
   if(!LIVE){const n=Math.floor(Date.now()/1e3),t={ip:'203.0.113.24',at:n-7300,file:'/.env',via:'web',others:0};
-    CAN={path:'hook/canary/demo',heard:n-86400,since:n-30*86400,takers:3,used:2,reads:[t,{ip:'198.51.100.77',at:n-90000,file:'/root/.aws/credentials',via:'shell'}],
+    CAN={path:'hook/canary/demo',base:'https://ice.example.com/atlas-ice',heard:n-86400,since:n-30*86400,takers:3,used:2,reads:[t,{ip:'198.51.100.77',at:n-90000,file:'/root/.aws/credentials',via:'shell'}],
       uses:[{id:'b',kind:'used',n:1,at:n-7140,ip:'198.51.100.143',country:'Singapore',action:'ListFoundationModels',agent:'Python-urllib/3.14',thief:t},{id:'a',kind:'used',n:2,at:n-7210,ip:'198.51.100.9',country:'Netherlands',action:'ListFoundationModels',agent:'Python-urllib/3.14',thief:t}]};drawCanary();return}
   try{const r=await fetch('api/canary',{cache:'no-store'});if(r.ok){CAN=await r.json();drawCanary()}}catch{}};
 const canPost=async(what,body,ok)=>{const m=$('canMsg');
   if(!LIVE){m.textContent='Demo mode: nothing was changed.';return false}
   m.textContent='…';try{CAN=await dosPost('api/canary/'+what,body);drawCanary();m.textContent=ok;return true}catch(err){m.textContent='Not done: '+err.message;return false}};
 $('canShow').addEventListener('click',e=>{const on=e.target.getAttribute('aria-pressed')!=='true';e.target.setAttribute('aria-pressed',on);e.target.textContent=on?'Hide':'Show';drawCanary()});
+$('canSet').addEventListener('click',()=>{openSet();if(setOpen()){$('s_PUBLIC_URL').scrollIntoView({block:'center'});$('s_PUBLIC_URL').focus()}});
 $('canCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(canURL());$('canMsg').textContent='Address copied.'}catch{$('canMsg').textContent='Copy failed: press Show and select it by hand.'}});
 $('canRenew').addEventListener('click',async()=>{if(await ask('Make a new address?','The one in use stops working at once: tokens already made with it no longer reach this page, only your email.','Make a new one'))canPost('renew',{},'New address made.')});
 $('canForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f));if(await canPost('add',b,'Added and traced.'))f.reset()});
