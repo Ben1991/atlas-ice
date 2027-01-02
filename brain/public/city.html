@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ATLAS//ICE - ICE City</title>
+<title>ATLAS//ICE — ICE City</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2307060b'/><path d='M4 27 13 5h3l9 22h-4l-2-5h-9l-2 5z' fill='%23ff2a5f'/><path d='M11 19h7l-3.5-9z' fill='%2307060b'/><path d='M22 5h3l-6 22h-3z' fill='%2318f0ff'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -87,7 +87,7 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
 #tower{position:fixed;right:20px;top:76px;width:340px;max-height:calc(100vh - 260px);overflow:auto;padding:16px;background:var(--panel);border:1px solid var(--line);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
 #tower h2{margin:0 40px 2px 0;font-size:21px;line-height:1.1}
 #tower p{margin:4px 0 0;font-size:14px;color:var(--dim)}
-#tower h2+p{margin-right:36px} /* clear of the � */
+#tower h2+p{margin-right:36px} /* clear of the × */
 #shut{position:absolute;right:4px;top:4px;width:44px;font-size:22px}
 #fl{margin-top:12px;border-top:1px solid var(--line)}
 #fl>*{display:grid;grid-template-columns:22px 84px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:44px;padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
@@ -147,7 +147,7 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
 <div id="views">
  <button class="link" id="opt" aria-expanded="false" aria-controls="opts">View</button>
  <div id="opts">
- <label class="vh" for="buildingPick">Choose a building to inspect</label><select id="buildingPick" aria-label="Choose a building to inspect"><option value="">Choose a building.</option></select>
+ <label class="vh" for="buildingPick">Choose a building to inspect</label><select id="buildingPick" aria-label="Choose a building to inspect"><option value="">Choose a building…</option></select>
  <div class="seg" role="group" aria-label="Sound"><button class="sw" id="mus" aria-pressed="false">Music</button><button class="sw" id="sfx" aria-pressed="false">Sounds</button></div>
  <div class="seg" id="by" role="group" aria-label="Color the city by"><button data-mode="0" aria-pressed="true">Door</button><button data-mode="1" aria-pressed="false">Type</button></div>
  <button class="link" id="tw" hidden>Tower</button>
@@ -168,13 +168,13 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
 <canvas id="c" tabindex="0" aria-label="3D city. Drag to turn, pinch or scroll to zoom, tap a building for its details. Arrow keys turn, plus and minus zoom."></canvas>
 <div id="labels" aria-hidden="true"></div>
 <section id="card" hidden aria-live="polite">
- <button id="close" aria-label="Close card">�</button>
+ <button id="close" aria-label="Close card">×</button>
  <h2 id="cn"></h2><div class="ip num" id="ci"></div>
  <dl id="cd"></dl>
  <button class="next" id="next">Fly to the next tallest</button>
 </section>
 <section id="tower" hidden aria-labelledby="tn">
- <button id="shut" aria-label="Close the tower">�</button>
+ <button id="shut" aria-label="Close the tower">×</button>
  <h2 id="tn">The tower</h2>
  <p>How far attackers got inside the fake company. Nothing to do here.</p>
  <div id="fl"></div>
@@ -191,7 +191,7 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
   <button id="live" aria-pressed="false">Live</button>
  </div>
 </div>
-<div id="msg" role="status">Loading the city.</div>
+<div id="msg" role="status">Loading the city…</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous"></script>
 <script>
 (async()=>{
@@ -230,7 +230,7 @@ function take(w){const[x,y,l,cc,door,sp,first,last,hits,bn,ip,name]=w,k=x+','+y+
  const big=Math.min(.3,Math.log2(hits)*.045);b.w=b.w0+big;b.d=b.d0+big;return byLot.get(k)}
 D.homes.sort((a,b)=>a[6]-b[6]).forEach(w=>{const i=take(w);if(i>=0)B[i].prev=B[i].hits});
 const buildingPick=$('buildingPick');
-for(const[i,b]of B.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=`${b.name}${b.cc?`, ${cname(b.cc)}`:''} � ${b.ip||'attacker'} � ${fmt(b.hits)} hits`;buildingPick.append(o)}
+for(const[i,b]of B.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=`${b.name}${b.cc?`, ${cname(b.cc)}`:''} · ${b.ip||'attacker'} · ${fmt(b.hits)} hits`;buildingPick.append(o)}
 buildingPick.addEventListener('change',()=>{if(buildingPick.value!=='')choose(Number(buildingPick.value),true)});
 
 const tall=h=>h<=0?0:Math.min(h,1)*(.32+.16*Math.max(0,Math.log2(Math.max(h,1)))**1.9);
@@ -916,4 +916,3 @@ stats();requestAnimationFrame(frame);
 </main>
 </body>
 </html>
-
