@@ -37,6 +37,8 @@ Click any card, any line of the live feed or any family member to open its **dos
 2. Run `sudo atlas-ice reconfigure` and paste the key when asked. It is kept in `/etc/atlas-ice/secrets.env`.
 3. Open a dossier and press **Report to AbuseIPDB**.
 
+The **AbuseIPDB page** link next to that heading opens `abuseipdb.com/check/<address>` for the same IPv4 or IPv6 address, so you can read what is already known about it before reporting. It is a plain link with `rel="noopener noreferrer"`: nothing is sent, no key is needed, and the public page never shows it because the public page shows no address.
+
 Reporting is not banning: a report only tells AbuseIPDB, it does not block the address on your server (that is what **Ban now** does). In the feed, reports get their own green `[Report]` label — and `[Unban]`, `[Error]` have theirs — never mixed up with red `[Ban]` attacks. After every ban the brain checks the decision really exists in CrowdSec: if it does not, an `[Error]` event says so instead of a fake success.
 
 The brain picks the categories from what the attacker did (SSH brute force, hacking, exploited host, web app attack and so on) and writes the comment itself, for example *"Honeypot (ATLAS//ICE): SSH brute force (12 login attempts); 6 commands in a honeypot; tried to install a cryptominer."* The comment never names your server and never quotes what the attacker typed.
