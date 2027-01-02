@@ -1,0 +1,123 @@
+diff --git a/internal/protocols/strategies/SSH/fakefs.go b/internal/protocols/strategies/SSH/fakefs.go
+index b1ccb04..687c3e6 100644
+--- a/internal/protocols/strategies/SSH/fakefs.go
++++ b/internal/protocols/strategies/SSH/fakefs.go
+@@ -3984,6 +3984,13 @@ func tokensOf(s string, vars map[string]string, split bool) []string {
+ 			word, i = true, j
+ 		case c == '$':
+ 			expand(&i, runes)
++		case c == '~' && !word:
++			if dir, n, ok := tilde(b.String(), runes[i:], vars); ok {
++				b.WriteString(dir)
++				i += n - 1
++			} else {
++				b.WriteRune(c)
++			}
+ 		case c == ' ' || c == '\t' || c == '\n':
+ 			end()
+ 		case c == '\\' && i+1 < len(runes):
+diff --git a/internal/protocols/strategies/SSH/pipex.go b/internal/protocols/strategies/SSH/pipex.go
+index 343ca13..a58e598 100644
+--- a/internal/protocols/strategies/SSH/pipex.go
++++ b/internal/protocols/strategies/SSH/pipex.go
+@@ -1413,7 +1413,7 @@ func (fs *fakeFS) filterXargs(tk []string, in string, answer func(string) (strin
+ 			b.WriteString(o)
+ 			return
+ 		}
+-		o, _, _, _ := fs.execOne(strings.Join(args, " "), answer, "")
++		o, _, _, _ := fs.execOne(shShow(args), answer, "")
+ 		b.WriteString(o)
+ 		if o != "" && !strings.HasSuffix(o, "\n") {
+ 			b.WriteByte('\n')
+diff --git a/internal/protocols/strategies/SSH/script_run.go b/internal/protocols/strategies/SSH/script_run.go
+index 10361c6..e88b776 100644
+--- a/internal/protocols/strategies/SSH/script_run.go
++++ b/internal/protocols/strategies/SSH/script_run.go
+@@ -466,7 +466,7 @@ func shQuote(w string) string {
+ func shShow(tk []string) string {
+ 	out := make([]string, len(tk))
+ 	for i, w := range tk {
+-		if out[i] = w; w == "" || strings.ContainsAny(w, " \t\n\r'\"\\$`;&|<>()#") {
++		if out[i] = w; w == "" || strings.ContainsAny(w, " \t\n\r'\"\\$`;&|<>()#") || w[0] == '~' || strings.Contains(w, "=~") {
+ 			out[i] = shQuote(w)
+ 		}
+ 	}
+diff --git a/internal/protocols/strategies/SSH/tilde.go b/internal/protocols/strategies/SSH/tilde.go
+new file mode 100644
+index 0000000..a6c1077
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/tilde.go
+@@ -0,0 +1,34 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"regexp"
++	"strings"
++)
++
++var reAssignEnd = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=(?:.*:)?$`)
++
++// tilde is bash's: ~, ~/x, ~+, ~- and ~name at the start of a word, or where the value
++// of an assignment begins. before is the word so far, rs what follows from the ~ on;
++// n is how much of it became dir.
++func tilde(before string, rs []rune, vars map[string]string) (dir string, n int, ok bool) {
++	assigned := before != ""
++	if assigned && !reAssignEnd.MatchString(before) {
++		return "", 0, false
++	}
++	n = 1
++	for n < len(rs) && !strings.ContainsRune("/ \t\n", rs[n]) && !(assigned && rs[n] == ':') {
++		n++
++	}
++	switch who := string(rs[1:n]); who {
++	case "":
++		dir = vars["HOME"]
++	case "+":
++		dir = vars["PWD"]
++	case "-":
++		dir = vars["OLDPWD"]
++	case "root", "admin", "accounting", vars["USER"]:
++		dir = homeOf(who)
++	}
++	return dir, n, dir != ""
++}
+diff --git a/internal/protocols/strategies/SSH/tilde_test.go b/internal/protocols/strategies/SSH/tilde_test.go
+new file mode 100644
+index 0000000..e2e118d
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/tilde_test.go
+@@ -0,0 +1,33 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import "testing"
++
++// The shell turns ~ into the home folder before any command sees it. Until 2026-12-31
++// each command had to do that by itself, and wget, curl and cp did not.
++func TestTheShellExpandsTheTilde(t *testing.T) {
++	for user, home := range map[string]string{"root": "/root", "ubuntu": "/home/ubuntu"} {
++		run := as(t, user)
++		check(t, run, [][2]string{
++			{"echo ~ ~/ ~/a ~/.ssh/k", home + " " + home + "/ " + home + "/a " + home + "/.ssh/k"},
++			{`echo "~" '~/a' \~ a~ a/~ --x=~/a ~nosuch`, "~ ~/a ~ a~ a/~ --x=~/a ~nosuch"},
++			{"echo ~root ~admin/x", "/root /home/admin/x"},
++			{"X=~/a; echo $X; Y='~/a'; echo $Y; echo \"$X\"", home + "/a\n~/a\n" + home + "/a"},
++			{"mkdir -p ~/d && cd /tmp && wget -q http://203.0.113.5/k -O ~/d/k1; curl -s http://203.0.113.5/k -o ~/d/k2; echo a > ~/d/k3; cp ~/d/k3 ~/d/k4; mv ~/d/k3 ~/d/k5; ls ~/d | cat", "k1\nk2\nk4\nk5"},
++			{"ls " + home + "/d | cat; ls -A /tmp | grep '~'", "k1\nk2\nk4\nk5"},
++			{"chmod 600 ~/d/k1; stat -c '%a %n' ~/d/k1", "600 " + home + "/d/k1"},
++			{"cat ~/nofile", "cat: " + home + "/nofile: No such file or directory"},
++			{"cat ~/nofile 2>/dev/null; echo $?", "1"},
++			{"chattr -ia ~/nofile", "chattr: No such file or directory while trying to stat " + home + "/nofile"},
++			{"for f in ~/d/k1 ~/d/k*; do echo $f; done", home + "/d/k1\n" + home + "/d/k1\n" + home + "/d/k2\n" + home + "/d/k4\n" + home + "/d/k5"},
++			{"[ -f ~/d/k1 ] && echo yes; test -d ~ && echo yes", "yes\nyes"},
++			{"sh -c 'echo ~/a'; bash -c \"cp ~/d/k4 ~/d/k6; cat ~/d/k6\"", home + "/a\na"},
++			{"echo '~/x' > /tmp/q; cat /tmp/q; echo 'see ~/x' | cat; printf '%s\\n' '~/y' | sed 's/y/z/'", "~/x\nsee ~/x\n~/z"},
++			{"cat <<E\n~/a\nE", "~/a"},
++			{"echo a~b | awk '$0 ~ /a/ {print \"hit\"}'", "hit"},
++			{"echo b | xargs echo ~/a '~/c'; echo b | xargs -I{} sh -c 'echo {} 1; echo {} 2'", home + "/a ~/c b\nb 1\nb 2"},
++			{"cd ~; cd ~/d; pwd; cd; pwd", home + "/d\n" + home},
++			{"HOME=/tmp; echo ~/a", "/tmp/a"},
++		})
++	}
++}

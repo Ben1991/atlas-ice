@@ -30,7 +30,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 :where(a,button,input):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .num{font-family:"JetBrains Mono",monospace;font-weight:600;font-variant-numeric:tabular-nums}
 #labels{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-#labels span{opacity:0;position:absolute;left:0;top:0;white-space:nowrap;font:400 12px/1.2 "JetBrains Mono",monospace;color:var(--dim);text-shadow:0 0 3px #000,0 0 6px #000,0 0 10px #000;will-change:transform;transition:opacity .25s;padding-bottom:26px}
+#labels span{opacity:0;position:absolute;left:0;top:0;white-space:nowrap;font:400 12px/1.2 "JetBrains Mono",monospace;color:var(--ink);background:linear-gradient(#07060be0,#07060be0) 0 0/100% calc(100% - 24px) no-repeat;will-change:transform;transition:opacity .25s;padding:3px 7px 27px}
 #labels span::after{content:"";position:absolute;left:50%;bottom:0;height:22px;border-left:1px dotted #18f0ff99}
 #labels b{font-weight:400;color:var(--accent);margin-left:6px}
 #labels .core{color:var(--accent)}
@@ -41,11 +41,18 @@ header p{margin:8px 0 0;font-size:16px}
 header .num{font-size:20px}
 header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-width:34ch}
 #views{position:fixed;right:20px;top:16px;display:flex;gap:8px}
+#opts{display:contents}#opt{display:none} /* on a phone they fold behind one button */
 .link{display:flex;align-items:center;min-height:44px;padding:0 14px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:15px;text-decoration:none}
 .seg{display:flex;background:var(--panel);border:1px solid var(--line)}
 .seg button{padding:0 14px;color:var(--dim);font-size:15px}
 .seg button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.sw{display:flex;align-items:center;gap:7px}.sw::before{content:"";width:9px;height:9px;border:1px solid currentColor}.sw[aria-pressed=true]::before{background:currentColor}
+.sw{display:flex;align-items:center;gap:7px}.sw::before{content:"";flex:none;width:9px;height:9px;border:1px solid currentColor}.sw[aria-pressed=true]::before{background:currentColor}
+/* the menu: the same block in every page (nav_test.go checks it), folded here to leave the scene free */
+.menu{position:relative}.menu summary{list-style:none;cursor:pointer}.menu summary::-webkit-details-marker{display:none}
+.decks{position:absolute;z-index:9;right:0;top:calc(100% + 6px);min-width:170px;max-height:calc(100dvh - 90px);overflow:auto;background:#100d18;border:1px solid var(--line-control)}
+.decks a{display:flex;align-items:center;gap:4px;min-height:44px;padding:0 14px;font:500 15px/20px "Chakra Petch",sans-serif;color:var(--ink);text-decoration:none}
+.decks a[hidden]{display:none}.decks a:hover{background:color-mix(in srgb,var(--accent) 8%,#0000)}
+.decks a[aria-current]{color:var(--accent);box-shadow:inset 2px 0 var(--accent)}
 #dock{position:fixed;left:0;right:0;bottom:0;padding:0 20px 14px;background:linear-gradient(#07060b00,#07060bd9 34%)}
 #feed{margin:0 0 6px;font-size:14px;color:var(--dim);min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #feed b{color:var(--ink);font-weight:500}
@@ -89,9 +96,15 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
 #fw a{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px;padding:0 8px;color:var(--ink);text-decoration:none;font-size:14px}
 #fw a:hover{background:#18f0ff14}#fw span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fw span:last-child{flex:none;color:var(--dim)}#fw .in span:last-child{color:var(--accent)}
 #msg{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;pointer-events:none}
+#msg.low{inset:auto auto 176px 50%;translate:-50%;width:max-content;max-width:calc(100% - 24px);padding:10px 16px;background:var(--panel);border:1px solid var(--line)} /* clear of the tower */
 @media (max-width:720px){
  header{left:14px;top:12px}header small{max-width:26ch}
- #views{right:12px;left:12px;top:auto;bottom:178px;flex-wrap:wrap-reverse}
+ #views{right:12px;top:8px}
+ #opt{display:flex}#opt[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
+ #opts{position:absolute;right:0;width:236px;top:calc(100% + 6px);display:none;gap:8px;padding:8px;background:#100d18;border:1px solid var(--line-control)}
+ #opt[aria-expanded=true]+#opts{display:grid}#opts .seg{display:grid;grid-template-columns:1fr 1fr;background:none;border:0}
+ #opts .seg::before{content:attr(aria-label);grid-column:1/-1;padding:0 2px 4px;font-size:13px;color:var(--dim)}#opts .seg button{justify-content:center;white-space:nowrap;border:1px solid var(--line)}#opts .link{justify-content:center}
+ #msg.low{bottom:160px;width:calc(100% - 24px)}
  .seg button{padding:0 11px;font-size:14px}
  #dock{padding:0 12px 10px}
  #legend{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-12px;padding-inline:12px}
@@ -101,8 +114,9 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
  #card{left:12px;right:12px;width:auto;top:auto;bottom:178px;padding:10px 14px}
  #card dl{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:3px 10px;margin-top:6px;font-size:14px}#card .next{margin-top:8px}
  #tower{left:12px;right:12px;width:auto;top:auto;bottom:178px;padding:10px 14px;max-height:48vh}
+ #card,#tower{background:#100d18}
  #card dt:first-of-type,#card dt:first-of-type+dd{grid-row:1}
- body.sel #views,body.sel header small,body.mv header small{display:none}
+ body.sel header small,body.mv header small{display:none}
 }
 @media (max-height:560px){header small,#feed{display:none}}
 #wl,#wx{margin-top:2px}#wl{color:#ff6d8d}#wx b{color:var(--accent);font-weight:700}
@@ -125,10 +139,23 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
  <small>One building per attacker: the more it attacked, the taller it is. Tap one for details.<span id="far"></span></small>
 </header>
 <div id="views">
+ <button class="link" id="opt" aria-expanded="false" aria-controls="opts">View</button>
+ <div id="opts">
  <div class="seg" role="group" aria-label="Sound"><button class="sw" id="mus" aria-pressed="false">Music</button><button class="sw" id="sfx" aria-pressed="false">Sounds</button></div>
  <div class="seg" id="by" role="group" aria-label="Color the city by"><button data-mode="0" aria-pressed="true">Door</button><button data-mode="1" aria-pressed="false">Type</button></div>
  <button class="link" id="tw" hidden>Tower</button>
- <a class="link" href="index.html">Main deck</a>
+ </div>
+ <details class="menu"><summary class="link">Menu</summary>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html" aria-current="page">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav></details>
 </div>
 <section id="card" hidden aria-live="polite">
  <button id="close" aria-label="Close card">×</button>
@@ -161,12 +188,19 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
 const $=i=>document.getElementById(i), fmt=n=>Math.round(n).toLocaleString('en-US');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
+document.addEventListener('click',e=>{if(!e.target.closest('.menu'))document.querySelector('.menu').open=false});
+const fold=open=>$('opt').setAttribute('aria-expanded',open);
+$('opt').onclick=()=>fold($('opt').getAttribute('aria-expanded')!='true');
+document.addEventListener('click',e=>{if(!e.target.closest('#opt,#opts')||e.target.closest('#tw'))fold(false)});
+document.addEventListener('keydown',e=>{const m=document.querySelector('.menu');if(e.key==='Escape'&&m.open){m.open=false;m.firstElementChild.focus()}if(e.key==='Escape'&&$('opt').getAttribute('aria-expanded')=='true'){fold(false);$('opt').focus()}});
+
 const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
 let sd=20261227;const R=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* ---------- the buildings: the server holds the plan, so everyone sees the same city ---------- */
 const load=async()=>{const q=await fetch('api/city',{cache:'no-store'});if(!q.ok)throw 0;return q.json()};
 let D;try{D=await load()}catch{say('The city could not be loaded. Check that the brain is running, then reload the page.');return}
+if(!D.public)for(const a of document.querySelectorAll('.decks [hidden]'))a.hidden=false;
 const PUBLIC=D.public,SINCE=D.homes.length?D.since:Math.floor(D.now/60)*60,skew=D.now-Date.now()/1000,today=()=>Math.max(.02,(Date.now()/1000+skew-SINCE)/86400);
 let END=today(),live=false;
 const DOORS=D.doors.map((n,i)=>[n,['#3aa0ff','#b46bff','#39ff88','#ff5ac8','#ffb02e','#f6ff3a'][i]]);
@@ -193,7 +227,7 @@ const hitsAt=(b,d)=>live?b.hits:d<b.first?0:1+(b.hits-1)*Math.min(1,(d-b.first)/
 /* ---------- scene ---------- */
 let gl;try{gl=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,powerPreference:'high-performance'})}catch{
  say('This browser could not start 3D graphics, so the city cannot be drawn here.');return}
-say(B.length?'':'No buildings yet. The first attacker to hit a trap will build the first one.');
+say(B.length?'':'No buildings yet. The first attacker to hit a trap will build the first one.');$('msg').classList.toggle('low',!B.length);
 let dpr=Math.min(devicePixelRatio||1,2);gl.setPixelRatio(dpr);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(42,1,.5,2600),col=h=>new THREE.Color(h);
 const U={uWall:{value:30},uDay:{value:0},uLive:{value:0},uTime:{value:0},uMode:{value:0},uOnly:{value:-1},uSel:{value:-1},uFar:{value:100},uR:{value:20},uPx:{value:1},uCore:{value:0},uRain:{value:0},uWet:{value:0},uFlash:{value:0},uDrift:{value:0},
@@ -444,7 +478,7 @@ const rainOf=(n,u)=>Math.min(1,Math.max(0,(Math.log2((n+1)/(u+1))+1.6)/4));
 const skyName=v=>v<.06?'Clear sky':v<.3?'Drizzle':v<.58?'Rain':v<.82?'Heavy rain':'Storm';
 const times=(n,u)=>{const r=n/Math.max(u,.1);return n+1>(u+1)*.8&&n+1<(u+1)*1.3?'as usual':r>=9.5?Math.round(r)+' times the usual':r>1?(Math.round(r*10)/10)+' times the usual':r>=.45?'less than usual':'far fewer than usual'};
 let skyWas='',rained=false,skyAt=0,skyLive,wxAt=0;
-function skyFrame(dt,T){const known=WX.usual>0,k=live?known?rainOf(WX.now,WX.usual):.4:rainOf(came[Math.min(came.length-1,day/END*N|0)]||0,cameUsual);
+function skyFrame(dt,T){const known=WX.usual>0,k=live?known?rainOf(WX.now,WX.usual):WX.now?.4:0:rainOf(came[Math.min(came.length-1,day/END*N|0)]||0,cameUsual);
  const real=performance.now(),ds=Math.min(2,(real-wxAt)/1000);wxAt=real;   /* real time, so that a slow device keeps up with the weather */
  U.uRain.value=rained?U.uRain.value+(k-U.uRain.value)*Math.min(1,ds*(live?.45:1.1)):k;rained=true;const v=U.uRain.value;
  U.uWet.value+=(Math.min(1,v*2.2)-U.uWet.value)*Math.min(1,ds*(v*2.2>U.uWet.value?.6:.12));U.uDrift.value+=calm?0:dt*(.006+.03*v);
@@ -637,7 +671,8 @@ function stats(){let n=0,h=0,far=9,out=0;const by={};for(const b of B){const k=h
  $('nb').textContent=fmt(n);$('nh').textContent=fmt(h);$('no').textContent=fmt(out);$('wl').hidden=!out&&!ICE.community;if(shown!=fmt(h)){shown=fmt(h);count.forEach(q=>q.paint())}$('now').textContent=live?'':dayName(day);if(document.activeElement!=$('scrub')||playing||live)$('scrub').value=day;
  bars.forEach((b,i)=>b.className=i<=day/END*N?'on':'');order=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,innerWidth<720?6:12);{const n=DOORS.map(()=>0);for(const b of B)if(hitsAt(b,day)&&!gone(b,day))n[b.door]++;const m=Math.max(...n);boardsNow((order.find(o=>cname(o[0])!='Unknown')||order[0]||[])[0],m?DOORS[n.indexOf(m)][0].toUpperCase():'')}
  for(const k in tags)if(k!='ICE'&&!order.some(o=>o[0]==k))tags[k].el.style.opacity=0;
- for(const[k,c]of order){const t=tag(k),s=fmt(c);if(t.n!=s){t.n=s;t.el.lastChild.textContent=s;t.w=0}}legendSoft();if(sel>=0){if(hitsAt(B[sel],day))card();else choose(-1)}}
+ for(const[k,c]of order){const t=tag(k),s=fmt(c);if(t.n!=s){t.n=s;t.el.lastChild.textContent=s;t.w=0}}measure();legendSoft();if(sel>=0){if(hitsAt(B[sel],day))card();else choose(-1)}}
+const head={r:330,b:118},measure=()=>{const q=document.querySelector('header').getBoundingClientRect();head.r=q.right+8;head.b=Math.max(70,q.bottom+4)};
 let rT=20,legN=0;const legendSoft=()=>{const s=$('legend').children;if(!s.length)return legend();const L=mode?GROUPS:DOORS,n=L.map(()=>0);for(const b of B)if(day>=b.first&&!gone(b,day))n[mode?b.type:b.door]++;n.forEach((v,i)=>s[i].lastChild.textContent=fmt(v))};
 const bx=new THREE.Box3(new THREE.Vector3(-7,0,-7),new THREE.Vector3(7,MH,7)),lr=new THREE.Ray(),lq=new THREE.Vector3();
 const behind=p=>{lr.origin.copy(cam.position);lr.direction.copy(p).sub(cam.position);const L=lr.direction.length();lr.direction.divideScalar(L);return lr.intersectBox(bx,lq)&&lq.distanceTo(cam.position)<L};
@@ -645,7 +680,7 @@ function place(){const done=[],W=innerWidth,H=innerHeight;for(const k of['ICE',.
  if(k=='ICE')core3.set(0,37,0);else{const l=land[k].bl.filter(b=>b.first<=day);if(!l.length)continue;const mx=l.reduce((s,b)=>s+b.x,0)/l.length,my=l.reduce((s,b)=>s+b.y,0)/l.length,ns=Math.hypot(mx,my)<3?-1:0;
   const a=l.reduce((p,b)=>{const d=ns?Math.abs(Math.hypot(b.x,b.y)-4.5)-(b.x*Math.sin(V.th)+b.y*Math.cos(V.th))*.6:Math.hypot(b.x-mx,b.y-my);return d<p[0]?[d,b]:p},[1e9])[1];core3.set(a.x*PITCH,4,a.y*PITCH)}
  const back=k!='ICE'&&behind(core3);core3.project(cam);const x=(core3.x+1)/2*W-t.w/2,y=(1-core3.y)/2*H-t.h;
- const ok=!back&&core3.z<1&&x>4&&x+t.w<W-4&&y>(x<330?118:70)&&y<H-190&&!done.some(d=>x<d[0]+d[2]+8&&x+t.w+8>d[0]&&y<d[1]+d[3]+3&&y+t.h+3>d[1]);
+ const ok=!back&&core3.z<1&&x>4&&x+t.w<W-4&&y>(x<head.r?head.b:70)&&y<H-190&&!done.some(d=>x<d[0]+d[2]+8&&x+t.w+8>d[0]&&y<d[1]+d[3]+3&&y+t.h+3>d[1]);
  t.el.style.opacity=ok?1:0;if(ok){done.push([x,y,t.w,t.h]);t.el.style.transform=`translate(${x|0}px,${y|0}px)`}}}
 
 /* ---------- Black ICE: the wall. The banned stand outside, the community list is the crowd behind them ---------- */

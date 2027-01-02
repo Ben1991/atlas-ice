@@ -3,12 +3,21 @@
 set -uo pipefail
 PREFIX=/opt/atlas-ice
 UNITS=(atlas-ice-tarpit atlas-ice-shell atlas-ice-brain atlas-ice-lures)
+OPTIONAL_UNITS=(atlas-ice-galah atlas-ice-gopot atlas-ice-redirect)
 need_root() { [ "$(id -u)" -eq 0 ] || { echo "Run with sudo."; exit 1; }; }
 
 case "${1:-help}" in
   status)
     echo "ATLAS//ICE $(cat $PREFIX/current/VERSION 2>/dev/null || echo '?')"
-    for u in "${UNITS[@]}" crowdsec crowdsec-firewall-bouncer; do
+    for u in "${UNITS[@]}"; do
+      printf '  %-28s %s\n' "$u" "$(systemctl is-active "$u")"
+    done
+    for u in "${OPTIONAL_UNITS[@]}"; do
+      if systemctl is-enabled --quiet "$u" 2>/dev/null || systemctl is-active --quiet "$u" 2>/dev/null; then
+        printf '  %-28s %s\n' "$u" "$(systemctl is-active "$u")"
+      fi
+    done
+    for u in crowdsec crowdsec-firewall-bouncer; do
       printf '  %-28s %s\n' "$u" "$(systemctl is-active "$u")"
     done
     printf '  %-28s %s\n' "auto-update" "$(systemctl is-enabled atlas-ice-update.timer 2>/dev/null)"
@@ -22,7 +31,11 @@ case "${1:-help}" in
   bans)
     need_root; cscli decisions list ;;
   restart)
-    need_root; for u in "${UNITS[@]}"; do systemctl is-enabled --quiet "$u" && systemctl restart "$u"; done ;;
+    need_root; rc=0
+    for u in "${UNITS[@]}" "${OPTIONAL_UNITS[@]}"; do
+      if systemctl is-enabled --quiet "$u" 2>/dev/null; then systemctl restart "$u" || rc=1; fi
+    done
+    exit "$rc" ;;
   update)
     need_root; "$PREFIX/current/scripts/update.sh" --force ;;
   reconfigure)
@@ -59,6 +72,22 @@ case "${1:-help}" in
     fi
     systemctl restart atlas-ice-brain
     echo "$tok" ;;
+  token)
+    need_root
+    S=/etc/atlas-ice/secrets.env
+    case "${2:-}" in
+      new)
+        tok="$(openssl rand -hex 32 2>/dev/null || head -c32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+        hash="$(printf %s "$tok" | sha256sum | cut -d' ' -f1)"
+        [ "${#tok}" -eq 64 ] && [ "${#hash}" -eq 64 ] || { echo "Could not make a token."; exit 1; } ;;
+      revoke) tok=""; hash="" ;;
+      *) echo "Usage: atlas-ice token new|revoke"; exit 1 ;;
+    esac
+    # only the hash is kept: the token itself is shown once, here
+    cp -p "$S" "$S.new" && { grep -v '^READ_TOKEN_SHA256=' "$S"; echo "READ_TOKEN_SHA256=$hash"; } > "$S.new" && mv "$S.new" "$S" \
+      || { rm -f "$S.new"; echo "Could not save it in $S."; exit 1; }
+    systemctl restart atlas-ice-brain
+    if [ -n "$tok" ]; then echo "$tok"; else echo "Revoked: the read-only token no longer works."; fi ;;
   version)
     cat "$PREFIX/current/VERSION" ;;
   *)
@@ -76,6 +105,8 @@ Usage: atlas-ice <command>
   perimeter ok  "it was me": mark those changes as seen (sudo)
   report [now]  last weekly report, or this week so far (sudo)
   report-token  new read-only token for the weekly reports (sudo)
+  token new     new read-only token for a few numbers; the old one stops working (sudo)
+  token revoke  turn that token off             (sudo)
   uninstall     remove ATLAS//ICE (--purge also deletes logs and data) (sudo)
 HELP
     ;;

@@ -24,10 +24,14 @@ import (
 const (
 	downFresh  = 48 * time.Hour // URLhaus takes only what still works
 	downPerDay = 30             // automatic questions in a day
-	downAgain  = 24 * time.Hour // between two automatic questions on one report
-	downRetry  = time.Hour      // after URLhaus did not answer
-	downCmdMax = 4000           // characters of the command kept with an address
-	downShown  = 200            // addresses sent to the page
+	downAgain  = 24 * time.Hour // between two automatic questions on one address
+	downFirst  = time.Hour      // from a report to the first question on it
+	downSoon   = 6 * time.Hour  // between the next ones, while the report is new
+	downNew    = 72 * time.Hour // how long a report is new
+	downWeek   = 7 * 24 * time.Hour
+	downRetry  = time.Hour // after URLhaus did not answer
+	downCmdMax = 4000      // characters of the command kept with an address
+	downShown  = 200       // addresses sent to the page
 )
 
 // urlHost is who hosts the file: not the attacker, who only passed the address on.
@@ -55,7 +59,9 @@ type downLayer struct {
 type downView struct {
 	URL       string            `json:"url"`
 	State     string            `json:"state"`
-	Kind      string            `json:"kind"` // box, site, shared or odd
+	Group     string            `json:"group"` // decide, waiting or closed
+	Kind      string            `json:"kind"`  // box, site, shared, service or odd
+	Service   *downSvc          `json:"service,omitempty"`
 	Attackers int               `json:"attackers"`
 	Traps     []string          `json:"traps"`
 	Run       bool              `json:"run"`
@@ -75,6 +81,7 @@ type downView struct {
 	Larted    bool              `json:"larted"` // URLhaus says the provider was told
 	Sent      string            `json:"sent,omitempty"`
 	Told      map[string]string `json:"told,omitempty"`
+	Filed     string            `json:"filed,omitempty"` // archived
 	Reported  string            `json:"reported,omitempty"`
 	Nudge     string            `json:"nudge,omitempty"` // the last mail
 	Off       string            `json:"off,omitempty"`   // last seen online
@@ -91,15 +98,14 @@ type downView struct {
 }
 
 type downStats struct {
-	Waiting  int `json:"waiting"`
+	Decide   int `json:"decide"`  // the three groups: every address is in one
+	Waiting  int `json:"waiting"` // for an answer
+	Closed   int `json:"closed"`
 	New      int `json:"new"`
-	Reported int `json:"reported"`
 	Up       int `json:"up"`
-	Down     int `json:"down"` // after the report
-	Old      int `json:"old"`
-	Gone     int `json:"gone"`
-	Covered  int `json:"covered"`
-	Skipped  int `json:"skipped"`
+	Reported int `json:"reported"` // waiting + down + early + filed
+	Down     int `json:"down"`     // seen online after the report, then offline
+	Early    int `json:"early"`    // offline, and nobody saw it online after the report
 	Filed    int `json:"filed"`
 	Won      int `json:"won"`  // XP, all time
 	Play     int `json:"play"` // XP of the bounties locked in
@@ -132,11 +138,14 @@ func (n *urlNote) fresh(now time.Time) bool {
 
 func (n *urlNote) state(now time.Time) string {
 	if n.reported() != "" {
+		again := n.Listed == "offline" && n.Used > n.Checked
 		switch {
-		case n.Listed == "offline":
+		case n.Listed == "offline" && !again:
 			return "down"
 		case n.Filed != "":
 			return "filed"
+		case again:
+			return "back" // attackers use it again: URLhaus has to say
 		case n.Listed == "":
 			return "sent"
 		case n.Listed == "online":
@@ -165,6 +174,18 @@ func (n *urlNote) state(now time.Time) string {
 	return "new"
 }
 
+// downGroup is where an address stands for the operator: something to decide, a
+// report without its last word, or nothing left to do.
+func downGroup(state string) string {
+	switch state {
+	case "new", "wait", "known", "unsure":
+		return "decide"
+	case "sent", "up", "unknown", "back":
+		return "waiting"
+	}
+	return "closed"
+}
+
 // offAt is when a reported address was last seen online, and whether that was
 // after the report: one that never worked since is no success.
 func (n *urlNote) offAt() (string, bool) {
@@ -187,10 +208,51 @@ func downKind(u string) string {
 		return "box"
 	case urlKnownSite(host):
 		return "shared"
+	case downService(u) != nil:
+		return "service"
 	case reDownSite.MatchString(pu.Path):
 		return "site"
 	}
 	return "odd"
+}
+
+// downSvc is a company that lets anybody put a file or a server on its names.
+type downSvc struct {
+	Who  string `json:"who"`
+	What string `json:"what"` // storage, server, site, tunnel, dynamic (a name that follows an IP) or alias (a name that is an IP)
+}
+
+var downSvcs = []struct{ host, who, what string }{
+	{"r2.dev", "Cloudflare", "storage"}, {"workers.dev", "Cloudflare", "site"}, {"pages.dev", "Cloudflare", "site"}, {"trycloudflare.com", "Cloudflare", "tunnel"},
+	{"loca.lt", "localtunnel", "tunnel"}, {"ngrok.io", "ngrok", "tunnel"}, {"ngrok.app", "ngrok", "tunnel"}, {"ngrok.dev", "ngrok", "tunnel"}, {"ngrok-free.app", "ngrok", "tunnel"}, {"ngrok-free.dev", "ngrok", "tunnel"},
+	{"serveo.net", "Serveo", "tunnel"}, {"lhr.life", "localhost.run", "tunnel"},
+	{"amazonaws.com", "Amazon Web Services", "server"}, {"blob.core.windows.net", "Microsoft Azure", "storage"}, {"cloudapp.azure.com", "Microsoft Azure", "server"}, {"azurewebsites.net", "Microsoft Azure", "site"},
+	{"digitaloceanspaces.com", "DigitalOcean", "storage"}, {"backblazeb2.com", "Backblaze", "storage"}, {"dropboxusercontent.com", "Dropbox", "storage"}, {"dropbox.com", "Dropbox", "storage"},
+	{"discordapp.com", "Discord", "storage"}, {"discordapp.net", "Discord", "storage"}, {"mediafire.com", "MediaFire", "storage"}, {"pastebin.com", "Pastebin", "storage"}, {"catbox.moe", "Catbox", "storage"},
+	{"githubusercontent.com", "GitHub", "storage"}, {"github.com", "GitHub", "storage"}, {"gitlab.com", "GitLab", "storage"}, {"github.io", "GitHub", "site"},
+	{"netlify.app", "Netlify", "site"}, {"vercel.app", "Vercel", "site"}, {"herokuapp.com", "Heroku", "site"}, {"onrender.com", "Render", "site"}, {"web.app", "Google Firebase", "site"}, {"firebaseapp.com", "Google Firebase", "site"},
+	{"contaboserver.net", "Contabo", "server"}, {"linodeusercontent.com", "Linode", "server"}, {"vultrusercontent.com", "Vultr", "server"}, {"googleusercontent.com", "Google Cloud", "server"},
+	{"duckdns.org", "Duck DNS", "dynamic"}, {"ddns.net", "No-IP", "dynamic"}, {"hopto.org", "No-IP", "dynamic"}, {"zapto.org", "No-IP", "dynamic"}, {"dynu.net", "Dynu", "dynamic"},
+	{"sslip.io", "sslip.io", "alias"}, {"nip.io", "nip.io", "alias"},
+}
+
+// downService names the company behind an address, when its name says so.
+func downService(u string) *downSvc {
+	pu, err := url.Parse(u)
+	if err != nil {
+		return nil
+	}
+	host := strings.ToLower(pu.Hostname())
+	for _, s := range downSvcs {
+		if host != s.host && !strings.HasSuffix(host, "."+s.host) {
+			continue
+		}
+		if s.host == "amazonaws.com" && slices.ContainsFunc(strings.Split(host, "."), func(l string) bool { return l == "s3" || strings.HasPrefix(l, "s3-") }) {
+			return &downSvc{s.who, "storage"}
+		}
+		return &downSvc{s.who, s.what}
+	}
+	return nil
 }
 
 // downCmd is the command kept with an address, passwords masked. A long one is
@@ -286,28 +348,25 @@ func (b *brain) downViews(now time.Time) ([]downView, downStats) {
 			continue
 		}
 		v := b.downView(u, n, who[u], now)
-		switch v.State {
-		case "new", "wait", "known", "unsure":
+		switch v.Group {
+		case "decide":
+			st.Decide++
+		case "waiting":
 			st.Waiting++
-			if v.State == "new" {
-				st.New++
-			}
-		case "old":
-			st.Old++
-		case "gone":
-			st.Gone++
-		case "covered":
-			st.Covered++
-		case "skip":
-			st.Skipped++
-		case "filed":
-			st.Filed++
-		case "up":
+		default:
+			st.Closed++
+		}
+		switch {
+		case v.State == "new":
+			st.New++
+		case v.State == "up":
 			st.Up++
-		case "down":
-			if v.After {
-				st.Down++
-			}
+		case v.State == "filed":
+			st.Filed++
+		case v.State == "down" && v.After:
+			st.Down++
+		case v.State == "down":
+			st.Early++
 		}
 		if rep != "" {
 			st.Reported++
@@ -317,12 +376,9 @@ func (b *brain) downViews(now time.Time) ([]downView, downStats) {
 		}
 		out = append(out, v)
 	}
-	rank := map[string]int{"new": 0, "known": 1, "wait": 2, "unsure": 3, "up": 4, "unknown": 5, "sent": 6, "down": 7}
+	rank := map[string]int{"new": 0, "known": 1, "wait": 2, "unsure": 3, "back": 4, "up": 5, "unknown": 6, "sent": 7, "down": 8, "covered": 9, "gone": 10, "old": 11, "skip": 12, "filed": 13}
 	place := func(v downView) int {
-		if r, ok := rank[v.State]; ok {
-			return r
-		}
-		return 9
+		return rank[v.State]
 	}
 	slices.SortFunc(out, func(x, y downView) int {
 		if d := place(x) - place(y); d != 0 {
@@ -349,9 +405,10 @@ func (b *brain) downView(u string, n *urlNote, attackers int, now time.Time) dow
 	if n.Hidden && !n.peeled {
 		n.layers, n.peeled = downLayers(n.Cmd, n.typed(u)), true
 	}
-	v := downView{URL: u, State: n.state(now), Kind: downKind(u), Attackers: max(attackers, len(n.IPs), 1), Traps: append([]string{}, n.Traps...),
+	v := downView{URL: u, State: n.state(now), Kind: downKind(u), Service: downService(u), Attackers: max(attackers, len(n.IPs), 1), Traps: append([]string{}, n.Traps...),
 		Run: n.Run, Idle: urlIdleWhy[n.Idle], Hidden: n.Hidden, Cmd: n.Cmd, Typed: n.Typed, Partial: urlHoles(u), Layers: append([]downLayer{}, n.layers...), First: n.First, Used: n.Used,
-		Checked: n.Checked, Listed: n.Listed, Malware: n.Malware, Larted: n.Larted, Sent: n.Sent, Told: n.Told, Reported: n.reported(), Nudge: n.Nudge, Host: n.Host}
+		Checked: n.Checked, Listed: n.Listed, Malware: n.Malware, Larted: n.Larted, Sent: n.Sent, Told: n.Told, Filed: n.Filed, Reported: n.reported(), Nudge: n.Nudge, Host: n.Host}
+	v.Group = downGroup(v.State)
 	if v.Host != nil && v.Host.waiting() {
 		v.Host = nil
 	}
@@ -666,8 +723,34 @@ func (b *brain) downAuto(on bool) {
 	b.mu.Unlock()
 }
 
+// due tells whether it is time to ask again about an address. A new report is
+// followed closely: a server switched off within hours counts only if URLhaus saw
+// it online after the report. What was closed is asked again when attackers use it
+// again, and one left to its provider also once a week.
+func (n *urlNote) due(state string, now time.Time) bool {
+	old := func(at string, d time.Duration) bool { return at <= now.Add(-d).UTC().Format(time.RFC3339) }
+	rep := n.reported()
+	switch state {
+	case "wait":
+		return n.Listed != "offline" || old(n.Checked, downAgain)
+	case "back":
+		return old(n.Checked, downAgain)
+	case "covered":
+		return old(n.Checked, downWeek) || n.Used > n.Checked && old(n.Checked, downAgain)
+	case "sent", "up", "unknown":
+		switch {
+		case n.Checked <= rep:
+			return old(rep, downFirst)
+		case !old(rep, downNew):
+			return old(n.Checked, downSoon)
+		}
+		return old(n.Checked, downAgain)
+	}
+	return false
+}
+
 // downTick asks at most one question: about an address never checked, then about
-// a report to follow. It never sends a report. Called without b.mu.
+// one that is due. It never sends a report. Called without b.mu.
 func (b *brain) downTick(ctx context.Context, now time.Time) {
 	b.mu.Lock()
 	a := &b.S.URLAuto
@@ -678,12 +761,12 @@ func (b *brain) downTick(ctx context.Context, now time.Time) {
 	if a.On && b.cfg.URLhausKey != "" && a.Used < downPerDay {
 		since := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.RFC3339) }
 		for u, n := range b.S.URLInfo {
-			key := ""
-			switch st := n.state(now); {
-			case !shareable(u) || n.Tried > since(downRetry):
+			key, st := "", n.state(now)
+			switch {
+			case !shareable(u) || n.Tried > since(downRetry) || !n.due(st, now):
 			case st == "wait":
 				key = "0" + n.Used
-			case (st == "sent" || st == "up" || st == "unknown") && max(n.Checked, n.Sent) <= since(downAgain):
+			default:
 				key = "1" + n.Checked
 			}
 			if key != "" && (pick == "" || key < best || key == best && u < pick) {

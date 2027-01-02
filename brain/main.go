@@ -86,6 +86,7 @@ type config struct {
 	SpamhausKey, NetcraftEmail                    string
 	URLhausDaily                                  int
 	ReportToken                                   string
+	ReadTokenHash                                 string // SHA-256 of the read-only token, see bridge.go
 	PerimeterFile                                 string // summary of the real systems (perimeter.go)
 	StoppedFile                                   string // packets the firewall stopped (blackice.go)
 	PerimeterOff                                  bool
@@ -165,6 +166,7 @@ func loadConfig() config {
 		SpamhausKey:     env("SPAMHAUS_KEY", ""),
 		NetcraftEmail:   env("NETCRAFT_EMAIL", ""),
 		ReportToken:     env("REPORT_TOKEN", ""),
+		ReadTokenHash:   env("READ_TOKEN_SHA256", ""),
 		Siem:            siemFormat(env("SIEM_EXPORT", "")),
 		Ports:           decoyPorts(),
 	}
@@ -283,8 +285,9 @@ type brain struct {
 	rdapNext    time.Time // earliest next RDAP query
 	rdapQueue   []string
 	rdapQueued  map[string]bool
-	rdapLater   []string      // this week's addresses without an owner, asked when nobody waits
-	verifyDelay time.Duration // 0: defaultVerifyDelay
+	netAsked    map[string]time.Time // addresses of the perimeter deck asked about (perimeter.go)
+	rdapLater   []string             // this week's addresses without an owner, asked when nobody waits
+	verifyDelay time.Duration        // 0: defaultVerifyDelay
 	cfg         config
 	hist        *history // the full event log (history.go)
 	siem        *siemOut // the same for a SIEM, when it is on (siem.go)
@@ -311,6 +314,8 @@ type brain struct {
 
 	allowIPs  map[string]bool
 	allowNets []*net.IPNet
+	allowLast map[string][]string // the last addresses each name had; only refreshAllow touches it
+	lookup    func(context.Context, string) ([]net.IPAddr, error)
 	selfIPs   func() []net.IP // the server's own addresses, never banned
 
 	clients       map[chan []byte]bool
@@ -353,6 +358,8 @@ type brain struct {
 	canaryDirty   bool
 	thread        threadState // passwords left for one visitor that came back (thread.go), in thread.json
 	threadDirty   bool
+	let           []*letEntry // who the fake shell let in (letin.go), in letin.json
+	letDirty      bool
 	threadConn    map[string]*threadUse // shell connections whose last password was one of them
 	city          *city                 // one building per attacker (city.go), in city.json
 	ice           blackIce              // the wall around the city (blackice.go)
@@ -378,6 +385,7 @@ func newBrain(cfg config) *brain {
 	b.ice.rate = -1
 	b.netLookup, b.research = b.netForBan, map[string]bool{}
 	b.selfIPs = localIPs
+	b.lookup = net.DefaultResolver.LookupIPAddr
 	b.pubKey = make([]byte, 32)
 	if _, err := crand.Read(b.pubKey); err != nil {
 		panic(err)
@@ -397,6 +405,7 @@ func newBrain(cfg config) *brain {
 	b.coverLoad()
 	b.canaryLoad()
 	b.threadLoad()
+	b.letLoad()
 	b.cityLoad()
 	if b.S.Countries == nil {
 		b.S.Countries = map[string]*Country{}
@@ -434,6 +443,7 @@ func (b *brain) save() {
 	b.coverSave()
 	b.canarySave()
 	b.threadSave()
+	b.letSave()
 	b.citySave(false)
 }
 
@@ -497,8 +507,10 @@ func (b *brain) counters() map[string]any {
 
 // ---------- allowlist ----------
 
+// refreshAllow looks the never-ban names up again. A lookup that fails says nothing about the
+// address: the name keeps the last ones it had, or its owner could be banned from their own server.
 func (b *brain) refreshAllow() {
-	ips := map[string]bool{}
+	ips, last := map[string]bool{}, map[string][]string{}
 	var nets []*net.IPNet
 	for _, a := range b.cfg.Allow {
 		if _, n, err := net.ParseCIDR(a); err == nil {
@@ -510,16 +522,20 @@ func (b *brain) refreshAllow() {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, a) // dynamic DNS hostname
+		addrs, err := b.lookup(ctx, a) // dynamic DNS hostname
 		cancel()
 		if err != nil {
-			log.Printf("allowlist: cannot resolve %s: %v", a, err)
-			continue
+			last[a] = b.allowLast[a]
+			log.Printf("allowlist: cannot resolve %s, keeping its last %d addresses: %v", a, len(last[a]), err)
 		}
 		for _, ad := range addrs {
-			ips[ad.IP.String()] = true
+			last[a] = append(last[a], ad.IP.String())
+		}
+		for _, ip := range last[a] {
+			ips[ip] = true
 		}
 	}
+	b.allowLast = last
 	b.mu.Lock()
 	b.allowIPs, b.allowNets = ips, nets
 	b.mu.Unlock()
@@ -905,13 +921,26 @@ func (b *brain) onShell(line string) {
 	if e.Command != "" {
 		action = "command"
 	}
+	probe := e.Metadata["request"] // what came to the Telnet port instead of a name
+	if probe != "" {
+		action = "probe"
+	}
 	defer b.from(strings.ToLower(e.Protocol), action)()
 	if e.Protocol == "SSH" && e.Command != "" && !b.allowed(ip) {
 		b.coverCmd(time.Now(), ip, shellHost(e.Metadata["host"]), e.Command, e.CommandOutput)
 		b.canaryShell(time.Now(), ip, e.Command, e.CommandOutput)
 	}
+	if e.Command != "" && (e.Status == "Start" || e.Status == "Interaction") {
+		b.letTyped(ip, e.RemoteAddr)
+	}
 	switch e.Status {
 	case "Stateless":
+		if probe != "" {
+			b.profile(ip)
+			b.connSeen(e.RemoteAddr, e.DateTime)
+			b.event(2, ip, "sent something else to the Telnet port: "+cut(probe, 60))
+			return
+		}
 		if e.User != "" {
 			b.bestLogin(ip, e.User, e.Password, e.Client)
 			if e.Protocol == "SSH" && !b.allowed(ip) {
@@ -922,6 +951,7 @@ func (b *brain) onShell(line string) {
 			}
 			b.wk.login(e.User, e.Password)
 			b.connSeen(e.RemoteAddr, e.DateTime)
+			b.letLogin(time.Now(), strings.ToLower(e.Protocol), ip, e.RemoteAddr, e.User, e.Password, e.Metadata["admitted"])
 			b.event(2, ip, fmt.Sprintf("tries login %s / %s", cut(e.User, 20), cut(e.Password, 20)))
 		}
 	case "Start":
@@ -1258,6 +1288,7 @@ func (b *brain) routes() http.Handler {
 	mux.HandleFunc("/api/decoy", auth(b.decoyAPI))
 	b.intelRoutes(mux, auth)
 	b.weeklyRoutes(mux, auth)
+	b.bridgeRoutes(mux)
 	mux.HandleFunc("/api/machine", auth(b.machineAPI))     // no public twin, on purpose
 	mux.HandleFunc("/api/perimeter", auth(b.perimeterAPI)) // nor for this one
 	mux.HandleFunc("/api/cover", auth(b.coverAPI))         // least of all here: it says where the disguise is thin

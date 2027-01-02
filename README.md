@@ -11,7 +11,7 @@ Bots break into the wrong machine, lose their time, leave their tools behind and
 [![Docker](https://img.shields.io/badge/docker-not_needed-f7ff2a?style=for-the-badge&labelColor=05050b)](docs/manual/install.md#what-the-installer-does)
 [![License](https://img.shields.io/badge/license-MIT-2dff7a?style=for-the-badge&labelColor=05050b)](LICENSE)
 
-**[Traps](#the-traps)** · **[How it works](#how-it-works)** · **[Decks](#the-decks)** · **[Hunt](#the-hunt)** · **[Game](#the-game)** · **[Install](#install)** · **[Rules](#house-rules)** · **[Manual](#the-manual)**
+**[Traps](#the-traps)** · **[How it works](#how-it-works)** · **[Decks](#the-decks)** · **[Hunt](#the-hunt)** · **[Game](#the-game)** · **[Install](#install)** · **[Home Assistant](#home-assistant)** · **[Rules](#house-rules)** · **[Manual](#the-manual)**
 
 </div>
 
@@ -25,6 +25,14 @@ curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh 
 One command, no Docker, updates itself from the GitHub releases.
 
 **In plain English:** it puts fake services next to your real ones. Only attackers use them. They lose time there, you see what they do, and whoever goes far enough is blocked. New to this? **[Start here](docs/manual/start-here.md)**.
+
+## Home Assistant
+
+**[ATLAS//ICE//BRIDGE](https://github.com/Ben1991/atlas-ice-bridge)** by [Ben1991](https://github.com/Ben1991) brings your ATLAS//ICE counters into Home Assistant: open tarpit connections, bans, decoy hits and more. It runs next to ATLAS//ICE, uses the [read-only token](docs/manual/api.md#read-only-token) (v1.50.0 or later) and never forwards attacker addresses or commands.
+
+It is a separate community project, so please report Bridge problems in its own repository. Setting a Bridge password is optional but recommended.
+
+<br>
 
 ![The ATLAS//ICE dashboard: a 3D globe with incoming attacks and the live counters, next to the fake shell replaying the last session](docs/images/dashboard-globe.png)
 
@@ -151,7 +159,7 @@ Want to show it off? The [public page](docs/manual/dashboard.md#public-showcase)
   1. URLHAUS    2. SPAMHAUS    3. NETCRAFT
        └──────────────┼──────────────┘
                       ▼
-               ► LOCKED ON ◄
+               ► ALL TOLD ◄
 
   __/\____/\____/\_________________________
              server offline
@@ -166,7 +174,7 @@ Want to show it off? The [public page](docs/manual/dashboard.md#public-showcase)
 
 The Lab sends nothing without your click, and never opens those addresses itself. Reports to AbuseIPDB can be automatic, if you want. CrowdSec shares what it bans with its community.
 
-![The lab: the addresses to report, the one you are looking at with the command it came in, and how long each reported address stayed online](docs/images/lab.png)
+![The lab: the three groups, the address you are looking at with the command it came in, and how long each reported address stayed online](docs/images/lab.png)
 
 <br>
 
@@ -218,7 +226,7 @@ And sometimes the thing typing is not a script:
 
 ## Install
 
-You need Ubuntu 22.04 or 24.04 (amd64 or arm64), root, and about 300 MB of RAM. For the AI shell, add a DeepSeek, OpenAI or Claude key, or 2–4 GB of RAM for a local model. Without any of them the shell uses canned answers.
+You need Ubuntu 22.04 or 24.04 (amd64 or arm64), root, and about 450 MB of RAM (200 MB if you turn off the AI web answers). For the AI shell, add a DeepSeek, OpenAI or Claude key, or 2–4 GB of RAM for a local model. Without any of them the shell uses canned answers.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh | sudo bash
@@ -274,7 +282,14 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 | **[The hunt](docs/manual/hunt.md)** | Dossiers, families, the Lab, AbuseIPDB, weekly report |
 | **[The game](docs/manual/game.md)** | XP, unlocks, species, bosses, wall of shame |
 | **[Events for a SIEM](docs/manual/siem.md)** | Microsoft Sentinel, Elastic, Splunk |
+| **[Dashboard API](docs/manual/api.md)** | Read the numbers from a small display, a script or another program |
 | **[Settings and rules](docs/manual/settings.md)** | Commands, every setting, security notes |
+
+## Thank you
+
+- **[MJ94](https://github.com/MJ94)** made the Signal deck charts usable with a keyboard and a screen reader: the [heatmap](https://github.com/canardu1/atlas-ice/pull/141) and the [scope chart](https://github.com/canardu1/atlas-ice/pull/155).
+- **[Ben1991](https://github.com/Ben1991)** built the [Home Assistant Bridge](#home-assistant), [documented the dashboard state API](https://github.com/canardu1/atlas-ice/pull/151) and [fixed a false Galah port warning](https://github.com/canardu1/atlas-ice/pull/157) during updates.
+- **[sakshamzip2-sys](https://github.com/sakshamzip2-sys)** fixed [seven rough edges in the installer and the `atlas-ice` command](https://github.com/canardu1/atlas-ice/pull/189): settings you can empty, full status and restart, a cleaner uninstall and more.
 
 ## Credits and license
 

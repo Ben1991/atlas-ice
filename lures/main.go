@@ -201,8 +201,10 @@ func clientIP(r *http.Request) string {
 	return behindCloudflare(host, r.Header)
 }
 
+const maxBody = 64 << 10
+
 func readBody(r *http.Request) string {
-	b, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	b, _ := io.ReadAll(io.LimitReader(r.Body, maxBody))
 	return string(b)
 }
 
@@ -410,8 +412,6 @@ func webBait(on map[string]bool, w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-const webServer = "Apache/2.4.41 (Ubuntu)"
-
 func webLures(on map[string]bool) http.Handler {
 	comp := loadCompanions()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -442,10 +442,10 @@ func webLures(on map[string]bool) http.Handler {
 				mp = mp[:120]
 			}
 			L.put("miss", ip, "path", mp)
-			if comp.miss(w, r, ip) {
+			if fixedAnswer(on, w, r) || comp.miss(w, r, ip) {
 				return
 			}
-			http.NotFound(w, r)
+			notFound(w, r)
 		}
 	})
 }
@@ -487,32 +487,27 @@ func elastic(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, body)
 	case strings.HasPrefix(p, "/_cat/health"):
 		L.put("es", ip, "query", r.Method+" "+p)
-		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
-		_, verbose := r.URL.Query()["v"]
-		io.WriteString(w, esCatHealth(verbose))
+		esCatHealth().write(w, r)
 	case strings.HasPrefix(p, "/_cat/aliases"), strings.HasPrefix(p, "/_cat/count"), strings.HasPrefix(p, "/_cat/shards"):
 		L.put("es", ip, "query", r.Method+" "+p)
-		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
-		_, verbose := r.URL.Query()["v"]
-		code, body := esCat(p, verbose)
-		w.WriteHeader(code)
-		io.WriteString(w, body)
+		list, code, body := esCat(p)
+		if code != 200 {
+			w.WriteHeader(code)
+			io.WriteString(w, body)
+			return
+		}
+		list.write(w, r)
 	case strings.HasPrefix(p, "/_cat/nodes"):
 		L.put("es", ip, "probe", "nodes")
-		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
-		io.WriteString(w, MachineLANIP+" 21 61 2 0.31 0.28 0.25 cdhilmrstw * "+MachineHostname+"\n")
+		esList{[]string{"ip", "heap.percent", "ram.percent", "cpu", "load_1m", "load_5m", "load_15m", "node.role", "master", "name"},
+			[][]string{{MachineLANIP, "21", "61", "2", "0.31", "0.28", "0.25", "cdhilmrstw", "*", MachineHostname}},
+			func(i int) bool { return i >= 1 && i <= 6 }}.write(w, r)
 	case strings.HasPrefix(p, "/_nodes"):
 		L.put("es", ip, "probe", "nodes")
 		json.NewEncoder(w).Encode(esNodes())
 	case strings.HasPrefix(p, "/_cat/indices"):
 		L.put("es", ip, "list", "indices")
-		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
-		if slices.Contains(esIndices, esConfig) {
-			_, verbose := r.URL.Query()["v"]
-			io.WriteString(w, esCatIndices(verbose))
-			return
-		}
-		io.WriteString(w, "yellow open customers  9Xk2 1 1  48211 0  31.2mb 15.6mb\nyellow open invoices   aQ7d 1 1 210430 0 190.4mb 95.2mb\nyellow open payments  Lm3s 1 1  91233 0  60.1mb 30.0mb\n")
+		esCatIndices().write(w, r)
 	case r.Method == http.MethodDelete:
 		L.put("es", ip, "delete", p)
 		io.WriteString(w, `{"acknowledged":true}`)
@@ -520,8 +515,27 @@ func elastic(w http.ResponseWriter, r *http.Request) {
 		body := readBody(r)
 		if reRansom.MatchString(body) || strings.Contains(strings.ToLower(p), "read") {
 			L.put("es", ip, "ransom", strings.TrimSpace(body))
+		} else if name := strings.Trim(p, "/"); r.Method == http.MethodPost && !strings.Contains(name, "/") && !strings.HasPrefix(name, "_") {
+			// only a PUT makes an index. nmap looks for VMware with POST /sdk
+			L.put("es", ip, "query", "POST "+p)
+			allowed := "GET, DELETE, HEAD, PUT"
+			if name == "" {
+				allowed = "HEAD, GET"
+			}
+			said, _ := json.Marshal("Incorrect HTTP method for uri [" + p + "] and method [POST], allowed: [" + allowed + "]")
+			w.Header().Set("Allow", strings.ReplaceAll(allowed, " ", ""))
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			io.WriteString(w, `{"error":`+string(said)+`,"status":405}`)
+			return
 		} else {
 			L.put("es", ip, "write", p)
+		}
+		if wrap, ok := esWriteWrap(r.Method, p); ok {
+			if said, bad := esBadBody(r, body, wrap); bad {
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, said)
+				return
+			}
 		}
 		io.WriteString(w, `{"_index":"read_me","_id":"1","result":"created","_shards":{"total":2,"successful":1,"failed":0}}`)
 	default:
@@ -593,13 +607,13 @@ func esHealth(r *http.Request, list string) (int, string) {
 	return 200, body("yellow", false, n, "50.0")
 }
 
-// esCatHealth is GET /_cat/health, with the header row on ?v.
-func esCatHealth(verbose bool) string {
+// esCatHealth is GET /_cat/health.
+func esCatHealth() esList {
 	now := esNow().UTC()
 	head := []string{"epoch", "timestamp", "cluster", "status", "node.total", "node.data", "shards", "pri", "relo", "init", "unassign", "pending_tasks", "max_task_wait_time", "active_shards_percent"}
 	n := strconv.Itoa(len(esIndices))
 	row := []string{strconv.FormatInt(now.Unix(), 10), now.Format("15:04:05"), "office-cluster", "yellow", "1", "1", n, n, "0", "0", n, "0", "-", "50.0%"}
-	return esCatTable(head, [][]string{row}, func(i int) bool { return i >= 4 }, verbose)
+	return esList{head, [][]string{row}, func(i int) bool { return i >= 4 }}
 }
 
 // esCatTable lays out a _cat answer as ES does: every column padded to its
@@ -699,7 +713,7 @@ func esIndexParts(seg []string) (int, string, bool) {
 }
 
 // esCat answers /_cat/aliases, /_cat/count[/<indices>] and /_cat/shards.
-func esCat(p string, verbose bool) (int, string) {
+func esCat(p string) (esList, int, string) {
 	rest := strings.Trim(p, "/")
 	name, list, _ := strings.Cut(strings.TrimPrefix(rest, "_cat/"), "/")
 	if list == "" {
@@ -707,29 +721,30 @@ func esCat(p string, verbose bool) (int, string) {
 	}
 	names, missing := esResolve(list)
 	if missing != "" {
-		return esIndexError(missing)
+		code, body := esIndexError(missing)
+		return esList{}, code, body
 	}
 	switch name {
 	case "aliases":
-		return 200, esCatTable([]string{"alias", "index", "filter", "routing.index", "routing.search", "is_write_index"}, nil, func(int) bool { return false }, verbose)
+		return esList{[]string{"alias", "index", "filter", "routing.index", "routing.search", "is_write_index"}, nil, func(int) bool { return false }}, 200, ""
 	case "count":
 		n := 0
 		for _, ix := range names {
 			n += esDocs[ix]
 		}
 		now := esNow().UTC()
-		return 200, esCatTable([]string{"epoch", "timestamp", "count"},
-			[][]string{{strconv.FormatInt(now.Unix(), 10), now.Format("15:04:05"), strconv.Itoa(n)}}, func(int) bool { return false }, verbose)
+		return esList{[]string{"epoch", "timestamp", "count"},
+			[][]string{{strconv.FormatInt(now.Unix(), 10), now.Format("15:04:05"), strconv.Itoa(n)}}, func(int) bool { return false }}, 200, ""
 	case "shards":
 		var rows [][]string
 		for _, ix := range names {
 			rows = append(rows, []string{ix, "0", "p", "STARTED", strconv.Itoa(esDocs[ix]), esPriStore[ix], MachineLANIP, MachineHostname},
 				[]string{ix, "0", "r", "UNASSIGNED", "", "", "", ""})
 		}
-		return 200, esCatTable([]string{"index", "shard", "prirep", "state", "docs", "store", "ip", "node"}, rows,
-			func(i int) bool { return i == 1 || i == 4 || i == 5 }, verbose)
+		return esList{[]string{"index", "shard", "prirep", "state", "docs", "store", "ip", "node"}, rows,
+			func(i int) bool { return i == 1 || i == 4 || i == 5 }}, 200, ""
 	}
-	return 400, `{"error":"no handler found for uri [` + p + `] and method [GET]"}`
+	return esList{}, 400, `{"error":"no handler found for uri [` + p + `] and method [GET]"}`
 }
 
 func esMappingOf(ix string) string {
@@ -995,9 +1010,8 @@ func redisConn(c net.Conn) {
 	br := bufio.NewReaderSize(c, 4096)
 	c.SetDeadline(time.Now().Add(5 * time.Minute))
 	ip = proxySource(br, ip) // the fake shell's redis-cli names its attacker
-	store := map[string]string{"backup:billing": "1", "session:admin": "a8f3c1", "invoices:last": "2024-Q2"}
-	conf := map[string]string{"dir": "/var/lib/redis", "dbfilename": "dump.rdb", "requirepass": "", "protected-mode": "no",
-		"bind": "", "port": "6379", "save": "3600 1 300 100 60 10000", "appendonly": "no", "maxmemory": "0", "daemonize": "no"}
+	box := redisMem.open(ip) // redis_state.go
+	pass := ""               // a requirepass lasts one connection: nobody is asked for it afterwards
 	L.put("redis", ip, "connect", "")
 	probed := false // one probe event per connection; the rest of its text is not commands
 	for i := 0; i < 300; i++ {
@@ -1023,21 +1037,25 @@ func redisConn(c net.Conn) {
 				L.put("redis", ip, "probe", kind)
 			}
 		}
+		redisMem.Lock()
 		switch cmd {
 		case "PING":
 			reply = "+PONG\r\n"
 		case "INFO":
-			info := "# Server\r\nredis_version:6.2.6\r\nos:Linux " + MachineKernel + " x86_64\r\n# Keyspace\r\ndb0:keys=3,expires=0\r\n"
+			info := "# Server\r\nredis_version:6.2.6\r\nos:Linux " + MachineKernel + " x86_64\r\n# Keyspace\r\n"
+			if n := len(box.keys); n > 0 {
+				info += fmt.Sprintf("db0:keys=%d,expires=0\r\n", n)
+			}
 			reply = fmt.Sprintf("$%d\r\n%s\r\n", len(info), info)
 		case "KEYS":
-			reply = fmt.Sprintf("*%d\r\n", len(store))
-			for k := range store {
+			reply = fmt.Sprintf("*%d\r\n", len(box.keys))
+			for k := range box.keys {
 				reply += fmt.Sprintf("$%d\r\n%s\r\n", len(k), k)
 			}
 		case "GET":
 			v, ok := "", false
 			if len(args) > 1 {
-				v, ok = store[args[1]]
+				v, ok = box.keys[args[1]]
 			}
 			reply = "$-1\r\n"
 			if ok {
@@ -1045,9 +1063,7 @@ func redisConn(c net.Conn) {
 			}
 		case "SET":
 			if len(args) > 2 {
-				if len(store) < 100 {
-					store[args[1]] = args[2]
-				}
+				redisMem.set(box, args[1], args[2])
 				if rePlanted.MatchString(args[2]) { // first: its text can look like a note's
 					L.put("redis", ip, "payload", args[2])
 				} else if reRansom.MatchString(args[2]) {
@@ -1063,15 +1079,21 @@ func redisConn(c net.Conn) {
 			case len(args) > 2 && strings.EqualFold(args[1], "SET"):
 				L.put("redis", ip, "config", strings.Join(args[2:], " "))
 				if len(args) > 3 {
-					if _, ok := conf[strings.ToLower(args[2])]; ok {
-						conf[strings.ToLower(args[2])] = args[3]
+					if k := strings.ToLower(args[2]); k == "requirepass" {
+						pass = args[3]
+					} else if _, ok := box.conf[k]; ok && len(args[3]) <= 1024 {
+						box.conf[k] = args[3]
 					}
 				}
 			case len(args) > 2 && strings.EqualFold(args[1], "GET"):
 				var parts []string
 				for _, k := range []string{"dir", "dbfilename", "requirepass", "protected-mode", "bind", "port", "save", "appendonly", "maxmemory", "daemonize"} {
 					if ok, _ := path.Match(strings.ToLower(args[2]), k); ok {
-						parts = append(parts, bulk(k), bulk(conf[k]))
+						v := box.conf[k]
+						if k == "requirepass" {
+							v = pass
+						}
+						parts = append(parts, bulk(k), bulk(v))
 					}
 				}
 				reply = fmt.Sprintf("*%d\r\n%s", len(parts), strings.Join(parts, ""))
@@ -1088,7 +1110,7 @@ func redisConn(c net.Conn) {
 			}
 			L.put("redis", ip, "cmd", line)
 		case "DBSIZE":
-			reply = fmt.Sprintf(":%d\r\n", len(store))
+			reply = fmt.Sprintf(":%d\r\n", len(box.keys))
 		case "ECHO":
 			if len(args) == 2 {
 				reply = bulk(args[1])
@@ -1099,10 +1121,10 @@ func redisConn(c net.Conn) {
 			}
 			n := 0
 			for _, k := range args[1:] {
-				if _, ok := store[k]; ok {
+				if _, ok := box.keys[k]; ok {
 					n++
 					if cmd != "EXISTS" {
-						delete(store, k)
+						delete(box.keys, k)
 					}
 				}
 			}
@@ -1110,20 +1132,16 @@ func redisConn(c net.Conn) {
 		case "TYPE":
 			reply = "+none\r\n"
 			if len(args) > 1 {
-				if _, ok := store[args[1]]; ok {
+				if _, ok := box.keys[args[1]]; ok {
 					reply = "+string\r\n"
 				}
 			}
 		case "FLUSHALL", "FLUSHDB":
 			L.put("redis", ip, "flush", cmd)
-			store = map[string]string{}
+			clear(box.keys)
 		case "SLAVEOF", "REPLICAOF", "MODULE":
 			L.put("redis", ip, "module", line)
 		case "SAVE", "BGSAVE", "SELECT", "CLIENT", "QUIT":
-			if cmd == "QUIT" {
-				c.Write([]byte(reply))
-				return
-			}
 			if cmd == "SAVE" || cmd == "BGSAVE" {
 				L.put("redis", ip, "write", line)
 			}
@@ -1137,7 +1155,9 @@ func redisConn(c net.Conn) {
 				reply = redisUnknown(args)
 			}
 		}
-		if _, err := c.Write([]byte(reply)); err != nil {
+		box.at = redisNow()
+		redisMem.Unlock()
+		if _, err := c.Write([]byte(reply)); err != nil || cmd == "QUIT" {
 			return
 		}
 	}

@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"errors"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -100,5 +105,48 @@ func TestTheServerIsNotAnAttacker(t *testing.T) {
 	b.historyAPI(w, httptest.NewRequest("GET", "/api/history", nil))
 	if s := w.Body.String(); strings.Contains(s, "127.0.0.1") || !strings.Contains(s, "198.51.100.4") {
 		t.Errorf("history: %s", s)
+	}
+}
+
+// Listing the machine's own addresses goes through a netlink socket. Without that
+// family the unit answers with an error and the brain knows only 127.0.0.1.
+func TestBrainUnitCanListItsOwnAddresses(t *testing.T) {
+	unit, err := os.ReadFile("../systemd/atlas-ice-brain.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(unit), "\n") {
+		if v, ok := strings.CutPrefix(l, "RestrictAddressFamilies="); ok {
+			if !slices.Contains(strings.Fields(v), "AF_NETLINK") {
+				t.Errorf("the brain cannot read the server's addresses with %q", l)
+			}
+			return
+		}
+	}
+	t.Error("the unit has no RestrictAddressFamilies")
+}
+
+// The feed asks again for every event: a failure is worth one line, not thousands.
+func TestLocalIPsLogsAFailureOnce(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	read := ownIPs(func() ([]net.Addr, error) { return nil, errors.New("address family not supported") })
+	for range 3 {
+		if got := read(); len(got) != 0 {
+			t.Fatalf("got %v from a failed read", got)
+		}
+	}
+	if n := strings.Count(out.String(), "address family not supported"); n != 1 {
+		t.Errorf("the failure was logged %d times, want 1:\n%s", n, out.String())
+	}
+}
+
+func TestLocalIPsKeepsTheNetworkCards(t *testing.T) {
+	got := ownIPs(func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.5"), Mask: net.CIDRMask(24, 32)}}, nil
+	})()
+	if len(got) != 1 || got[0].String() != "203.0.113.5" {
+		t.Errorf("got %v", got)
 	}
 }

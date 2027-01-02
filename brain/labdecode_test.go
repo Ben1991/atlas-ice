@@ -164,7 +164,7 @@ func TestLabDecodeSaves(t *testing.T) {
 	if d := again.lab.Finds[0].Decoded; len(d) != 1 || d[0].Step != 1 || !slices.Equal(d[0].Chain, both) {
 		t.Fatalf("after a restart: %+v", d)
 	}
-	view, _ := json.Marshal(b.labView())
+	view, _ := json.Marshal(b.labAttacks())
 	if !strings.Contains(string(view), `"encoded":[1]`) || !strings.Contains(string(view), "c4d91a") {
 		t.Errorf("view: %s", view)
 	}
@@ -190,7 +190,7 @@ func TestLabDecodeHidesPasswords(t *testing.T) {
 	if err != nil || !strings.Contains(l.Text, "chpasswd") {
 		t.Fatalf("%+v, %v", l, err)
 	}
-	view, _ := json.Marshal(b.labView())
+	view, _ := json.Marshal(b.labAttacks())
 	if strings.Contains(l.Text+string(view), "Summer-2031-x") {
 		t.Error("the password is shown")
 	}
@@ -246,9 +246,9 @@ func TestLabDecodeHidesWhatIsPipedToPasswd(t *testing.T) {
 func TestLabDecodesOnce(t *testing.T) {
 	b, f := labCoded(t, labPlain)
 	b.labDecode(f.ID, 1, []string{"base64", "gzip"}, false)
-	b.labView()
+	b.labAttacks()
 	f.Decoded[0].layer.Text = "kept"
-	if v, _ := json.Marshal(b.labView()); !strings.Contains(string(v), `"text":"kept"`) {
+	if v, _ := json.Marshal(b.labAttacks()); !strings.Contains(string(v), `"text":"kept"`) {
 		t.Error("the same text is decoded at every view")
 	}
 }

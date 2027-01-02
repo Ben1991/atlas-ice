@@ -1,0 +1,299 @@
+diff --git a/internal/protocols/strategies/SSH/admission.go b/internal/protocols/strategies/SSH/admission.go
+new file mode 100644
+index 0000000..d833f67
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/admission.go
+@@ -0,0 +1,51 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"regexp"
++	"time"
++
++	log "github.com/sirupsen/logrus"
++)
++
++// Why a password was let in. The login event says it, so that whoever reads the log
++// does not have to guess.
++const (
++	admitList  = "list"  // one of those that always open (passwordRegex)
++	admitTries = "tries" // the visitor, or the password, kept coming (persistence.go)
++	admitSet   = "set"   // somebody set it on the fake machine (accounts.go)
++	admitFound = "found" // it lies around on the fake machine (thread.go)
++	admitNo    = "no"
++)
++
++// admission decides about one login. replaced is a password that was changed since.
++func admission(passwordRegex, user, password, host string) (how string, replaced bool) {
++	matched, err := regexp.MatchString(passwordRegex, password)
++	if err != nil {
++		log.Errorf("error regex: %s, %s", passwordRegex, err.Error())
++		return admitNo, false
++	}
++	// also let in an IP, or a password, that keeps trying (see persistence.go)
++	now := time.Now()
++	persistent := admitPersistent.admit(host, password, now)
++	// SHELL_PASSWORD_REALISM (default on): once the attacker changes a password only
++	// the last-set one admits, like a real sshd
++	ok, decided := acctAdmit(user, password, host)
++	switch {
++	case decided && !ok:
++		return admitNo, true
++	case decided:
++		how = admitSet
++	case matched:
++		how = admitList
++	case persistent:
++		how = admitTries
++	case baitOpens(baitSeed(), "ssh", user, password):
++		how = admitFound
++	default:
++		return admitNo, false
++	}
++	admitPersistent.enter(host, password, now)
++	threadLogin(host, user, password)
++	return how, false
++}
+diff --git a/internal/protocols/strategies/SSH/admission_test.go b/internal/protocols/strategies/SSH/admission_test.go
+new file mode 100644
+index 0000000..27a559f
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/admission_test.go
+@@ -0,0 +1,96 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"net"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/beelzebub-labs/beelzebub/v3/internal/parser"
++	"github.com/beelzebub-labs/beelzebub/v3/internal/tracer"
++	gossh "golang.org/x/crypto/ssh"
++)
++
++func TestAdmissionSaysWhy(t *testing.T) {
++	t.Setenv("ATLAS_STATE_DIR", t.TempDir())
++	t.Setenv("STATE_DIRECTORY", t.TempDir())
++	t.Setenv("BAIT_SEED", "")
++	old := admitPersistent
++	admitPersistent = newGate(3, time.Hour)
++	defer func() { admitPersistent = old }()
++	const list = "^(admin|123456)$"
++	const a, b = "198.51.100.7", "198.51.100.8"
++	for i, c := range []struct{ ip, pw, want string }{
++		{a, "Quartz-11", admitNo},
++		{a, "Quartz-12", admitNo},
++		{a, "Quartz-13", admitTries}, // the third try
++		{a, "Quartz-14", admitNo},    // in already, with another one
++		{a, "Quartz-13", admitTries}, // its own again
++		{b, "123456", admitList},
++	} {
++		if how, replaced := admission(list, "deploy", c.pw, c.ip); how != c.want || replaced {
++			t.Errorf("%d: %s from %s = %q (%v), want %q", i, c.pw, c.ip, how, replaced, c.want)
++		}
++	}
++	if how, _ := admission("(", "deploy", "x", b); how != admitNo {
++		t.Errorf("a broken list lets in: %q", how)
++	}
++}
++
++type eventTracer struct {
++	sync.Mutex
++	all []tracer.Event
++}
++
++func (m *eventTracer) TraceEvent(e tracer.Event) {
++	m.Lock()
++	defer m.Unlock()
++	m.all = append(m.all, e)
++}
++
++// Over a real connection on this computer: one event for each password, with how it went.
++func TestLoginEventSaysHowItWent(t *testing.T) {
++	t.Setenv("BAIT_SEED", "")
++	old := admitPersistent
++	admitPersistent = newGate(3, time.Hour)
++	defer func() { admitPersistent = old }()
++	l, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	addr := l.Addr().String()
++	l.Close()
++	mt := &eventTracer{}
++	if err := (&SSHStrategy{}).Init(parser.BeelzebubServiceConfiguration{Address: addr, ServerName: "backup-office", DeadlineTimeoutSeconds: 30, PasswordRegex: "^test$"}, mt); err != nil {
++		t.Fatal(err)
++	}
++	for i := 0; i < 100; i++ {
++		if c, err := net.Dial("tcp", addr); err == nil {
++			c.Close()
++			break
++		}
++		time.Sleep(30 * time.Millisecond)
++	}
++	for i, pw := range []string{"Quartz-21", "Quartz-22", "Quartz-23", "Quartz-24", "test"} {
++		c, err := gossh.Dial("tcp", addr, &gossh.ClientConfig{User: "deploy", Auth: []gossh.AuthMethod{gossh.Password(pw)}, HostKeyCallback: gossh.InsecureIgnoreHostKey(), Timeout: 5 * time.Second})
++		if (err == nil) != (i == 2 || i == 4) {
++			t.Errorf("%s: %v", pw, err)
++		}
++		if err == nil {
++			c.Close()
++		}
++	}
++	mt.Lock()
++	defer mt.Unlock()
++	got := []string{}
++	for _, e := range mt.all {
++		if e.Status == tracer.Stateless.String() {
++			got = append(got, e.Password+" "+e.Metadata["admitted"])
++		}
++	}
++	if want := "Quartz-21 no,Quartz-22 no,Quartz-23 tries,Quartz-24 no,test list"; strings.Join(got, ",") != want {
++		t.Errorf("got %v, want %s", got, want)
++	}
++}
+diff --git a/internal/protocols/strategies/SSH/ssh.go b/internal/protocols/strategies/SSH/ssh.go
+index c4af882..7722f7c 100644
+--- a/internal/protocols/strategies/SSH/ssh.go
++++ b/internal/protocols/strategies/SSH/ssh.go
+@@ -4,7 +4,6 @@ import (
+ 	"context"
+ 	"fmt"
+ 	"net"
+-	"regexp"
+ 	"strings"
+ 	"time"
+ 
+@@ -226,6 +225,8 @@ func (sshStrategy *SSHStrategy) Init(servConf parser.BeelzebubServiceConfigurati
+ 			PasswordHandler: func(ctx ssh.Context, password string) bool {
+ 				host, port, _ := net.SplitHostPort(ctx.RemoteAddr().String())
+ 
++				// ATLAS//ICE: decided first, so the event can say how it went (admission.go)
++				how, replaced := admission(servConf.PasswordRegex, ctx.User(), password, host)
+ 				tr.TraceEvent(tracer.Event{
+ 					Msg:         "New SSH Login Attempt",
+ 					Protocol:    tracer.SSH.String(),
+@@ -238,34 +239,12 @@ func (sshStrategy *SSHStrategy) Init(servConf parser.BeelzebubServiceConfigurati
+ 					SourcePort:  port,
+ 					ID:          uuid.New().String(),
+ 					Description: servConf.Description,
++					Metadata:    map[string]string{"admitted": how},
+ 				})
+-				matched, err := regexp.MatchString(servConf.PasswordRegex, password)
+-				if err != nil {
+-					log.Errorf("error regex: %s, %s", servConf.PasswordRegex, err.Error())
+-					return false
++				if replaced {
++					time.Sleep(realismRejectDelay) // sshd's pause after a wrong password
+ 				}
+-				// ATLAS//ICE: also let in an IP, or a password, that keeps trying (see persistence.go)
+-				now := time.Now()
+-				persistent := admitPersistent.admit(host, password, now)
+-				// ATLAS//ICE: SHELL_PASSWORD_REALISM (default on) — once the
+-				// attacker changes a password only the last-set one admits,
+-				// like a real sshd
+-				if ok, decided := acctAdmit(ctx.User(), password, host); decided {
+-					if !ok {
+-						time.Sleep(realismRejectDelay) // sshd's pause after a wrong password
+-					} else {
+-						admitPersistent.enter(host, password, now)
+-						threadLogin(host, ctx.User(), password)
+-					}
+-					return ok
+-				}
+-				// ATLAS//ICE: or one that lies around on the fake machine (thread.go)
+-				if matched || persistent || baitOpens(baitSeed(), "ssh", ctx.User(), password) {
+-					admitPersistent.enter(host, password, now)
+-					threadLogin(host, ctx.User(), password)
+-					return true
+-				}
+-				return false
++				return how != admitNo
+ 			},
+ 		}
+ 		err := server.ListenAndServe()
+diff --git a/internal/protocols/strategies/TELNET/admission_test.go b/internal/protocols/strategies/TELNET/admission_test.go
+new file mode 100644
+index 0000000..a052602
+--- /dev/null
++++ b/internal/protocols/strategies/TELNET/admission_test.go
+@@ -0,0 +1,44 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package TELNET
++
++import (
++	"io"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/beelzebub-labs/beelzebub/v3/internal/parser"
++	"github.com/beelzebub-labs/beelzebub/v3/internal/tracer"
++)
++
++func TestTelnetLoginSaysHowItWent(t *testing.T) {
++	for pw, want := range map[string]string{"admin": "list", "Quartz-31": "no"} {
++		client, server := net.Pipe()
++		mt := &mockTracer{}
++		done := make(chan struct{})
++		go func() {
++			defer close(done)
++			handleTelnetConnection(server, parser.BeelzebubServiceConfiguration{DeadlineTimeoutSeconds: 10, PasswordRegex: "^admin$"}, mt, newTelnetStrategy())
++		}()
++		doTelnetAuth(client, "root", pw)
++		client.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
++		io.ReadAll(client)
++		client.Close()
++		select {
++		case <-done:
++		case <-time.After(5 * time.Second):
++			t.Fatal("timeout")
++		}
++		n := 0
++		for _, e := range mt.events {
++			if e.Status == tracer.Stateless.String() {
++				if n++; e.Metadata["admitted"] != want {
++					t.Errorf("%s: %q, want %q", pw, e.Metadata["admitted"], want)
++				}
++			}
++		}
++		if n != 1 {
++			t.Errorf("%s: %d login events", pw, n)
++		}
++	}
++}
+diff --git a/internal/protocols/strategies/TELNET/telnet.go b/internal/protocols/strategies/TELNET/telnet.go
+index 6020a20..5a85327 100644
+--- a/internal/protocols/strategies/TELNET/telnet.go
++++ b/internal/protocols/strategies/TELNET/telnet.go
+@@ -119,6 +119,13 @@ func handleTelnetConnection(conn net.Conn, servConf parser.BeelzebubServiceConfi
+ 		return
+ 	}
+ 
++	// Validate password (ATLAS//ICE: first, so the event can say how it went)
++	matched, err := regexp.MatchString(servConf.PasswordRegex, password)
++	admitted := "no"
++	if matched {
++		admitted = "list"
++	}
++
+ 	// Trace authentication attempt
+ 	tr.TraceEvent(tracer.Event{
+ 		Msg:         "New TELNET Login Attempt",
+@@ -131,10 +138,9 @@ func handleTelnetConnection(conn net.Conn, servConf parser.BeelzebubServiceConfi
+ 		SourcePort:  port,
+ 		ID:          uuid.New().String(),
+ 		Description: servConf.Description,
++		Metadata:    map[string]string{"admitted": admitted},
+ 	})
+ 
+-	// Validate password
+-	matched, err := regexp.MatchString(servConf.PasswordRegex, password)
+ 	if err != nil {
+ 		log.Errorf("error regex: %s, %s", servConf.PasswordRegex, err.Error())
+ 		conn.Write([]byte("Login incorrect\r\n"))

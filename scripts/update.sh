@@ -34,6 +34,8 @@ if [ -d "$OLD" ]; then
   for u in "$OLD"/systemd/*; do install -m 644 "$u" /etc/systemd/system/; done
   systemctl daemon-reload
   systemctl restart atlas-ice-tarpit atlas-ice-shell atlas-ice-brain
-  systemctl is-enabled --quiet atlas-ice-lures && systemctl restart atlas-ice-lures
+  for u in atlas-ice-lures atlas-ice-galah atlas-ice-gopot atlas-ice-redirect; do
+    systemctl is-enabled --quiet "$u" && systemctl restart "$u"
+  done
 fi
 exit 1

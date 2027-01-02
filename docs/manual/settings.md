@@ -17,12 +17,17 @@ sudo atlas-ice bans     list active bans
 sudo atlas-ice unban IP remove a ban
 sudo atlas-ice update   update now
 sudo atlas-ice report [now]   the weekly report
+sudo atlas-ice token new|revoke read-only token for a few numbers
 sudo atlas-ice perimeter [ok]   real systems: details, or mark the changes as yours
 sudo atlas-ice reconfigure
 sudo atlas-ice uninstall [--purge]
 ```
 
-Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` after editing it.
+Settings live in `/etc/atlas-ice/atlas-ice.env`. After editing the file, run `sudo atlas-ice reconfigure`: it asks the setup questions again with your new values already filled in, so you can press Enter through them.
+
+These only need `sudo atlas-ice restart`: `TARPIT_STEPS`, `QUICKSAND`, `NODE_NAME`, `DASH_LAN`, `PUBLIC_PAGE`, `HUMAN_BAN`, `SESSION_IDLE_MIN`, `SIEM_EXPORT`, `BAN_DURATION`. `ALLOWLIST` needs nothing: it is read again every 5 minutes. If a name on it stops answering, its last address stays protected.
+
+The installer and every update keep your values, and the keys you add by hand.
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
@@ -39,7 +44,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `HOME_LAT` / `HOME_LON` | `43.46` / `11.88` | where your server sits on the globe |
 | `AUTO_UPDATE` | `true` | daily update check |
 | `PERIMETER` | `true` | read the security logs of the real systems for the Perimeter deck |
-| `LURES` | all | decoys to run: `maze,wp,bait,es,eth,redis,telnet,mcp,ollama,vector,agentbait,docker,weblogic,pulsar,btc,smtp,pop3,imap,ftp,adb` |
+| `LURES` | all | decoys to run: `maze,wp,bait,es,eth,redis,telnet,mcp,ollama,vector,agentbait,docker,weblogic,pulsar,btc,smtp,pop3,imap,ftp,adb`. Empty means no decoys, also after an update. If another service is using a decoy's port, that decoy is left out and tried again at the next update or reconfigure |
 | `LURE_BAN` | `true` | ban bots that take the strongest baits |
 | `BAIT_DOMAINS` | none | Plesk websites that get the bait files |
 | `LURE_HTTP_PORT`, `LURE_ES_PORT`, `LURE_ETH_PORT`, `LURE_REDIS_PORT`, `TELNET_PORT`, `MCP_PORT`, `LURE_OLLAMA_PORT`, `LURE_VECTOR_PORT`, `LURE_DOCKER_PORT`, `LURE_WEBLOGIC_PORT`, `LURE_PULSAR_PORT`, `LURE_BTC_PORT` | 8088, 9200, 8545, 6379, 23, 8000, 11434, 6333, 2375, 7001, 8080, 8332 | decoy ports |
@@ -51,6 +56,7 @@ Settings live in `/etc/atlas-ice/atlas-ice.env`; run `sudo atlas-ice restart` af
 | `GALAH_LOG` / `GOPOT_LOG` | `/var/log/atlas-ice/galah/events.jsonl` / `.../gopot/access.log` | where the brain reads the companions' logs (brain env, not asked) |
 | `ABUSEIPDB_KEY` | none | AbuseIPDB API key, in `secrets.env`: turns on the report button |
 | `REPORT_TOKEN` | none | read-only token for the weekly reports, in `secrets.env`; create it with `sudo atlas-ice report-token` |
+| `READ_TOKEN_SHA256` | none | hash of the [read-only token](api.md#read-only-token), in `secrets.env`; create it with `sudo atlas-ice token new` |
 | `BAIT_SEED` | made by the installer | the secret behind [every visitor's own bait passwords](traps.md#passwords-that-come-back), in `secrets.env`. Leave it alone: with a new one, the passwords already taken are no longer recognized. Empty = everybody finds the same passwords and none is followed |
 | `ABUSEIPDB_AUTO` / `ABUSEIPDB_DAILY` | `false` / `200` | report every banned attacker automatically, at most this many a day |
 | `SPAMHAUS_KEY` | empty | Spamhaus submission key (secrets file), for the lab's second report |

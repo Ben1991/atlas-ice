@@ -99,6 +99,15 @@ func (b *brain) onGalah(line string) {
 	if p.Galah == 1 {
 		b.event(2, ip, "found the LLM honeypot")
 	}
+	text := galahText(path, e.Request.Body)
+	cmd := galahCommand(text)
+	if cmd != "" {
+		b.seeURLs("galah", ip, text)
+		if s := "galah> " + cut(cmd, 100); !slices.Contains(p.Sample, s) {
+			p.Sample = addUnique(p.Sample, s, 6)
+			b.event(2, ip, "sent a command to the LLM honeypot: "+cut(cmd, 90))
+		}
+	}
 	if !slices.Contains(p.GalahPaths, target) {
 		p.GalahPaths = addUnique(p.GalahPaths, target, 10)
 		tags := ""
@@ -107,7 +116,7 @@ func (b *brain) onGalah(line string) {
 		}
 		if e.Msg == "failedResponse" {
 			b.event(2, ip, "got an empty reply from the LLM honeypot ("+cut(target, 50)+")"+tags)
-		} else {
+		} else if cmd == "" || len(tags) > 0 {
 			b.event(2, ip, "probed the LLM honeypot: "+cut(target, 60)+tags)
 		}
 	}

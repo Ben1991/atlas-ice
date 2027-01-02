@@ -33,6 +33,17 @@ func addrOf(s string) string {
 	return s
 }
 
+// smtpAddr is the address of a MAIL FROM or RCPT TO, without the options after it.
+func smtpAddr(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '>'); i >= 0 {
+		s = s[:i]
+	} else if f := strings.Fields(s); len(f) > 0 {
+		s = f[0]
+	}
+	return strings.Trim(s, "<> ")
+}
+
 func mailLine(c net.Conn, s string) {
 	c.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	fmt.Fprintf(c, "%s\r\n", s)
@@ -128,9 +139,7 @@ func smtpConn(c net.Conn) {
 		case "MAIL":
 			from = from[:0]
 			if i := strings.Index(strings.ToUpper(arg), "FROM:"); i >= 0 {
-				f := arg[i+5:]
-				f = strings.Trim(f, "<> ")
-				from = append(from, f)
+				from = append(from, smtpAddr(arg[i+5:]))
 			}
 			mailLine(c, "250 2.1.0 Ok")
 		case "RCPT":
@@ -138,8 +147,7 @@ func smtpConn(c net.Conn) {
 			if i := strings.Index(strings.ToUpper(arg), "TO:"); i >= 0 {
 				t = arg[i+3:]
 			}
-			t = strings.Trim(t, "<> ")
-			tos = append(tos, t)
+			tos = append(tos, smtpAddr(t))
 			mailLine(c, "250 2.1.5 Ok")
 		case "DATA":
 			if len(tos) == 0 {

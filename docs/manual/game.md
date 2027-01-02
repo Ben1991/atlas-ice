@@ -72,7 +72,7 @@ Animated effects stop when the tab is hidden or the system asks for reduced moti
 
 ![Ranks and the unlocks panel with color themes, globe skins, sounds and effects](../images/unlocks.png)
 
-The brain computes XP on the server and keeps it in `/var/lib/atlas-ice/state.json`. Your choice of theme, skin and effects is saved in your browser.
+The brain computes XP on the server and keeps it in `/var/lib/atlas-ice/state.json`. Your choice of theme, skin and effects is saved in your browser. You pick them on the main deck; the theme and the effects then show on the Signal, Machine, Perimeter and Cover decks and in the Lab too, except the sounds and the split on bans.
 
 ## Bestiary
 
@@ -91,7 +91,7 @@ An attacker that does several things counts for every species it shows; its card
 Thousands of bots pass through every week, so the bestiary keeps counts, not every bot:
 
 - **Trophy case**: the best specimen of each species (the longest in the tarpit, the most commands typed) is kept for good. It is replaced only when a stronger one shows up.
-- **Latest cards**: the 24 most recent attackers that did something worth a card. The plain door knockers, the vast majority, only add to the count.
+- **Latest cards**: the 24 most recent attackers that did something worth a card. The plain door knockers, the vast majority, only add to the count. The row goes on past the edge: swipe it, or use the arrows.
 - The brain keeps at most 300 cards, so memory and the state file stay small.
 
 ![The bestiary: 23 species to discover, the trophy case and the latest attacker cards](../images/bestiary.png)

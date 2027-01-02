@@ -3,8 +3,8 @@
 #
 # The decoys bind high unprivileged ports; these iptables NAT REDIRECT rules
 # send inbound traffic for :25, :110, :143 and :21 to them. The script is
-# idempotent: every rule is probed with -C before it is appended, and the
-# comment marker keeps removal exact.
+# idempotent: it first removes the rules that carry its comment marker, then
+# adds the ones that are needed now.
 #
 # Usage: atlas-ice-redirect.sh apply|remove|status
 # Env overrides (also set by install.sh): IPTABLES, LURE_SMTP_PORT (2525),
@@ -21,25 +21,28 @@ MARK="atlas-ice-redirect"
 
 dst() { case "$1" in 25) echo "$SMTP";; 110) echo "$POP3";; 143) echo "$IMAP";; 21) echo "$FTP";; esac; }
 
+# Takes out every rule with our mark, as iptables lists them: a decoy may have been
+# turned off or moved to another port since they were added.
+clean() {
+  local r rule
+  while IFS= read -r r; do
+    [[ "$r" =~ \ --comment\ \"?$MARK\"?\  ]] || continue
+    read -ra rule <<< "${r//\"/}"
+    $IPT -t nat -D "${rule[@]:1}"
+  done < <($IPT -t nat -S PREROUTING 2>/dev/null)
+}
+
 case "${1:-apply}" in
 apply)
+  clean
   for p in ${REDIRECT_ENABLE//,/ }; do
     d="$(dst "$p")" || continue
     [ -n "$d" ] || continue
-    $IPT -t nat -C PREROUTING -p tcp --dport "$p" -m addrtype --dst-type LOCAL -m comment --comment "$MARK" -j REDIRECT --to-ports "$d" 2>/dev/null \
-      || $IPT -t nat -A PREROUTING -p tcp --dport "$p" -m addrtype --dst-type LOCAL -m comment --comment "$MARK" -j REDIRECT --to-ports "$d"
+    $IPT -t nat -A PREROUTING -p tcp --dport "$p" -m addrtype --dst-type LOCAL -m comment --comment "$MARK" -j REDIRECT --to-ports "$d"
   done
   ;;
 remove)
-  # remove every tagged rule, not only the enabled ports: REDIRECT_ENABLE may
-  # have shrunk since apply, and the stale rule must still come out
-  for p in 25 110 143 21; do
-    d="$(dst "$p")" || continue
-    [ -n "$d" ] || continue
-    while $IPT -t nat -C PREROUTING -p tcp --dport "$p" -m addrtype --dst-type LOCAL -m comment --comment "$MARK" -j REDIRECT --to-ports "$d" 2>/dev/null; do
-      $IPT -t nat -D PREROUTING -p tcp --dport "$p" -m addrtype --dst-type LOCAL -m comment --comment "$MARK" -j REDIRECT --to-ports "$d"
-    done
-  done
+  clean
   ;;
 status)
   $IPT -t nat -L PREROUTING -n --line-numbers 2>/dev/null | grep "$MARK" || echo "no redirect rules"

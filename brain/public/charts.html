@@ -32,12 +32,12 @@ body{counter-reset:sec}
 .box.box>.sub{display:block;margin:0 0 14px}
 .box.box>.sub>h2{margin:-16px -16px 8px}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
-.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:none;width:142px;align-self:stretch;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M0 0L10 6L0 12z' fill='%2307060b'/%3E%3C/svg%3E") 2px 50%/10px 12px no-repeat,linear-gradient(90deg,var(--accent) 0 18px,#07060b 18px 22px,var(--accent) 22px 28px,#07060b 28px 32px,#0000 32px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
+.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
-.box h2 em{font-style:normal}
+.box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
-  .navlink{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
+  #heatTableToggle,#waveTableToggle{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
 }
@@ -64,13 +64,21 @@ header .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap
 .deck{font-size:12px;letter-spacing:.08em;color:var(--dim);font-family:"JetBrains Mono",monospace;text-transform:uppercase}
 .me{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap}
 .status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);font-family:"JetBrains Mono",monospace}
-.dot{width:8px;height:8px;background:var(--yellow);box-shadow:0 0 10px var(--yellow);animation:bl 2.4s infinite}
+.dot{--c:var(--yellow);width:8px;height:8px;background:var(--c);box-shadow:0 0 10px var(--c);animation:bl 2.4s infinite}
+.dot.on{--c:var(--green)}.dot.lost{--c:var(--red)} /* yellow: still connecting, or a demo */
 @keyframes bl{50%{opacity:.25}}
+/* the menu: the same block in every page (nav_test.go checks it) */
+header .wrap{padding-bottom:0}
+.decks{display:flex;flex-wrap:wrap;flex:1 0 100%;margin-left:-14px} /* the first word lines up with the logo */
+.decks a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:var(--control-md);padding:0 14px;font:700 14px/20px "Chakra Petch",sans-serif;color:var(--dim);text-decoration:none;transition:color .15s,background-color .15s}
+.decks a[hidden]{display:none}
+.decks a:hover{color:var(--ink);background:var(--tile)}
+.decks a[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#0000);box-shadow:inset 0 -2px var(--accent)}
+@media(max-width:940px){.decks{margin-left:-10px}.decks a{padding:0 10px}.decks span{display:none}}
+@media(max-width:600px){.decks{margin:0}.decks a{flex:0 0 25%;min-height:44px;padding:0;font-size:13px}}
 .glitch{animation:gl 6s infinite}
-@keyframes gl{0%,92%,100%{transform:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px)}}
+@keyframes gl{0%,92%,100%{transform:none;filter:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px);filter:none}}
 
-.navlink{display:inline-flex;align-items:center;min-height:var(--control-md);padding:0 var(--space-16);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);text-decoration:none;transition:border-color .15s}
-.navlink:hover{border-color:var(--accent)}
 
 section.wrap,footer.wrap{padding-block:16px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
@@ -82,16 +90,19 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .fill{display:flex;flex-direction:column}.fill canvas.chart{flex:1 0 var(--h);min-height:0}
 .read{position:absolute;font:12px "JetBrains Mono",monospace;color:var(--ink);background:color-mix(in srgb,var(--tile) 93%,#0000);border:1px solid var(--accent);padding:5px 9px;pointer-events:none;opacity:0;transition:opacity .15s;white-space:pre;z-index:5}
 .cwrap{position:relative}
-#heatTableToggle{margin-top:8px;padding:4px 10px;min-height:var(--control-sm);font:inherit;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer}
-#heatTableToggle:hover{border-color:var(--accent)}
-/* A keyboard-focused heatmap must not wait for the section reveal animation. */
-.rv .cwrap:has(#heatTableToggle:focus,#heatTableView:focus-within){opacity:1;transform:none;transition:none}
-#heatTableView{max-width:100%;overflow-x:auto;margin-top:8px;container-type:inline-size}
-#heatTable{border-collapse:collapse;font-size:13px;white-space:nowrap}
+#heatTableToggle,#waveTableToggle{margin-top:12px;padding:0 var(--space-16);min-height:var(--control-md);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);cursor:pointer}
+#heatTableToggle:hover,#waveTableToggle:hover{border-color:var(--accent)}
+/* Keyboard-focused chart tables must not wait for the section reveal animation. */
+.rv .cwrap:has(#heatTableToggle:focus,#heatTableView:focus-within,#waveTableToggle:focus,#waveTableView:focus-within){opacity:1;transform:none;transition:none}
+#heatTableView,#waveTableView{max-width:100%;overflow-x:auto;margin-top:8px;container-type:inline-size}
+#heatTable,#waveTable{border-collapse:collapse;font-size:13px;white-space:nowrap}
 /* as wide as what is on screen, not as the table: on a phone it stays readable while the hours scroll */
-#heatTable caption{position:sticky;left:0;max-width:100cqw;padding-bottom:4px;text-align:left;color:var(--dim);white-space:normal}
-#heatTable th,#heatTable td{padding:4px 8px;border:1px solid var(--line-control);text-align:right}
-#heatTable th:first-child{text-align:left}
+#heatTable caption,#waveTable caption{position:sticky;left:0;max-width:100cqw;padding-bottom:4px;text-align:left;color:var(--dim);white-space:normal}
+#heatTable th,#heatTable td,#waveTable th,#waveTable td{padding:4px 8px;border:1px solid var(--line-control);text-align:right}
+#heatTable th:first-child,#waveTable th:first-child{text-align:left}
+#waveTableView{max-height:24rem;overflow:auto}
+/* 168 rows: the headings stay while they scroll. A collapsed border would scroll away, a shadow does not */
+#waveTable thead th{position:sticky;top:-1px;background:var(--tile);box-shadow:inset 0 -1px var(--line-control),inset 0 1px var(--line-control)}
 
 .kstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:var(--space-8)}
 .k{background:var(--panel);border:1px solid var(--line);padding:10px 12px;position:relative;min-width:0}
@@ -121,18 +132,31 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 .fname{font-size:15px}
 .fmeta{font:12px "JetBrains Mono",monospace;color:var(--dim)}
 .crew{display:flex;align-items:center;margin:6px 0}
-.crew i{width:15px;height:17px;flex:none;background:var(--c);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
-.crew i+i{margin-left:9px;position:relative}
+.crew i{width:15px;aspect-ratio:15/17;flex:0 1 15px;min-width:7px;background:var(--c);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.crew i+i{margin-left:9px;position:relative}@media(max-width:700px){.crew i+i{margin-left:5px}}
 .crew{background:linear-gradient(var(--c),var(--c)) 0 50%/100% 1px no-repeat;width:max-content;max-width:100%}
 .crew span{font:600 12px "JetBrains Mono",monospace;color:var(--c);background:var(--panel);padding-left:8px}
 .links{display:flex;flex-wrap:wrap;gap:6px}
 .links span{font:12px/20px "JetBrains Mono",monospace;color:var(--ink);padding:0 8px;border:1px solid color-mix(in srgb,var(--c) 55%,#0000)}
 .links b{color:var(--c)}
 .note{color:var(--dim);font-size:14px}
-.empty{color:var(--dim);font:13px "JetBrains Mono",monospace;padding:18px 0}
+.empty{margin:0;color:var(--dim);font-size:14px;padding:18px 0}
 .scanline{position:relative;overflow:hidden}
 .scanline::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,color-mix(in srgb,var(--accent) 3%,#0000) 0 1px,transparent 1px 3px)}
 .credit{font-size:12px;color:var(--dim);text-align:center;padding:26px 0 40px}
+/* effects: unlocked with the levels, worn by every deck; keep the block the same on each page */
+/* on the root: a filter on the body would unpin everything fixed */
+html:has(body.crt){filter:contrast(1.08) saturate(1.2)}
+body.crt::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:8;border-radius:32px;box-shadow:inset 0 0 140px #000,inset 0 0 0 6px #000;background:radial-gradient(ellipse at center,#0000 62%,#0008 100%)}
+body.fx-scan::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(#0000 0 2px,#0000002e 2px 3px)}
+body.fx-frost .box{box-shadow:inset 0 0 0 1px #cfeaff33,inset 0 0 24px #cfeaff1c}
+body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28px currentColor}
+#fxgrid{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:.04;animation:gridp 6s ease-in-out infinite;
+  background:linear-gradient(var(--accent) 1px,#0000 1px) 0 0/48px 48px,linear-gradient(90deg,var(--accent) 1px,#0000 1px) 0 0/48px 48px}
+@keyframes gridp{50%{opacity:.09}}
+#fxrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:7;opacity:.09}
+@media (prefers-reduced-motion:reduce){#fxgrid{animation:none}}
+/* end effects */
 </style>
 </head>
 <body>
@@ -142,14 +166,18 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
     <h1 class="logo glitch"><b>ATLAS</b><span>//ICE</span></h1>
   </div>
   <div class="me">
-    <div class="status"><i class="dot"></i><span id="stat">Connecting to node…</span></div>
-    <a class="navlink" href="city.html">ICE City</a>
-    <a class="navlink" id="mdeck" href="machine.html" hidden>Machine deck</a>
-    <a class="navlink" id="pdeck" href="perimeter.html" hidden>Perimeter deck</a>
-    <a class="navlink" id="cdeck" href="cover.html" hidden>Cover deck</a>
-    <a class="navlink" id="labLink" href="lab" hidden>Lab</a>
-    <a class="navlink" id="back" href="index.html">Main deck</a>
+    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
   </div>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html" aria-current="page">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav>
 </div></header>
 
 <section class="wrap" id="hero">
@@ -169,6 +197,14 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
   <canvas class="chart" role="img" id="wave" style="--h:300px" aria-label="Attacks per hour over the last 7 days"></canvas>
   <div class="read" id="waveRead"></div>
   <div class="legend"><span><i style="color:var(--accent);background:var(--accent)"></i>attacks</span><span><i style="color:var(--red);background:var(--red)"></i>banned</span></div>
+  <button type="button" id="waveTableToggle" aria-expanded="false" aria-controls="waveTableView" aria-label="Show as table: Signal scope" disabled>Show as table</button>
+  <div id="waveTableView" role="region" aria-label="Attacks over the last 7 days" tabindex="0" hidden>
+    <table id="waveTable">
+      <caption>Attacks over the last 7 days, in rolling one-hour intervals, oldest first. Times show the end of each interval in local time.</caption>
+      <thead><tr><th scope="col">Hour ending</th><th scope="col">Attacks</th><th scope="col">On a decoy</th><th scope="col">Share on a decoy</th><th scope="col">Banned</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
 </div></section>
 
 <section class="wrap"><div class="grid">
@@ -186,7 +222,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
     </div>
   </div>
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Bait <em>matrix</em></h2><span class="small">Which fake services get attacked the most. Red counts the serious ones: a login, a stolen file, an attempt to run something.</span></div>
+    <div class="sub"><h2>Bait <em>matrix</em></h2><span class="small">Which fake services get attacked the most. Red counts the serious ones: a login, a stolen file, an attempt to run something. The scale is compressed: a wedge twice as long is far more than twice the attacks.</span></div>
     <canvas class="chart" role="img" id="radar" style="--h:300px" aria-label="Hits per decoy"></canvas>
     <div class="read" id="radarRead"></div>
   </div>
@@ -194,7 +230,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g5 cwrap">
-    <div class="sub"><h2>Kill <em>chain</em></h2><span class="small">Where attacks were caught: held in the slow fake login (tarpit), inside a fake service (decoy), or blocked by the firewall (ban).</span></div>
+    <div class="sub"><h2>Kill <em>chain</em></h2><span class="small">Where attacks were caught: held in the slow fake login (tarpit), inside a fake service (decoy), or blocked by the firewall (ban). The scale is compressed: read the numbers, not the heights.</span></div>
     <canvas class="chart" role="img" id="funnel" style="--h:270px" aria-label="The gate that caught each attack"></canvas>
     <div class="read" id="funnelRead"></div>
   </div>
@@ -207,7 +243,7 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap fill">
-    <div class="sub"><h2>Specimen <em>spectrum</em></h2><span class="small">The kinds of attackers seen so far, such as password guessers or coin miners. The color shows how rare each kind is.</span></div>
+    <div class="sub"><h2>Specimen <em>spectrum</em></h2><span class="small">The kinds of attackers seen so far, such as password guessers or coin miners. The color shows how rare each kind is. The scale is compressed: a column twice as tall is far more than twice the attackers.</span></div>
     <canvas class="chart" role="img" id="spec" style="--h:380px" aria-label="Species counts by rarity"></canvas>
     <div class="read" id="specRead"></div>
     <div class="legend" id="specLeg"></div>
@@ -223,9 +259,39 @@ canvas.chart{display:block;width:100%;height:var(--h,240px)}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+const decks=(own,brain)=>{ // the menu: own pages only for the owner, the last ones only with a brain behind
+  $('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=!own;$('labLink').hidden=$('bdNav').hidden=!(own&&brain);$('cityLink').hidden=!brain};
+decks(!location.pathname.includes('/public/')&&location.hash!=='#public',location.protocol!=='file:');
 const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // the theme chosen on the main deck (it saves the colour when it applies one)
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
+// effects: the main deck saves which are on, every deck wears them; keep the block the same on each page
+// Digital rain: a faint canvas of falling glyphs, only while the effect is on,
+// the tab visible and motion allowed
+let FXRAIN=null;
+const fxRain=want=>{
+  if(!want||STILL){if(FXRAIN){clearInterval(FXRAIN.t);removeEventListener('resize',FXRAIN.rs);FXRAIN.c.remove();FXRAIN=null}return}
+  if(FXRAIN)return;
+  const c=document.createElement('canvas');c.id='fxrain';c.setAttribute('aria-hidden','true');document.body.append(c);
+  const x=c.getContext('2d');let cols=[];
+  const rs=()=>{c.width=innerWidth;c.height=innerHeight;cols=Array.from({length:Math.ceil(c.width/16)},()=>Math.random()*c.height/16|0)};rs();addEventListener('resize',rs);
+  const t=setInterval(()=>{
+    if(document.hidden)return;
+    x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.14)';x.fillRect(0,0,c.width,c.height);
+    x.globalCompositeOperation='source-over';x.fillStyle=FXRAIN.col;x.font='14px "JetBrains Mono",monospace';
+    cols.forEach((y,i)=>{x.fillText(String.fromCharCode(0x30A0+Math.random()*96|0),i*16,y*16);cols[i]=y*16>c.height&&Math.random()>.97?0:y+1});
+  },66);
+  FXRAIN={c,t,rs,col:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#18f0ff'};
+};
+const fxGrid=want=>{const g=document.getElementById('fxgrid');if(want&&!g){const d=document.createElement('div');d.id='fxgrid';d.setAttribute('aria-hidden','true');document.body.append(d)}else if(!want&&g)g.remove()};
+const wearFx=list=>{
+  document.body.classList.toggle('crt',list.includes('crt'));
+  for(const id of ['scan','frost','bloom'])document.body.classList.toggle('fx-'+id,list.includes(id));
+  fxGrid(list.includes('grid'));fxRain(list.includes('rain'));
+};
+const savedFx=()=>{try{return(localStorage.getItem('atlas-ice-fx')||'').split(',')}catch{return[]}};
+// end effects
+wearFx(savedFx());
 const tok=(n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim());
 const CY=tok('accent'),RD=tok('red'),YL=tok('yellow'),PU=tok('violet'),DIM=tok('dim'),LINE=tok('line'),GRN=tok('green'),INK=tok('ink'),TRACK=tok('track'),BLUE=tok('blue'),AMBER=tok('amber'),PINK=tok('pink');
 const num=n=>Number(n||0).toLocaleString('en-GB');
@@ -333,7 +399,7 @@ const cells=(x,X,Y,W,H,n,k,c,dir)=>{
 };
 const lit=(f,n,p)=>f>0?Math.max(1,Math.round(f*n*p)):0;
 const cutBox=(x,X,Y,W,H,c)=>{x.beginPath();x.moveTo(X,Y);x.lineTo(X+W,Y);x.lineTo(X+W,Y+H-c);x.lineTo(X+W-c,Y+H);x.lineTo(X,Y+H);x.closePath()};
-const nothing=(x,w,h,t)=>{x.fillStyle=DIM;x.font='12px '+MONO;x.textAlign='center';x.fillText(t,w/2,h/2)};
+const nothing=(x,w,h,...t)=>{x.fillStyle=DIM;x.font='500 14px "Chakra Petch",sans-serif';x.textAlign='center';t.forEach((l,i)=>x.fillText(l,w/2,h/2+(i-(t.length-1)/2)*20))};
 // hover: the chart leaves its zones in _hit, the readout shows the one under the pointer
 const hover=(id,read)=>{
   const cv=$(id),rd=$(read);
@@ -346,6 +412,36 @@ const hover=(id,read)=>{
 };
 const say=(id,t)=>$(id).setAttribute('aria-label',t);
 const val=(n,c)=>`<b style="color:${c}">${num(n)}</b>`;
+
+// Keep the last drawn hourly series so the table and chart use the same values.
+let waveTableData=null;
+const waveTime=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'});
+const showWaveTable=()=>{
+  if(!waveTableData||$('waveTableView').hidden)return;
+  const {b,b2,b3,now}=waveTableData,body=$('waveTable').tBodies[0];
+  if(!body.rows.length){
+    for(let i=0;i<b.length;i++){
+      const row=body.insertRow(),th=document.createElement('th');th.scope='row';row.append(th);
+      for(let j=0;j<4;j++)row.insertCell();
+    }
+  }
+  for(let i=0;i<b.length;i++){
+    const t=new Date((now-(b.length-1-i)*3600)*1000);
+    const values=[waveTime.format(t),num(b[i]),num(b2[i]),Math.round((b[i]?b2[i]/b[i]:0)*100)+'%',num(b3[i])];
+    for(let j=0;j<values.length;j++){
+      const cell=body.rows[i].cells[j];
+      if(cell.textContent!==values[j])cell.textContent=values[j];
+    }
+  }
+};
+$('waveTableToggle').addEventListener('click',()=>{
+  const view=$('waveTableView'),button=$('waveTableToggle');
+  view.hidden=!view.hidden;
+  button.setAttribute('aria-expanded',String(!view.hidden));
+  button.textContent=view.hidden?'Show as table':'Hide table';
+  button.setAttribute('aria-label',button.textContent+': Signal scope');
+  showWaveTable();
+});
 
 /* attacks go up, bans go down. Log scale: one burst must not flatten the week */
 const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
@@ -377,6 +473,7 @@ const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
   }
   x.fillStyle=CY;x.fillRect(pad.l,y0+2,iw*p,1.5);
   x.fillStyle=RD;x.textAlign='right';x.fillText('ban',pad.l-7,y0+18);
+  if(!b[pk])nothing(x,w,y0,'No attacks yet.','Give the traps a few hours.');
   if(p===1&&b[pk]>3*(b.reduce((a,v)=>a+v,0)/N)){ // the burst, called out
     const X=pad.l+(pk+.5)*cw,left=X>w/2,Y=pad.t-4,t=new Date((now-(N-1-pk)*3600)*1000),s=`${w<500?'':'BURST '}${num(b[pk])} · ${DOW[t.getDay()]} ${String(t.getHours()).padStart(2,'0')}h`;
     x.font='600 11px '+MONO;const tw=x.measureText(s).width+14,bx=left?X-tw-12:X+12;
@@ -384,6 +481,9 @@ const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
     x.fillStyle=YL;cutBox(x,bx,Y-10,tw,18,5);x.fill();x.fillStyle='#07060b';x.textAlign='left';x.fillText(s,bx+6,Y+3);
   }
   $('wave')._hit=hit;
+  waveTableData={b,b2,b3,now};
+  $('waveTableToggle').disabled=false;
+  showWaveTable();
   say('wave',`Attacks per hour over the last 7 days: ${num(b.reduce((a,v)=>a+v,0))} in all, ${num(b[pk])} in the busiest hour`);
 });
 
@@ -456,7 +556,7 @@ const decoySpokes=()=>Object.entries(S.decoys||{}).filter(([k,v])=>v&&typeof v==
   .map(([k,v])=>({k,hits:v.hits,big:v.big||0})).sort((a,b)=>b.hits-a.hits).slice(0,12);
 const drawRadar=()=>animate($('radar'),(x,w,h,p)=>{
   const ds=decoySpokes(),cx=w/2,cy=h/2,n=ds.length;
-  if(!n){nothing(x,w,h,'no decoy data yet');return}
+  if(!n){nothing(x,w,h,'No fake service attacked yet.','Give the traps a few hours.');return}
   const R=Math.min(w/2-58,h/2-22),r0=R*.2,K=11,rs=(R-r0)/K,mx=ds[0].hits,A=2*Math.PI/n;
   ds.forEach((d,i)=>{
     const a0=-Math.PI/2+(i-.5)*A+.03,a1=a0+A-.06,am=-Math.PI/2+i*A,q=Math.max(0,Math.min(1,p*1.6-i/n*.6));
@@ -492,7 +592,7 @@ $('radar').addEventListener('mouseleave',()=>tip($('radarRead'),$('radar'),null)
    real events of the week, picked at random, each one running to its own gate. */
 const GATES=[{t:'TARPIT',s:'stuck in tar',c:YL},{t:'DECOY',s:'took the bait',c:PU},{t:'BAN',s:'locked out',c:RD}];
 const CH={pk:[],next:0};
-const gateGeo=(w,h)=>{const top=50,bot=h-42,m=12,gw=(w-m*2)/3;return{top,bot,mid:(top+bot)/2,at:i=>m+gw*(i+1)-Math.min(34,gw*.3),gw,m}};
+const gateGeo=(w,h)=>{const top=50,bot=h-42,m=12,gw=(w-m*2)/3;return{top,bot,mid:(top+bot)/2,at:i=>m+gw*(i+.5)-(bot-top)*.09,gw,m}};
 const drawFunnel=(p=1,t=0)=>{
   const{x,w,h}=fit($('funnel')),G=gateGeo(w,h),st=[0,1,2].map(i=>+(S.stages?.[i]||0)),tot=st.reduce((a,v)=>a+v,0),mx=Math.max(1,...st);
   x.clearRect(0,0,w,h);
@@ -524,12 +624,12 @@ const drawFunnel=(p=1,t=0)=>{
     x.globalAlpha=1;
     if(hotT){x.strokeStyle=g.c;x.globalAlpha=hotT;x.lineWidth=2;glow(x,g.c,16);const s=H*.18;
       x.beginPath();x.moveTo(X-W/2-5,G.bot);x.lineTo(X-W/2-5+s,G.top);x.stroke();x.shadowBlur=0;x.globalAlpha=1;x.lineWidth=1}
-    const L=G.m+G.gw*i;
-    x.textAlign='left';x.fillStyle=g.c;x.font='600 11px '+MONO;x.fillText(`0${i+1} ${g.t}`,L,12);
-    x.fillStyle=INK;x.font=`700 ${w<400?21:27}px "Chakra Petch",sans-serif`;glow(x,g.c,4);x.fillText(num(Math.round(st[i]*p)),L,38);x.shadowBlur=0;
+    const L=G.m+G.gw*i,T=X+H*.18; // the gate leans: T is its top, X its foot
+    x.textAlign='center';x.fillStyle=g.c;x.font='600 11px '+MONO;x.fillText(`0${i+1} ${g.t}`,T,12);
+    x.fillStyle=INK;x.font=`700 ${w<400?21:27}px "Chakra Petch",sans-serif`;glow(x,g.c,4);x.fillText(num(Math.round(st[i]*p)),T,38);x.shadowBlur=0;
     const sh=tot?st[i]/tot*100:0;
-    x.font='11px '+MONO;x.fillStyle=g.c;x.fillText((sh&&sh<10?sh.toFixed(1):sh.toFixed(0))+'%',L,h-22);
-    x.fillStyle=DIM;x.fillText(g.s,L,h-7);
+    x.font='11px '+MONO;x.fillStyle=g.c;x.fillText((sh&&sh<10?sh.toFixed(1):sh.toFixed(0))+'%',X,h-22);
+    x.fillStyle=DIM;x.fillText(g.s,X,h-7);
     hit.push({x:L,y:0,w:G.gw,h,html:`${val(st[i],g.c)} caught here\n${sh.toFixed(1)}% of ${num(tot)} events`});
   });
   $('funnel')._hit=hit;
@@ -563,7 +663,7 @@ const chain=(()=>{
 
 const drawCtry=()=>animate($('ctry'),(x,w,h,p)=>{
   const all=Object.entries(S.countries||{}).map(([cc,c])=>({cc,n:c.n,name:c.name||cc})).sort((a,b)=>b.n-a.n),cs=all.slice(0,10);
-  if(!cs.length){nothing(x,w,h,'no attacks yet');return}
+  if(!cs.length){nothing(x,w,h,'No attacks yet.','Give the traps a few hours.');return}
   const tot=all.reduce((a,c)=>a+c.n,0),sm=w<440,GUT=sm?36:150,END=sm?92:106,mx=cs[0].n,rh=h/cs.length,W=w-GUT-END,n=Math.floor(W/7),hit=[];
   cs.forEach((c,i)=>{
     const Y=i*rh,H=Math.min(15,rh*.62),y=Y+(rh-H)/2,q=Math.max(0,Math.min(1,p*1.5-i*.05)),col=i?CY:YL;
@@ -584,7 +684,7 @@ const RARITY={legendary:AMBER,epic:PU,rare:BLUE,uncommon:GRN,common:'#9aa3b8'};
 const drawSpec=()=>animate($('spec'),(x,w,h,p)=>{
   const sp=(S.bestiary?.species||[]).filter(s=>s.count>0).sort((a,b)=>b.count-a.count).slice(0,12);
   $('specLeg').innerHTML=Object.keys(RARITY).filter(r=>sp.some(s=>s.rarity===r)).map(r=>`<span><i style="color:${RARITY[r]};background:${RARITY[r]}"></i>${r}</span>`).join('');
-  if(!sp.length){nothing(x,w,h,'no specimens yet');return}
+  if(!sp.length){nothing(x,w,h,'No attackers sorted yet.','They need to do something first.');return}
   const mx=sp[0].count,cw=w/sp.length,top=22,H=h-top-4,n=Math.floor(H/8),hit=[],bw=Math.max(7,cw-26);
   sp.forEach((s,i)=>{
     const X=i*cw,c=RARITY[s.rarity]||CY,q=Math.max(0,Math.min(1,p*1.5-i*.04));
@@ -602,7 +702,7 @@ const drawSpec=()=>animate($('spec'),(x,w,h,p)=>{
 const TRAIT_C={host:YL,pw:RD,script:CY,image:PU,key:GRN,sshkey:GRN,setpw:AMBER,marker:BLUE,tool:PINK,user:CY,mac:CY,dns:CY};
 const drawFam=()=>{
   const fs=(S.families||[]).slice(0,6);
-  if(!fs.length){$('fam').innerHTML='<div class="empty">no families linked yet</div>';return}
+  if(!fs.length){$('fam').innerHTML='<p class="empty">No families yet: they show up when two attackers have something in common.</p>';return}
   $('fam').innerHTML=fs.map(f=>{
     const by={};(f.traits||[]).forEach(t=>{const k=by[t.kind]=by[t.kind]||{n:0,label:t.label||t.kind,max:0};k.n++;k.max=Math.max(k.max,t.n||0)});
     const ks=Object.entries(by).sort((a,b)=>b[1].max-a[1].max),c=TRAIT_C[ks[0]?.[0]]||DIM,N=Math.min(f.size,14);
@@ -650,6 +750,7 @@ const load=async()=>{
 const start=async()=>{
   try{await load()}catch{LIVE=false}
   if(!LIVE){demo()}
+  $('dot').className=LIVE?'dot on':'dot';decks(!PUBLIC&&!location.pathname.includes('/public/'),LIVE); // the state of the server is private
   $('stat').textContent=LIVE?(PUBLIC?'LIVE · public view':'LIVE · signal deck'):'Demo mode · no node connected';
   $('note').textContent=LIVE?'':'Simulated data generated in the page: install ATLAS//ICE on your server to see real traffic.';
   if(!LIVE)$('credit').hidden=false;
@@ -681,8 +782,7 @@ const demo=()=>{
       {id:'d4',name:'Brine Wraith',size:4,countries:2,traits:[{kind:'marker',n:4,label:'same script marker'},{kind:'host',n:3,label:'same dropper host'}]}]};
   S.stages=[ev.filter(e=>e[3]===1).length,ev.filter(e=>e[3]===2).length,ev.filter(e=>e[3]===3).length];
 };
-$('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=$('labLink').hidden=PUBLIC||location.pathname.includes('/public/'); // the state of the server is private
-$('back').href=PUBLIC?'index.html#public':'index.html';
+if(PUBLIC)document.querySelector('.decks a').href='index.html#public';
 start();
 </script>
 </body>

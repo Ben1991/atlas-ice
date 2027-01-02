@@ -1,6 +1,6 @@
 package main
 
-// The triple shot: an address attackers download from can be reported to three
+// Three services: an address attackers download from can be reported to three
 // services, and each of them protects somebody else. URLhaus is in takedown.go;
 // here are Spamhaus and Netcraft. One click, one service, one address: nothing is
 // ever sent by itself, and only the service is contacted, never the address.
@@ -33,14 +33,26 @@ type urlShot struct {
 	Checked string `json:"checked,omitempty"`
 }
 
-// downShot is one of the three as the lab shows it: none (it does not take this kind), off (no key,
-// or no email), ready, closed
-// (too old, or down), hit, or known (somebody told them first).
+// downShot is one of the three as the lab shows it: none (it does not take this
+// kind), off (no key, or no email), ready, closed (too old, or down), hit (sent), or
+// known (somebody told them first).
 type downShot struct {
-	ID    string `json:"id"`
-	State string `json:"state"`
-	At    string `json:"at,omitempty"`
-	Note  string `json:"note,omitempty"`
+	ID     string `json:"id"`
+	State  string `json:"state"`
+	At     string `json:"at,omitempty"`
+	Note   string `json:"note,omitempty"`   // the service's own words
+	Answer string `json:"answer,omitempty"` // yes: it acted on the report. no: it found nothing. Nothing while it looks
+}
+
+// shotAnswer reads what a service made of a report. Sent is not the same as taken.
+func shotAnswer(id, note string) string {
+	switch {
+	case id == "spamhaus" && strings.HasPrefix(note, "listed in"), id == "netcraft" && (note == "malicious" || note == "suspicious"):
+		return "yes"
+	case id == "spamhaus" && note == "looked at, not listed", id == "netcraft" && note == "no threats":
+		return "no"
+	}
+	return ""
 }
 
 var (
@@ -50,9 +62,10 @@ var (
 	errShot     = errors.New("this address cannot be reported: too old, already offline, set aside or already sent")
 )
 
-// canShoot: a public download that still works as far as anyone knows.
+// canShoot: a public download that still works as far as anyone knows, and that
+// nobody took care of already.
 func (n *urlNote) canShoot(u string, now time.Time) bool {
-	return shareable(u) && !n.idle() && n.Skip == "" && n.Filed == "" && (n.Listed == "online" || n.fresh(now) && (n.Listed != "offline" || n.Used > n.Checked))
+	return shareable(u) && !n.idle() && n.Skip == "" && n.Filed == "" && n.state(now) != "covered" && (n.Listed == "online" || n.fresh(now) && (n.Listed != "offline" || n.Used > n.Checked))
 }
 
 // ipHost is the server of an address when it is written as an IP, or nothing.
@@ -70,6 +83,9 @@ func (b *brain) downShots(u string, n *urlNote, now time.Time) []downShot {
 	switch {
 	case n.Sent != "":
 		haus.State, haus.At = "hit", n.Sent
+		if n.Listed != "" {
+			haus.Answer = "yes"
+		}
 	case n.Listed != "":
 		haus.State = "known"
 	case b.cfg.URLhausKey == "":
@@ -82,7 +98,7 @@ func (b *brain) downShots(u string, n *urlNote, now time.Time) []downShot {
 		s := downShot{ID: id, State: "closed"}
 		switch x := n.Shots[id]; {
 		case x != nil:
-			s.State, s.At, s.Note = "hit", x.At, x.State
+			s.State, s.At, s.Note, s.Answer = "hit", x.At, x.State, shotAnswer(id, x.State)
 			if x.Already {
 				s.State = "known"
 			}

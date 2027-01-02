@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1 ;;
     --upgrade) UPGRADE=1; YES=1 ;;
     --version) WANT_VERSION="${2:-}"; shift ;;
-    -h|--help) sed -n '2,13p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) awk 'NR>1{if(/^#/)print;else exit}' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -115,6 +115,13 @@ ask() { # ask VAR "Question" default
     printf -v "$var" '%s' "$def"
   fi
 }
+clear_none() {
+  local name="$1" v=""
+  v="${!name}"
+  [ "$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')" = none ] && printf -v "$name" '%s' ""
+  return 0
+}
+
 ask_secret() {
   local var="$1" q="$2" def="$3" ans shown="none"
   [ -n "$def" ] && shown="keep current"
@@ -132,6 +139,8 @@ D_TARPIT="${TARPIT_PORT:-$(getv TARPIT_PORT "$CONF")}"; D_TARPIT="${D_TARPIT:-22
 D_SHELL="${SHELL_PORT:-$(getv SHELL_PORT "$CONF")}";   D_SHELL="${D_SHELL:-2223}"
 D_ALLOW="${ALLOWLIST:-$(getv ALLOWLIST "$CONF")}";     D_ALLOW="${D_ALLOW:-$(ssh_ip)}"
 D_DOMAIN="${DASH_DOMAIN:-$(getv DASH_DOMAIN "$CONF")}"
+# the websites set up last time, to clean the ones that are no longer wanted
+OLD_DOMAIN="$(getv DASH_DOMAIN "$CONF")"; OLD_BAITD="$(getv BAIT_DOMAINS "$CONF")"
 D_NODE="${NODE_NAME:-$(getv NODE_NAME "$CONF")}";      D_NODE="${D_NODE:-$(hostname -s)}"
 D_AUTO="${AUTO_UPDATE:-$(getv AUTO_UPDATE "$CONF")}";  D_AUTO="${D_AUTO:-true}"
 D_KEY="${OPEN_AI_SECRET_KEY:-$(getv OPEN_AI_SECRET_KEY "$SECRETS")}"
@@ -171,6 +180,8 @@ ask QUICKSAND "Quicksand: slow the tarpit down for bots that come back (true/fal
 D_TBAN="${TARPIT_BAN:-$(getv TARPIT_BAN "$CONF")}"; D_TBAN="${D_TBAN:-false}"
 ask TARPIT_BAN "Also ban IPs that scan the tarpit? (false keeps more bots playing; true is stricter)" "$D_TBAN"
 ask ALLOWLIST "Never ban these (IPs, CIDRs or dynamic-DNS hostnames, comma separated)" "$D_ALLOW"
+# commas only: the env file is also sourced by bash, where an unquoted space breaks it
+ALLOWLIST="$(printf '%s' "$ALLOWLIST" | tr -s '[:space:],' ',' | sed 's/^,//; s/,$//')"
 # ----- AI behind the fake shell
 default_model() { case "$1" in openai) echo gpt-4o-mini ;; claude) echo claude-haiku-5-5 ;; deepseek) echo deepseek-chat ;; ollama) echo qwen2.5:1.5b ;; *) echo "" ;; esac; }
 while :; do
@@ -208,7 +219,12 @@ if [ "$AI_PROVIDER" = ollama ] && ! command -v ollama >/dev/null; then
   ask OLLAMA_INSTALL "Ollama is not installed. Install it here, limited to half a CPU and 4 GB of RAM? (yes/no)" "${OLLAMA_INSTALL:-yes}"
 fi
 # ----- decoys
-D_LURES="${LURES:-$(getv LURES "$CONF")}"; D_LURES="${D_LURES:-$ALL_LURES}"
+# LURES_SKIPPED: decoys left out last time because their port was busy, tried again now
+D_LURES="$(getv LURES "$CONF"),$(getv LURES_SKIPPED "$CONF")"; D_LURES="${D_LURES#,}"
+D_LURES="${LURES:-${D_LURES%,}}"
+# an empty LURES in the saved settings is a choice (none), not a missing answer
+if [ -z "$D_LURES" ] && grep -q '^LURES=' "$CONF" 2>/dev/null; then D_LURES=none; fi
+D_LURES="${D_LURES:-$ALL_LURES}"
 ask LURES "Decoys to run: maze, wp, bait, es, eth, redis, telnet, mcp, ollama, vector, agentbait, docker, weblogic, pulsar, btc, smtp, pop3, imap, ftp, adb (comma separated, or none)" "$D_LURES"
 LURES="$(echo "$LURES" | tr -d ' ' | tr '[:upper:]' '[:lower:]')"; [ "$LURES" = none ] && LURES=""
 lure_port() { local v; v="$(getv "$1" "$CONF")"; printf -v "$1" '%s' "${!1:-${v:-$2}}"; }
@@ -219,9 +235,11 @@ lure_port LURE_WEBLOGIC_PORT 7001; lure_port LURE_PULSAR_PORT 8080; lure_port LU
 # mail and FTP decoys bind high ports; iptables REDIRECT puts them on the real ones
 lure_port LURE_SMTP_PORT 2525; lure_port LURE_POP3_PORT 8110; lure_port LURE_IMAP_PORT 8143; lure_port LURE_FTP_PORT 8021
 lure_port LURE_ADB_PORT 5555
-# a decoy whose port is taken by a real service is left out
-KEPT=""
+# a decoy whose port is taken by a real service is left out of this run: the decoy
+# service would stop at startup if LURES listed it
+KEPT=""; LURES_SKIPPED=""
 for l in ${LURES//,/ }; do
+  case ",$KEPT,$LURES_SKIPPED," in *",$l,"*) continue ;; esac
   real="" # the public port a REDIRECT rule would claim for this decoy
   case "$l" in maze|wp|bait|agentbait) p=$LURE_HTTP_PORT ;; ollama) p=$LURE_OLLAMA_PORT ;; vector) p=$LURE_VECTOR_PORT ;; docker) p=$LURE_DOCKER_PORT ;; es) p=$LURE_ES_PORT ;; eth) p=$LURE_ETH_PORT ;;
     redis) p=$LURE_REDIS_PORT ;; telnet) p=$TELNET_PORT ;; mcp) p=$MCP_PORT ;; weblogic) p=$LURE_WEBLOGIC_PORT ;; pulsar) p=$LURE_PULSAR_PORT ;; btc) p=$LURE_BTC_PORT ;;
@@ -229,10 +247,12 @@ for l in ${LURES//,/ }; do
     adb) p=$LURE_ADB_PORT ;;
     *) warn "Unknown decoy: $l"; continue ;; esac
   if port_busy "$p" && ! ss -Hltnp "sport = :$p" 2>/dev/null | grep -qE 'atlas-ice|beelzebub'; then
-    warn "Port $p is used by another service: leaving out the '$l' decoy."; continue
+    warn "Port $p is used by another service: leaving out the '$l' decoy until the next update or reconfigure."
+    LURES_SKIPPED="${LURES_SKIPPED:+$LURES_SKIPPED,}$l"; continue
   fi
   if [ -n "$real" ] && port_busy "$real"; then
-    warn "Port $real is used by another service: leaving out the '$l' decoy (the redirect would steal its traffic)."; continue
+    warn "Port $real is used by another service: leaving out the '$l' decoy until the next update or reconfigure (the redirect would steal its traffic)."
+    LURES_SKIPPED="${LURES_SKIPPED:+$LURES_SKIPPED,}$l"; continue
   fi
   KEPT="${KEPT:+$KEPT,}$l"
 done
@@ -244,10 +264,14 @@ lure_on() { [[ ",$LURES," == *",$1,"* ]]; }
 lure_on smtp && REDIRECT_ENABLE+=",25"; lure_on pop3 && REDIRECT_ENABLE+=",110"
 lure_on imap && REDIRECT_ENABLE+=",143"; lure_on ftp && REDIRECT_ENABLE+=",21"
 REDIRECT_ENABLE="${REDIRECT_ENABLE#,}"
-D_BAITD="${BAIT_DOMAINS:-$(getv BAIT_DOMAINS "$CONF")}"
-BAIT_DOMAINS=""
+D_BAITD="${BAIT_DOMAINS:-$(getv BAIT_DOMAINS "$CONF")}"; D_BAITD="${D_BAITD:-$(getv BAIT_DOMAINS_SKIPPED "$CONF")}"
+BAIT_DOMAINS=""; BAIT_DOMAINS_SKIPPED=""
 if [ "$PLESK" -eq 1 ] && lure_on bait; then
-  ask BAIT_DOMAINS "Plesk domains that get bait files (/.env, /.git/config...), comma separated, empty for none" "$D_BAITD"
+  ask BAIT_DOMAINS "Plesk domains that get bait files (/.env, /.git/config...), comma separated (or none to clear)" "$D_BAITD"
+  clear_none BAIT_DOMAINS
+elif [[ ",$LURES_SKIPPED," == *",bait,"* ]]; then
+  BAIT_DOMAINS_SKIPPED="$D_BAITD" # the websites wait for the decoy
+  clear_none BAIT_DOMAINS_SKIPPED
 fi
 LURE_BAN="${LURE_BAN:-$(getv LURE_BAN "$CONF")}"; LURE_BAN="${LURE_BAN:-true}"
 # ----- companion honeypots (optional third-party daemons the brain tails) -----
@@ -260,6 +284,7 @@ D_GALAH="${GALAH:-$(getv GALAH "$CONF")}"
 case "$D_GALAH" in ""|false|no|off|0) D_GALAH=false ;; *) D_GALAH=true ;; esac  # older installs stored a binary path
 ask GALAH "Answer unknown web paths with Galah (an LLM)? true/false" "$D_GALAH"
 case "$GALAH" in true|yes|on|1) GALAH=true ;; *) GALAH=false ;; esac
+PREVIOUS_GALAH_PORT="$(getv GALAH_PORT "$CONF")"; PREVIOUS_GALAH_PORT="${PREVIOUS_GALAH_PORT:-8888}"
 GALAH_PORT="${GALAH_PORT:-$(getv GALAH_PORT "$CONF")}"; GALAH_PORT="${GALAH_PORT:-8888}"
 GALAH_DAILY="${GALAH_DAILY:-$(getv GALAH_DAILY "$CONF")}"; GALAH_DAILY="${GALAH_DAILY:-200}"
 GALAH_IP_DAILY="${GALAH_IP_DAILY:-$(getv GALAH_IP_DAILY "$CONF")}"; GALAH_IP_DAILY="${GALAH_IP_DAILY:-20}"
@@ -271,8 +296,15 @@ case "$D_GOPOT" in false|no|off|0) D_GOPOT=false ;; *) D_GOPOT=true ;; esac  # o
 ask GOPOT "Hold secret thieves in the go-pot tarpit? true/false" "$D_GOPOT"
 case "$GOPOT" in true|yes|on|1) GOPOT=true ;; *) GOPOT=false ;; esac
 GOPOT_PORT="${GOPOT_PORT:-$(getv GOPOT_PORT "$CONF")}"; GOPOT_PORT="${GOPOT_PORT:-8089}"
-if [ "$GALAH" = true ]; then
-  port_busy "$GALAH_PORT" && warn "Port $GALAH_PORT is in use: the Galah companion may fail to start."
+if [ "$GALAH" = true ] && port_busy "$GALAH_PORT"; then
+  GALAH_LISTENERS="$(ss -Hltnp "sport = :$GALAH_PORT" 2>/dev/null || true)"
+  if [ "$GALAH_PORT" = "$PREVIOUS_GALAH_PORT" ] \
+      && systemctl is-active --quiet atlas-ice-galah 2>/dev/null \
+      && printf '%s\n' "$GALAH_LISTENERS" | grep -q 'atlas-ice-galah'; then
+    info "Port $GALAH_PORT is held by the running Galah service; it will be restarted during installation."
+  else
+    warn "Port $GALAH_PORT is in use: Galah may fail to start. Run 'ss -ltnp sport = :$GALAH_PORT' to identify the listener."
+  fi
 fi
 if [ "$GOPOT" = true ] && ! systemctl is-active --quiet atlas-ice-gopot 2>/dev/null; then
   port_busy "$GOPOT_PORT" && warn "Port $GOPOT_PORT is in use: the go-pot companion may fail to start."
@@ -296,14 +328,16 @@ BTC_SEED_WORDS="${BTC_SEED_WORDS:-$(getv BTC_SEED_WORDS "$SECRETS" | tr -d '"')}
 # ----- tracking addresses in the stolen client lists (optional, off by default)
 D_TRACK="${TRACK_DOMAIN:-$(getv TRACK_DOMAIN "$CONF")}"
 if lure_on bait; then
-  ask TRACK_DOMAIN "A domain of yours with a catch-all mailbox, for tracking addresses in the fake client lists (empty = off)" "$D_TRACK"
+  ask TRACK_DOMAIN "A domain of yours with a catch-all mailbox, for tracking addresses in the fake client lists (or none to turn off)" "$D_TRACK"
+  clear_none TRACK_DOMAIN
 else
   TRACK_DOMAIN="$D_TRACK"
 fi
 [ -z "$TRACK_DOMAIN" ] || [[ "$TRACK_DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "TRACK_DOMAIN is not a domain name: $TRACK_DOMAIN"
 # ----- AbuseIPDB (optional): report attackers from their dossier, or automatically on ban
 D_ABUSE="${ABUSEIPDB_KEY:-$(getv ABUSEIPDB_KEY "$SECRETS")}"
-ask_secret ABUSEIPDB_KEY "AbuseIPDB API key, free at abuseipdb.com (empty = no reports)" "$D_ABUSE"
+ask_secret ABUSEIPDB_KEY "AbuseIPDB API key, free at abuseipdb.com (or none to clear)" "$D_ABUSE"
+clear_none ABUSEIPDB_KEY
 D_AAUTO="${ABUSEIPDB_AUTO:-$(getv ABUSEIPDB_AUTO "$CONF")}"; D_AAUTO="${D_AAUTO:-false}"
 ABUSEIPDB_AUTO=false
 if [ -n "$ABUSEIPDB_KEY" ]; then
@@ -314,16 +348,19 @@ ABUSEIPDB_DAILY="$(getv ABUSEIPDB_DAILY "$CONF")"; ABUSEIPDB_DAILY="${ABUSEIPDB_
 # ----- URLhaus (optional): share the malware URLs attackers try to download
 # only on a click in the dossier; without the Auth-Key nothing is asked or sent
 D_UHK="${URLHAUS_KEY:-$(getv URLHAUS_KEY "$SECRETS")}"
-ask_secret URLHAUS_KEY "URLhaus Auth-Key, free at auth.abuse.ch (empty = no URL checks or reports)" "$D_UHK"
+ask_secret URLHAUS_KEY "URLhaus Auth-Key, free at auth.abuse.ch (or none to clear)" "$D_UHK"
+clear_none URLHAUS_KEY
 URLHAUS_DAILY="$(getv URLHAUS_DAILY "$CONF")"; URLHAUS_DAILY="${URLHAUS_DAILY:-100}"
 
 # ----- Spamhaus and Netcraft (optional): the lab's other two reports, one click each
 D_SPK="${SPAMHAUS_KEY:-$(getv SPAMHAUS_KEY "$SECRETS")}"
-ask_secret SPAMHAUS_KEY "Spamhaus submission key, free at auth.spamhaus.org (empty = no reports to Spamhaus)" "$D_SPK"
+ask_secret SPAMHAUS_KEY "Spamhaus submission key, free at auth.spamhaus.org (or none to clear)" "$D_SPK"
+clear_none SPAMHAUS_KEY
 NETCRAFT_EMAIL="${NETCRAFT_EMAIL:-$(getv NETCRAFT_EMAIL "$CONF")}"
 
 if [ "$PLESK" -eq 1 ]; then
-  ask DASH_DOMAIN "Plesk domain for the dashboard (must exist, HTTPS on; empty = none)" "$D_DOMAIN"
+  ask DASH_DOMAIN "Plesk domain for the dashboard (must exist, HTTPS on; or none to clear)" "$D_DOMAIN"
+  clear_none DASH_DOMAIN
 else
   DASH_DOMAIN=""
 fi
@@ -342,6 +379,7 @@ DASH_PASS="$(getv DASH_PASS "$SECRETS")"; DASH_PASS="${DASH_PASS:-$(rand 16)}"
 CS_MACHINE_PASSWORD="$(getv CS_MACHINE_PASSWORD "$SECRETS")"; CS_MACHINE_PASSWORD="${CS_MACHINE_PASSWORD:-$(rand 40)}"
 CS_BOUNCER_KEY="$(getv CS_BOUNCER_KEY "$SECRETS")"; CS_BOUNCER_KEY="${CS_BOUNCER_KEY:-$(rand 40)}"
 REPORT_TOKEN="$(getv REPORT_TOKEN "$SECRETS")"  # made by `atlas-ice report-token`; kept on reconfigure
+READ_TOKEN_SHA256="$(getv READ_TOKEN_SHA256 "$SECRETS")"  # made by `atlas-ice token new`
 HOME_LAT="$(getv HOME_LAT "$CONF")"; HOME_LON="$(getv HOME_LON "$CONF")"
 # reads the real logs of this server as root, for the Perimeter deck
 PERIMETER="${PERIMETER:-$(getv PERIMETER "$CONF")}"; [ "$PERIMETER" = false ] || PERIMETER=true
@@ -349,6 +387,8 @@ BAN_DURATION="$(getv BAN_DURATION "$CONF")"; BAN_AFTER_CMDS="$(getv BAN_AFTER_CM
 BAN_ON_SESSION_END="$(getv BAN_ON_SESSION_END "$CONF")"; GEO="$(getv GEO "$CONF")"
 SIEM_EXPORT="$(getv SIEM_EXPORT "$CONF")"
 HUMAN_BAN="$(getv HUMAN_BAN "$CONF")"; ICE_COMMENTS="$(getv ICE_COMMENTS "$CONF")"; SESSION_IDLE_MIN="$(getv SESSION_IDLE_MIN "$CONF")"
+SHELL_PASSWORD_REALISM="${SHELL_PASSWORD_REALISM:-$(getv SHELL_PASSWORD_REALISM "$CONF")}"
+OUT_MAX="${OUT_MAX:-$(getv OUT_MAX "$CONF")}"; SESSION_OUT_MAX="${SESSION_OUT_MAX:-$(getv SESSION_OUT_MAX "$CONF")}"
 
 # ---------------------------------------------------------------- CrowdSec
 if ! command -v cscli >/dev/null; then
@@ -542,8 +582,9 @@ if [ "$AI_PROVIDER" = ollama ]; then
 fi
 
 umask 077
+OLD_CONF="$(cat "$CONF" 2>/dev/null || true)"
 cat > "$CONF" <<EOF
-# ATLAS//ICE settings. Re-run "sudo atlas-ice reconfigure" or edit and "sudo atlas-ice restart".
+# ATLAS//ICE settings. After editing run "sudo atlas-ice reconfigure"; a few only need "sudo atlas-ice restart" (see the manual, Settings).
 TARPIT_PORT=$TARPIT_PORT
 SHELL_PORT=$SHELL_PORT
 SHELL_ADMIT_AFTER=$SHELL_ADMIT_AFTER
@@ -557,8 +598,10 @@ NODE_NAME=$NODE_NAME
 AUTO_UPDATE=$AUTO_UPDATE
 PERIMETER=$PERIMETER
 LURES=$LURES
+LURES_SKIPPED=$LURES_SKIPPED
 LURE_BAN=$LURE_BAN
 BAIT_DOMAINS=$BAIT_DOMAINS
+BAIT_DOMAINS_SKIPPED=$BAIT_DOMAINS_SKIPPED
 LURE_HTTP_PORT=$LURE_HTTP_PORT
 LURE_ES_PORT=$LURE_ES_PORT
 LURE_ETH_PORT=$LURE_ETH_PORT
@@ -621,6 +664,9 @@ ATLAS_CANARY_DIR=$ETC/canary
 ATLAS_FAKEFS_SEED=$ETC/fakefs-seed.json
 TRACK_DOMAIN=$TRACK_DOMAIN
 EOF
+# keys this installer does not write were added by hand: keep them
+BY_HAND="$(printf '%s\n' "$OLD_CONF" | awk -F= 'NR == FNR { ours[$1] = 1; next } /^[A-Za-z_][A-Za-z0-9_]*=/ && !($1 in ours)' "$CONF" -)"
+[ -z "$BY_HAND" ] || printf '# added by hand\n%s\n' "$BY_HAND" >> "$CONF"
 cat > "$SECRETS" <<EOF
 OPEN_AI_SECRET_KEY=$OPEN_AI_SECRET_KEY
 DASH_PASS=$DASH_PASS
@@ -641,6 +687,7 @@ ABUSEIPDB_KEY=$ABUSEIPDB_KEY
 URLHAUS_KEY=$URLHAUS_KEY
 SPAMHAUS_KEY=$SPAMHAUS_KEY
 REPORT_TOKEN=$REPORT_TOKEN
+READ_TOKEN_SHA256=$READ_TOKEN_SHA256
 EOF
 umask 022
 chown root:"$SVC_USER" "$CONF" "$SECRETS"; chmod 640 "$CONF"; chmod 600 "$SECRETS"
@@ -681,7 +728,9 @@ else
 fi
 # the NAT redirect unit claims the real mail/FTP ports for the decoys
 if [ -n "$REDIRECT_ENABLE" ]; then
-  systemctl enable --now atlas-ice-redirect >/dev/null 2>&1 || warn "Redirect unit did not start: the mail/FTP decoys only listen on their high ports."
+  # restart: "enable --now" does nothing on an active unit, and the decoys or their ports may have changed
+  systemctl enable atlas-ice-redirect >/dev/null 2>&1
+  systemctl restart atlas-ice-redirect >/dev/null 2>&1 || warn "Redirect unit did not start: the mail/FTP decoys only listen on their high ports."
   UNITS+=(atlas-ice-redirect)
 else
   systemctl disable --now atlas-ice-redirect >/dev/null 2>&1 || true
@@ -723,6 +772,15 @@ fi
 
 # ---------------------------------------------------------------- Plesk dashboard
 DASH_URL=""
+# the dashboard was turned off or moved: take it off the website it was on
+if [ "$PLESK" -eq 1 ] && [ -n "$OLD_DOMAIN" ] && [ "$OLD_DOMAIN" != "$DASH_DOMAIN" ]; then
+  NG="/var/www/vhosts/system/$OLD_DOMAIN/conf/vhost_nginx.conf"
+  if [ -f "$NG" ]; then
+    sed -i '/# BEGIN ATLAS-ICE/,/# END ATLAS-ICE/d' "$NG"
+    rm -f "$NG.atlas-ice.bak"
+    /usr/local/psa/admin/sbin/httpdmng --reconfigure-domain "$OLD_DOMAIN" >/dev/null 2>&1 || warn "Plesk did not reload $OLD_DOMAIN: the dashboard may still answer there."
+  fi
+fi
 if [ "$PLESK" -eq 1 ] && [ -n "$DASH_DOMAIN" ]; then
   VH="/var/www/vhosts/system/$DASH_DOMAIN/conf"
   if [ -d "$VH" ]; then
@@ -744,7 +802,6 @@ fi
 
 # ---------------------------------------------------------------- bait files on websites
 if [ "$PLESK" -eq 1 ]; then
-  OLD_BAITD="$D_BAITD"
   for d in ${OLD_BAITD//,/ } ${BAIT_DOMAINS//,/ }; do
     NG="/var/www/vhosts/system/$d/conf/vhost_nginx.conf"
     [ -f "$NG" ] || continue

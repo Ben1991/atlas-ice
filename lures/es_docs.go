@@ -489,7 +489,13 @@ func esDataRoute(w http.ResponseWriter, r *http.Request, ip string) bool {
 		}
 		reply(code, body)
 	case read && len(seg) <= 2 && last == "_search":
-		code, body, n := esSearchReply(r, ip, list, readBody(r))
+		sent := readBody(r)
+		if said, bad := esBadBody(r, sent, ""); bad {
+			L.put("es", ip, "query", r.Method+" "+p)
+			reply(http.StatusBadRequest, said)
+			return true
+		}
+		code, body, n := esSearchReply(r, ip, list, sent)
 		if n > 0 {
 			L.put("es", ip, "dump", strings.ReplaceAll(firstNonEmpty(list, "_all"), " ", "")+" "+strconv.Itoa(n))
 		} else {
@@ -498,6 +504,10 @@ func esDataRoute(w http.ResponseWriter, r *http.Request, ip string) bool {
 		reply(code, body)
 	case read && len(seg) <= 2 && last == "_count":
 		L.put("es", ip, "query", r.Method+" "+p)
+		if said, bad := esBadBody(r, readBody(r), ""); bad {
+			reply(http.StatusBadRequest, said)
+			return true
+		}
 		reply(esCountReply(list))
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && len(seg) == 3 && seg[1] == "_doc":
 		L.put("es", ip, "query", r.Method+" "+p)

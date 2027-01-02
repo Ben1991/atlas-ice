@@ -39,3 +39,34 @@ func TestStatelessLoginCountsInWeek(t *testing.T) {
 		t.Fatalf("login not counted: %v %d", b.wk.Logins, b.wk.LoginTries)
 	}
 }
+
+// Past the cap the lists stop growing, so their length is no longer the week's count.
+func TestCappedListsSayOrMore(t *testing.T) {
+	w := newWeek(mustTime("2026-12-09T10:00:00Z"))
+	for i := 0; i < capLogins+50; i++ {
+		w.login("root", fmt.Sprintf("pw-%d", i))
+	}
+	sec := section(renderReport(w, nil, Seen{}, nil, testMeta), "Credentials tried")
+	want := fmt.Sprintf("%d login attempts · 1 usernames · 2,000 or more passwords · 2,000 or more pairs", capLogins+50)
+	if !strings.Contains(sec, want) {
+		t.Fatalf("no %q in:\n%.300s", want, sec)
+	}
+}
+
+func TestWallSaysWhenItIsFull(t *testing.T) {
+	w := newWall("2026-W50")
+	w.Passwords["a"], w.Commands["b"] = 1, 1
+	v := wallView(w, false)
+	if v["morePasswords"] != false || v["moreCommands"] != false {
+		t.Fatalf("a short week: %v %v", v["morePasswords"], v["moreCommands"])
+	}
+	for i := 0; i < 5000; i++ {
+		bump(w.Passwords, fmt.Sprint(i))
+		bump(w.Commands, fmt.Sprint(i))
+	}
+	for _, public := range []bool{false, true} {
+		if v = wallView(w, public); v["morePasswords"] != true || v["moreCommands"] != true {
+			t.Fatalf("a full week (public %v): %v %v", public, v["morePasswords"], v["moreCommands"])
+		}
+	}
+}

@@ -9,16 +9,19 @@ Writes:
 The recon answers use {{...}} slots that the Beelzebub session-template patch
 (patches/beelzebub/0002-ssh-session-templates.patch) fills per connection:
   {{ip}} {{port}} {{user}} {{tty}}         attacker's address, login user, pts
+  {{ip:16}} {{user:8.8}} {{tty:8}}         the same as a column: 16 wide; 8 wide and cut at 8
   {{login_hm}} {{login_date}} {{login_long}}  session start time formats
   {{now}} {{now_hms}} {{now_nz}}           wall clock right now
   {{up_sec}} {{up_sec_xN}} {{up_dh}}       fake uptime: boot_age_seconds + running
   {{up_pretty}} {{up_since}}               uptime -p (procps wording) and uptime -s
+  {{up_since_min}}                         the same without the seconds, for who -b
   {{load1}} {{load5}} {{load15}}           load average
   {{m1}}..{{m4}}                           the regex capture groups
   {{sleep:N}}                              pause N seconds before answering
 
 Run: python3 scripts/gen-machine.py  (after editing config/machine.json)
 """
+import itertools
 import json
 import re
 import sys
@@ -234,120 +237,166 @@ H(r"^dmidecode(\s+2>\s*/dev/null)?\s*$",
 KT = ["cpuhp/{}", "migration/{}", "ksoftirqd/{}", "idle_inject/{}", "kworker/{}:0H"]
 
 
+# When ps says a process began: with the machine, or with this login. The shell
+# fills them in, so they agree with uptime and w.
+BOOTED, JUST_NOW = "{{boot_md}}", "{{login_hm}}"
+
+
 def ps_rows():
     """(user, pid, cpu, mem, vsz, rss, tty, stat, start, time, command)"""
-    rows = [("root", 1, "0.0", "0.0", 169456, 13240, "?", "Ss", "Nov02", "0:12", "/sbin/init"),
-            ("root", 2, "0.0", "0.0", 0, 0, "?", "S", "Nov02", "0:00", "[kthreadd]"),
-            ("root", 3, "0.0", "0.0", 0, 0, "?", "I<", "Nov02", "0:00", "[rcu_gp]"),
-            ("root", 4, "0.0", "0.0", 0, 0, "?", "I<", "Nov02", "0:00", "[rcu_par_gp]"),
-            ("root", 5, "0.0", "0.0", 0, 0, "?", "I<", "Nov02", "0:00", "[netns]"),
-            ("root", 6, "0.0", "0.0", 0, 0, "?", "I<", "Nov02", "0:00", "[mm_percpu_wq]")]
+    rows = [("root", 1, "0.0", "0.0", 169456, 13240, "?", "Ss", BOOTED, "0:12", "/sbin/init"),
+            ("root", 2, "0.0", "0.0", 0, 0, "?", "S", BOOTED, "0:00", "[kthreadd]"),
+            ("root", 3, "0.0", "0.0", 0, 0, "?", "I<", BOOTED, "0:00", "[rcu_gp]"),
+            ("root", 4, "0.0", "0.0", 0, 0, "?", "I<", BOOTED, "0:00", "[rcu_par_gp]"),
+            ("root", 5, "0.0", "0.0", 0, 0, "?", "I<", BOOTED, "0:00", "[netns]"),
+            ("root", 6, "0.0", "0.0", 0, 0, "?", "I<", BOOTED, "0:00", "[mm_percpu_wq]")]
     pid = 10
     for i in range(NCPU):
         for t in KT:
             rows.append(("root", pid, "0.0", "0.0", 0, 0, "?", "I<" if t.startswith(("cpuhp", "idle", "kworker")) else "S",
-                         "Nov02", "0:00", f"[{t.format(i)}]"))
+                         BOOTED, "0:00", f"[{t.format(i)}]"))
             pid += 1
     for i in range(8):
-        rows.append(("root", pid, "0.0", "0.0", 0, 0, "?", "I", "Nov02", "0:01", f"[kworker/{i}:1-events]"))
+        rows.append(("root", pid, "0.0", "0.0", 0, 0, "?", "I", BOOTED, "0:01", f"[kworker/{i}:1-events]"))
         pid += 1
     rows += [
-        ("root", 412, "0.0", "0.0", 96820, 21440, "?", "Ss", "Nov02", "2:14", "/lib/systemd/systemd-journald"),
-        ("root", 438, "0.0", "0.0", 28740, 5120, "?", "Ss", "Nov02", "0:31", "/lib/systemd/systemd-udevd"),
-        ("systemd+", 449, "0.0", "0.0", 21980, 6100, "?", "Ss", "Nov02", "0:58", "/lib/systemd/systemd-timesyncd"),
-        ("root", 502, "0.0", "0.0", 41240, 3100, "?", "Ss", "Nov02", "1:02", "/usr/sbin/smartd -n"),
-        ("root", 511, "0.0", "0.0", 90100, 4200, "?", "SLsl", "Nov02", "0:44", "/sbin/multipathd -d -s"),
-        ("root", 544, "0.0", "0.0", 18200, 2800, "?", "Ss", "Nov02", "0:20", "/usr/sbin/irqbalance --foreground"),
-        ("root", 551, "0.0", "0.0", 22100, 5300, "?", "Ss", "Nov02", "0:41", "/lib/systemd/systemd-logind"),
-        ("root", 553, "0.0", "0.0", 11900, 2900, "?", "Ss", "Nov02", "1:20", "/usr/bin/dbus-daemon --system"),
-        ("syslog", 556, "0.0", "0.0", 222500, 8100, "?", "Ssl", "Nov02", "1:38", "/usr/sbin/rsyslogd -n -iNONE"),
-        ("root", 561, "0.0", "0.0", 18104, 3420, "?", "Ss", "Nov02", "0:18", "/usr/sbin/cron -f"),
-        ("root", 588, "0.0", "0.0", 72344, 6612, "?", "Ss", "Nov02", "0:04", "sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups"),
-        ("root", 590, "0.0", "0.0", 14200, 2200, "tty1", "Ss+", "Nov02", "0:00", "/sbin/agetty -o -p -- \\u --noclear tty1 linux"),
-        ("root", 596, "0.0", "0.0", 28320, 4400, "?", "Ss", "Nov02", "0:12", "/usr/sbin/NetworkManager --no-daemon"),
-        ("root", 601, "0.0", "0.0", 2210312, 42988, "?", "Ssl", "Nov02", "7:12", "/usr/bin/containerd"),
-        ("root", 655, "0.3", "0.1", 4023124, 96120, "?", "Ssl", "Nov02", "48:40", "/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock"),
-        ("root", 890, "0.0", "0.0", 112400, 8400, "?", "Ss", "Nov02", "0:02", "/usr/lib/polkit-1/polkitd --no-debug"),
-        ("root", 902, "0.0", "0.0", 331400, 12100, "?", "Ssl", "Nov02", "1:11", "/usr/lib/udisks2/udisksd"),
-        ("root", 1502, "0.0", "0.0", 88220, 11840, "?", "Sl", "Nov02", "0:11", "nvidia-persistenced --persistence-mode"),
-        ("postgres", 1034, "0.0", "0.1", 224116, 221844, "?", "Ss", "Nov02", "0:44", "/usr/lib/postgresql/15/bin/postgres -D /var/lib/postgresql/15/main"),
-        ("postgres", 1088, "0.0", "0.0", 224116, 5120, "?", "Ss", "Nov02", "0:38", "postgres: checkpointer"),
-        ("postgres", 1089, "0.0", "0.0", 224116, 8840, "?", "Ss", "Nov02", "0:22", "postgres: background writer"),
-        ("postgres", 1090, "0.0", "0.0", 224116, 6200, "?", "Ss", "Nov02", "0:14", "postgres: walwriter"),
-        ("postgres", 1091, "0.0", "0.0", 224680, 4300, "?", "Ss", "Nov02", "0:08", "postgres: autovacuum launcher"),
-        ("postgres", 1092, "0.0", "0.0", 224116, 3800, "?", "Ss", "Nov02", "0:06", "postgres: stats collector"),
-        ("postgres", 1093, "0.0", "0.0", 224568, 4100, "?", "Ss", "Nov02", "0:02", "postgres: logical replication launcher"),
-        ("root", 1201, "0.4", "0.3", 1888300, 812300, "?", "Ssl", "Nov02", "19:02", "/usr/bin/qdrant"),
-        ("root", 1310, "0.1", "0.4", 3304800, 1188410, "?", "Ssl", "Nov02", "312:44", "/usr/local/bin/bitcoind -daemon"),
-        ("root", 1392, "0.0", "0.0", 12240, 3120, "?", "Ss", "Nov02", "0:09", "smsd: MAINPROCESS"),
-        ("root", 1393, "0.0", "0.0", 12372, 2284, "?", "S", "Nov02", "1:26", "smsd: GSM1"),
-        ("root", 1440, "0.0", "0.0", 44716, 5210, "?", "Ss", "Nov02", "0:00", "nginx: master process /usr/sbin/nginx -g daemon off;"),
-        ("www-data", 1441, "0.0", "0.0", 45120, 6100, "?", "S", "Nov02", "0:14", "nginx: worker process"),
-        ("www-data", 1442, "0.0", "0.0", 45120, 6088, "?", "S", "Nov02", "0:12", "nginx: worker process"),
-        ("www-data", 1443, "0.0", "0.0", 45120, 6020, "?", "S", "Nov02", "0:13", "nginx: worker process"),
-        ("www-data", 1444, "0.0", "0.0", 45120, 5984, "?", "S", "Nov02", "0:11", "nginx: worker process"),
-        ("ollama", 2088, "0.6", "1.4", 7102112, 3702984, "?", "Ssl", "Nov02", "242:17", "/usr/local/bin/ollama serve"),
-        ("root", 2201, "0.0", "0.0", 88120, 6100, "?", "Ssl", "Nov02", "2:41", "/usr/bin/node_exporter"),
-        ("root", 2380, "0.0", "0.0", 88420, 4400, "?", "Ss", "Nov02", "0:00", "/usr/sbin/atd -f"),
+        ("root", 412, "0.0", "0.0", 96820, 21440, "?", "Ss", BOOTED, "2:14", "/lib/systemd/systemd-journald"),
+        ("root", 438, "0.0", "0.0", 28740, 5120, "?", "Ss", BOOTED, "0:31", "/lib/systemd/systemd-udevd"),
+        ("systemd+", 449, "0.0", "0.0", 21980, 6100, "?", "Ss", BOOTED, "0:58", "/lib/systemd/systemd-timesyncd"),
+        ("root", 502, "0.0", "0.0", 41240, 3100, "?", "Ss", BOOTED, "1:02", "/usr/sbin/smartd -n"),
+        ("root", 511, "0.0", "0.0", 90100, 4200, "?", "SLsl", BOOTED, "0:44", "/sbin/multipathd -d -s"),
+        ("root", 544, "0.0", "0.0", 18200, 2800, "?", "Ss", BOOTED, "0:20", "/usr/sbin/irqbalance --foreground"),
+        ("root", 551, "0.0", "0.0", 22100, 5300, "?", "Ss", BOOTED, "0:41", "/lib/systemd/systemd-logind"),
+        ("root", 553, "0.0", "0.0", 11900, 2900, "?", "Ss", BOOTED, "1:20", "/usr/bin/dbus-daemon --system"),
+        ("syslog", 556, "0.0", "0.0", 222500, 8100, "?", "Ssl", BOOTED, "1:38", "/usr/sbin/rsyslogd -n -iNONE"),
+        ("root", 561, "0.0", "0.0", 18104, 3420, "?", "Ss", BOOTED, "0:18", "/usr/sbin/cron -f"),
+        ("root", 588, "0.0", "0.0", 72344, 6612, "?", "Ss", BOOTED, "0:04", "sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups"),
+        ("root", 590, "0.0", "0.0", 14200, 2200, "tty1", "Ss+", BOOTED, "0:00", "/sbin/agetty -o -p -- \\u --noclear tty1 linux"),
+        ("root", 596, "0.0", "0.0", 28320, 4400, "?", "Ss", BOOTED, "0:12", "/usr/sbin/NetworkManager --no-daemon"),
+        ("root", 601, "0.0", "0.0", 2210312, 42988, "?", "Ssl", BOOTED, "7:12", "/usr/bin/containerd"),
+        ("root", 655, "0.3", "0.1", 4023124, 96120, "?", "Ssl", BOOTED, "48:40", "/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock"),
+        ("root", 890, "0.0", "0.0", 112400, 8400, "?", "Ss", BOOTED, "0:02", "/usr/lib/polkit-1/polkitd --no-debug"),
+        ("root", 902, "0.0", "0.0", 331400, 12100, "?", "Ssl", BOOTED, "1:11", "/usr/lib/udisks2/udisksd"),
+        ("root", 1502, "0.0", "0.0", 88220, 11840, "?", "Sl", BOOTED, "0:11", "nvidia-persistenced --persistence-mode"),
+        ("postgres", 1034, "0.0", "0.1", 224116, 221844, "?", "Ss", BOOTED, "0:44", "/usr/lib/postgresql/15/bin/postgres -D /var/lib/postgresql/15/main"),
+        ("postgres", 1088, "0.0", "0.0", 224116, 5120, "?", "Ss", BOOTED, "0:38", "postgres: checkpointer"),
+        ("postgres", 1089, "0.0", "0.0", 224116, 8840, "?", "Ss", BOOTED, "0:22", "postgres: background writer"),
+        ("postgres", 1090, "0.0", "0.0", 224116, 6200, "?", "Ss", BOOTED, "0:14", "postgres: walwriter"),
+        ("postgres", 1091, "0.0", "0.0", 224680, 4300, "?", "Ss", BOOTED, "0:08", "postgres: autovacuum launcher"),
+        ("postgres", 1092, "0.0", "0.0", 224116, 3800, "?", "Ss", BOOTED, "0:06", "postgres: stats collector"),
+        ("postgres", 1093, "0.0", "0.0", 224568, 4100, "?", "Ss", BOOTED, "0:02", "postgres: logical replication launcher"),
+        ("root", 1201, "0.4", "0.3", 1888300, 812300, "?", "Ssl", BOOTED, "19:02", "/usr/bin/qdrant"),
+        ("root", 1310, "0.1", "0.4", 3304800, 1188410, "?", "Ssl", BOOTED, "312:44", "/usr/local/bin/bitcoind -daemon"),
+        ("root", 1392, "0.0", "0.0", 12240, 3120, "?", "Ss", BOOTED, "0:09", "smsd: MAINPROCESS"),
+        ("root", 1393, "0.0", "0.0", 12372, 2284, "?", "S", BOOTED, "1:26", "smsd: GSM1"),
+        ("root", 1440, "0.0", "0.0", 44716, 5210, "?", "Ss", BOOTED, "0:00", "nginx: master process /usr/sbin/nginx -g daemon off;"),
+        ("www-data", 1441, "0.0", "0.0", 45120, 6100, "?", "S", BOOTED, "0:14", "nginx: worker process"),
+        ("www-data", 1442, "0.0", "0.0", 45120, 6088, "?", "S", BOOTED, "0:12", "nginx: worker process"),
+        ("www-data", 1443, "0.0", "0.0", 45120, 6020, "?", "S", BOOTED, "0:13", "nginx: worker process"),
+        ("www-data", 1444, "0.0", "0.0", 45120, 5984, "?", "S", BOOTED, "0:11", "nginx: worker process"),
+        ("ollama", 2088, "0.6", "1.4", 7102112, 3702984, "?", "Ssl", BOOTED, "242:17", "/usr/local/bin/ollama serve"),
+        ("root", 2201, "0.0", "0.0", 88120, 6100, "?", "Ssl", BOOTED, "2:41", "/usr/bin/node_exporter"),
+        ("root", 2380, "0.0", "0.0", 88420, 4400, "?", "Ss", BOOTED, "0:00", "/usr/sbin/atd -f"),
         # its password is swapped for the visitor's own (thread.go in the shell)
-        ("backup", 2643, "0.0", "0.0", 9876, 3412, "?", "Ss", "Nov02", "0:21", "/bin/bash /var/backups/offsite-sync.sh --user backup --pass N1ghtlySync!n45 --dest nas-01:/backup/offsite"),
-        ("root", 3010, "0.0", "0.0", 220400, 9800, "?", "Ssl", "Nov02", "4:31", "python3 /usr/bin/unattended-upgrade-shutdown --wait-for-signal"),
+        ("backup", 2643, "0.0", "0.0", 9876, 3412, "?", "Ss", BOOTED, "0:21", "/bin/bash /var/backups/offsite-sync.sh --user backup --pass N1ghtlySync!n45 --dest nas-01:/backup/offsite"),
+        ("root", 3010, "0.0", "0.0", 220400, 9800, "?", "Ssl", BOOTED, "4:31", "python3 /usr/bin/unattended-upgrade-shutdown --wait-for-signal"),
         ("root", 3355, "0.0", "0.0", 21412, 4372, "?", "Ss", "Dec13", "0:00", "sshd: admin [priv]"),
         ("admin", 3411, "0.0", "0.0", 22640, 5512, "?", "S", "Dec13", "0:00", "sshd: admin@pts/0"),
         ("admin", 3412, "0.0", "0.0", 10212, 4988, "pts/0", "Ss", "Dec13", "0:00", "-bash"),
         ("admin", 3427, "0.0", "0.0", 17764, 7204, "pts/0", "S+", "Dec13", "0:00", "ssh backup@10.20.0.12"),
         ("root", 4102, "0.0", "0.0", 21412, 4300, "?", "Ss", "08:14", "0:00", "sshd: root [priv]"),
-        ("root", 4210, "0.0", "0.0", 21420, 4410, "?", "Ss", "09:41", "0:00", "sshd: [net]"),
-        ("root", 4211, "0.0", "0.0", 22680, 5520, "?", "R", "09:41", "0:00", "sshd: root@{{tty}}"),
-        ("root", 4212, "0.0", "0.0", 10300, 5100, "{{tty}}", "Ss", "09:41", "0:00", "-bash"),
+        ("root", 4210, "0.0", "0.0", 21420, 4410, "?", "Ss", JUST_NOW, "0:00", "sshd: [net]"),
+        ("root", 4211, "0.0", "0.0", 22680, 5520, "?", "R", JUST_NOW, "0:00", "sshd: root@{{tty}}"),
+        ("root", 4212, "0.0", "0.0", 10300, 5100, "{{tty}}", "Ss", JUST_NOW, "0:00", "-bash"),
     ]
     return rows
 
 
+def tty_col(tty):
+    """ps pads the terminal to eight columns; the slot comes out as pts/0."""
+    return tty + " " * (8 - (5 if tty == "{{tty}}" else len(tty)))
+
+
+def clock(tm):
+    """The CPU time as ps -e and ps -ef write it: 312:44 is 05:12:44."""
+    m, s = tm.split(":")
+    return f"{int(m) // 60:02d}:{int(m) % 60:02d}:{s}"
+
+
+def comm_of(r):
+    """The bare name ps -e shows, and /proc/<pid>/comm with it."""
+    pid, cmd = r[1], r[10]
+    if pid == 1:
+        return "systemd"
+    if cmd.startswith("["):
+        return cmd.strip("[]")[:15]
+    return cmd.split(" ")[0].rstrip(":").split("/")[-1].lstrip("-")[:15]
+
+
+def ppid_of(r):
+    """The parent ps -ef shows, and /proc with it."""
+    pid, cmd = r[1], r[10]
+    if pid <= 2:
+        return 0
+    if cmd.startswith("["):
+        return 2
+    kids = {3411: 3355, 3412: 3411, 3427: 3412, 4211: 4102, 4212: 4211, 4213: 4212, 1393: 1392}
+    if pid in kids:
+        return kids[pid]
+    if cmd.startswith("nginx: worker"):
+        return 1440
+    if cmd.startswith("postgres: "):
+        return 1034
+    if cmd.startswith("sshd: ") and "[listener]" not in cmd:
+        return 588
+    return 1
+
+
 def fmt_aux(r, tree_prefix=""):
     u, pid, cpu, mem, vsz, rss, tty, stat, start, tm, cmd = r
-    return (f"{u:<10}{pid:>5} {cpu:>4} {mem:>4} {vsz:>7} {rss:>6} {tty:<8}{stat:<4}{start:<5}"
-            f"{tm:>9} {tree_prefix}{cmd}")
+    return (f"{u:<8} {pid:>7} {cpu:>4} {mem:>4} {vsz:>6} {rss:>5} {tty_col(tty)} {stat:<4} {start} "
+            f"{tm:>6} {tree_prefix}{cmd}")
 
 
 def fmt_ef(r):
     u, pid, cpu, mem, vsz, rss, tty, stat, start, tm, cmd = r
-    ppid = 1 if not cmd.startswith("sshd:") else 588
-    return f"{u:<10}{pid:>7}{ppid:>5}  0 {start:<6}{tty:<10} {tm} {cmd}"
+    ppid = ppid_of(r)
+    return f"{u:<8} {pid:>7} {ppid:>7}  0 {start} {tty_col(tty)} {clock(tm)} {cmd}"
 
 
 rows = ps_rows()
+PS = ("root", 4213, "0.0", "0.0", 10656, 3400, "{{tty}}", "R+", JUST_NOW, "0:00")  # ps itself
 # {{procs}}/{{procs_e}}/{{procs_ef}}/{{procs_top}} are the attacker's own
 # launched payloads, rendered by the fake-fs patch so ps shows what it ran.
-H(r"^ps auxw{0,2}(\s+2>\s*/dev/null)?\s*$",
+H(r"^(ps -?auxw{0,2})(\s+2>\s*/dev/null)?\s*$",
   "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
-  + "\n".join(fmt_aux(r) for r in rows) + f'\nroot       4213  0.0  0.0   7600  3400 {{{{tty}}}}  R+   09:41   0:00 ps aux\n{{{{procs}}}}')
+  + "\n".join(fmt_aux(r) for r in rows) + "\n" + fmt_aux(PS + ("{{m1}}",)) + "\n{{procs}}")
 H(r"^ps -ef(\s+2>\s*/dev/null)?\s*$",
   "UID          PID    PPID  C STIME TTY          TIME CMD\n"
-  + "\n".join(fmt_ef(r) for r in rows) + "\nroot       4213    4212  0 09:41 {{tty}}      00:00:00 ps -ef\n{{procs_ef}}")
-H(r"^(ps -x|ps x|ps -x -ww)(\s+2>\s*/dev/null)?\s*$",
+  + "\n".join(fmt_ef(r) for r in rows) + "\n" + fmt_ef(PS + ("ps -ef",)) + "\n{{procs_ef}}")
+H(r"^(ps -?a?x(?: -?ww?)?)(\s+2>\s*/dev/null)?\s*$",
   "    PID TTY      STAT   TIME COMMAND\n"
-  + "\n".join(f"{pid:>7} {tty:<8}{stat:<4} {tm} {cmd}" for _, pid, _, _, _, _, tty, stat, _, tm, cmd in rows)
-  + "\n   4213 {{tty}}      R+     0:00 ps -x\n{{procs_e}}")
-H(r"^ps auxf(\s+2>\s*/dev/null)?\s*$",
+  + "\n".join(f"{pid:>7} {tty_col(tty)} {stat:<4} {tm:>6} {cmd}" for _, pid, _, _, _, _, tty, stat, _, tm, cmd in rows)
+  + "\n   4213 {{tty}}    R+     0:00 {{m1}}\n{{procs_e}}")
+H(r"^(ps -?auxf)(\s+2>\s*/dev/null)?\s*$",
   "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
-  + "\n".join(fmt_aux(r) for r in rows) + f'\nroot       4213  0.0  0.0   7600  3400 {{{{tty}}}}  R+   09:41   0:00 ps auxf\n{{{{procs}}}}')
+  + "\n".join(fmt_aux(r) for r in rows) + "\n" + fmt_aux(PS + ("{{m1}}",)) + "\n{{procs}}")
 H(r"^ps auxf?\s*\|\s*e?grep\s+-v?\s+'?(root|\[)'?\s*$",
   "\n".join(fmt_aux(r) for r in rows if r[0] != "root" and not r[10].startswith("[")))
 H(r"^(ps -e|ps -A|ps --all|ps -el)(\s+2>\s*/dev/null)?\s*$",
   "    PID TTY          TIME CMD\n"
-  + "\n".join(f"{pid:>7} {tty:<10} {tm} {cmd}" for _, pid, _, _, _, _, tty, _, _, tm, cmd in rows)
-  + "\n{{procs_e}}")
+  + "\n".join(f"{r[1]:>7} {tty_col(r[6])} {clock(r[9])} {comm_of(r)}" for r in rows)
+  + "\n   4213 {{tty}}    00:00:00 ps\n{{procs_e}}")
 H(r"^ps(-f)?(\s+2>\s*/dev/null)?\s*$",
   "    PID TTY      STAT   TIME COMMAND\n"
-  "   4212 {{tty}}      Ss     0:00 -bash\n"
-  "   4213 {{tty}}      R+     0:00 ps")
+  "   4212 {{tty}}    Ss     0:00 -bash\n"
+  "   4213 {{tty}}    R+     0:00 ps")
 H(r"^ps auxf?\s*\|\s*(head -n ?\d+|grep -v? .*)$",
   "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n"
   + "\n".join(fmt_aux(r) for r in rows[:12]))
-H(r"^top -[bn]+ ?1?(\s+-n ?1)?(\s+2>\s*/dev/null)?\s*$",
+TOP = (
   "top - {{now_hms}} up {{up_dh}},  2 users,  load average: {{load1}}, {{load5}}, {{load15}}\n"
-  "Tasks: 412 total,   1 running, 411 sleeping,   0 stopped,   0 zombie\n"
+  f"Tasks: {len(rows) + 1} total,   1 running, {len(rows)} sleeping,   0 stopped,   0 zombie\n"
   "%Cpu(s):  2.9 us,  0.8 sy,  0.0 ni, 96.0 id,  0.2 wa,  0.0 hi,  0.1 si,  0.0 st\n"
   f"MiB Mem : {mb}.0 total, {mi[1] // 1024}.0 free,  57344.0 used,  {(mi[3] + mi[4]) // 1024}.0 buff/cache\n"
   "MiB Swap:  8192.0 total,   8192.0 free,      0.0 used. 237568.0 avail Mem\n\n"
@@ -363,9 +412,11 @@ H(r"^top -[bn]+ ?1?(\s+-n ?1)?(\s+2>\s*/dev/null)?\s*$",
   "    412 root      20   0   96820  21440  11220 S   0.0   0.0   2:14.02 systemd-journal\n"
   "    588 root      20   0   72344   6612   4100 S   0.0   0.0   0:04.18 sshd\n"
   "{{procs_top}}")
+H(r"^top -[bn]+ ?1?(\s+-n ?1)?(\s+2>\s*/dev/null)?\s*$", TOP)
+H(r"^top -bn ?2(\s+-d ?[\d.]+)?(\s+2>\s*/dev/null)?\s*$", TOP + "\n\n" + TOP)
 H(r"^top -b -n ?1\s*\|\s*(head -n ?\d+)\s*$",
   "top - {{now_hms}} up {{up_dh}},  2 users,  load average: {{load1}}, {{load5}}, {{load15}}\n"
-  "Tasks: 412 total,   1 running, 411 sleeping,   0 stopped,   0 zombie\n"
+  f"Tasks: {len(rows) + 1} total,   1 running, {len(rows)} sleeping,   0 stopped,   0 zombie\n"
   "%Cpu(s):  2.9 us,  0.8 sy,  0.0 ni, 96.0 id,  0.2 wa,  0.0 hi,  0.1 si,  0.0 st\n"
   f"MiB Mem : {mb}.0 total, {mi[1] // 1024}.0 free,  57344.0 used,  {(mi[3] + mi[4]) // 1024}.0 buff/cache\n"
   "MiB Swap:  8192.0 total,   8192.0 free,      0.0 used. 237568.0 avail Mem")
@@ -382,19 +433,25 @@ H(r"^w(\s+2>\s*/dev/null)?\s*$",
   " {{now_hms}} up {{up_dh}},  2 users,  load average: {{load1}}, {{load5}}, {{load15}}\n"
   "USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT\n"
   "admin    pts/0    10.20.6.41       Dec13    2days  0.03s  0.01s ssh backup@10.20.0.12\n"
-  "{{user}}     {{tty}}    {{ip}}    {{login_hm}}     0.00s  0.02s  0.00s w")
+  "{{user:8.8}} {{tty:8}} {{ip:16.16}} {{login_hm}}    0.00s  0.02s  0.00s w")
 H(r"^who(\s+2>\s*/dev/null)?\s*$",
   "admin    pts/0        2026-12-13 22:51 (10.20.6.41)\n"
-  "{{user}}     {{tty}}        {{login_date}} {{login_hm}} ({{ip}})")
+  "{{user:8}} {{tty:12}} {{login_date}} {{login_hm}} ({{ip}})")
 H(r"^who -[au]+(\s+2>\s*/dev/null)?\s*$",
-  "           system boot  2026-10-29 06:41\n"
+  "           system boot  {{up_since_min}}\n"
   "admin    + pts/0        2026-12-13 22:51   2days      3411 (10.20.6.41)\n"
-  "{{user}}     + {{tty}}        {{login_date}} {{login_hm}}   00:00        4211 ({{ip}})")
+  "{{user:8}} + {{tty:12}} {{login_date}} {{login_hm}}   00:00        4211 ({{ip}})")
 H(r"^users(\s+2>\s*/dev/null)?\s*$", "admin {{user}}")
-H(r"^who am i(\s+2>\s*/dev/null)?\s*$", "{{user}}     {{tty}}        {{login_date}} {{login_hm}} ({{ip}})")
+H(r"^who -b(\s+2>\s*/dev/null)?\s*$", "         system boot  {{up_since_min}}")
+H(r"^who am i(\s+2>\s*/dev/null)?\s*$", "{{user:8}} {{tty:12}} {{login_date}} {{login_hm}} ({{ip}})")
 H(r"^whoami(\s+2>\s*/dev/null)?\s*$", "{{user}}")
 H(r"^logname(\s+2>\s*/dev/null)?\s*$", "{{user}}")
 H(r"^id(\s+2>\s*/dev/null)?\s*$", "uid=0(root) gid=0(root) groups=0(root)")
+H(r"^id -(u|g|G)(\s+(root|0))?(\s+2>\s*/dev/null)?\s*$", "0")
+H(r"^id (-un|-nu|-gn|-ng|-Gn|-nG|-u -n|-n -u)(\s+(root|0))?(\s+2>\s*/dev/null)?\s*$", "root")
+H(r"^id (root|0)(\s+2>\s*/dev/null)?\s*$", "uid=0(root) gid=0(root) groups=0(root)")
+H(r"^id admin(\s+2>\s*/dev/null)?\s*$", "uid=1000(admin) gid=1000(admin) groups=1000(admin),27(sudo),999(docker)")
+H(r"^id -(u|g) admin(\s+2>\s*/dev/null)?\s*$", "1000")
 H(r"^groups(\s+2>\s*/dev/null)?\s*$", "root")
 H(r"^tty(\s+2>\s*/dev/null)?\s*$", "/dev/{{tty}}")
 H(r"^pwd(\s+2>\s*/dev/null)?\s*$", M["home"])
@@ -413,10 +470,10 @@ def _hm(t):
     return int(h) * 60 + int(m)
 
 
-last = "{{user}}    {{tty}}    {{ip}}        {{login_w}}   still logged in\n"
+last = "{{user:8.8}} {{tty:12}} {{ip:16}} {{login_w}}   still logged in\n"
 for l in reversed(M["logins"]):
     dur = _hm(l["until"]) - _hm(l["time"])
-    last += f'{l["user"]:<9}{l["tty"]:<8}{l["from"]:<18}{l["day"]} {l["date"]} {l["time"]} - {l["until"]}  ({dur // 60:02d}:{dur % 60:02d})\n'
+    last += f'{l["user"]:<9}{l["tty"]:<13}{l["from"]:<17}{l["day"]} {l["date"]} {l["time"]} - {l["until"]}  ({dur // 60:02d}:{dur % 60:02d})\n'
 last += "\nwtmp begins Mon Nov  2 04:11:08 2026"
 H(r"^last(\s+-\d+)?(\s+2>\s*/dev/null)?\s*$", last)
 H(r"^last \| head(\s+-n ?\d+)?\s*$", last.split("\n\n")[0])
@@ -627,6 +684,11 @@ H(r"^(ip a|ip addr|ip addr show|ip address)(\s+2>\s*/dev/null)?\s*$",
   "    link/ether 02:42:9c:14:a2:31 brd ff:ff:ff:ff:ff:ff\n"
   "    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\n"
   "       valid_lft forever preferred_lft forever")
+H(r"^ip -br(ief)? (a|addr|address)( show)?(\s+2>\s*/dev/null)?\s*$",
+  "lo               UNKNOWN        127.0.0.1/8 ::1/128 \n"
+  f"{n['wan_if']:<16} UP             {n['public_ip']}/{n['public_prefix']} fe80::ae1f:6bff:fe8c:2d4e/64 \n"
+  f"{n['lan_if']:<16} UP             {n['lan_ip']}/{n['lan_prefix']} \n"
+  "docker0          UP             172.17.0.1/16 ")
 H(r"^ifconfig(\s+-a)?(\s+2>\s*/dev/null)?\s*$",
   f"{n['wan_if']}: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500\n"
   f"        inet {n['public_ip']}  netmask 255.255.255.0  broadcast 185.220.101.255\n"
@@ -696,7 +758,8 @@ H(r"^cat /proc/sys/kernel/pid_max(\s+2>\s*/dev/null)?\s*$", "4194304")
 H(r"^cat /proc/sys/kernel/threads-max(\s+2>\s*/dev/null)?\s*$", str(mi[0] * 4 // 1024))
 H(r"^cat /proc/sys/kernel/domainname(\s+2>\s*/dev/null)?\s*$", "(none)")
 H(r"^cat /proc/sys/kernel/panic(\s+2>\s*/dev/null)?\s*$", "0")
-H(r"^(ss -tlnp?|ss -lnt|netstat -tlnp?|netstat -lnt)(\s+2>\s*/dev/null)?\s*$",
+LISTENING = "|".join("".join(p) for k in ("tln", "tlnp") for p in itertools.permutations(k))  # the flags in any order
+H(rf"^(ss|netstat) -({LISTENING})(\s+2>\s*/dev/null)?\s*$",
   "State     Recv-Q    Send-Q      Local Address:Port      Peer Address:Port   Process\n"
   "LISTEN    0         4096        127.0.0.53%lo:53             0.0.0.0:*\n"
   "LISTEN    0         128         127.0.0.1:6379           0.0.0.0:*\n"
@@ -767,8 +830,8 @@ H(r"^curl\s+(?:-\S*\s+)*(?:https?|ftp)://(" + BADHOST + r")(?::\d+)?(?:/\S*)?\s*
   "curl: (6) Could not resolve host: {{m1}}")
 # generic downloads: resolve + connect + fast save, all simulated
 H(r"^(wget|busybox wget)\s+(-\S*\s+)*(?:\S+\s+)?(?:https?|ftp)://([^/\s]+)(/\S*)?\s*$",
-  "{{sleep:1}}--2026-12-15 09:41:12--  http://{{m3}}/\nResolving {{m3}} ({{m3}})... 185.220.101.2\n"
-  "Connecting to {{m3}} ({{m3}})|185.220.101.2|:80... connected.\nHTTP request sent, awaiting response... 200 OK\n"
+  "{{sleep:1}}--2026-12-15 09:41:12--  http://{{m3}}/\nResolving {{m3}} ({{m3}})... 93.184.216.34\n"
+  "Connecting to {{m3}} ({{m3}})|93.184.216.34|:80... connected.\nHTTP request sent, awaiting response... 200 OK\n"
   "Length: 5120K (5.0M) [application/octet-stream]\nSaving to: '{{m4_base}}'\n\n"
   "{{m4_base}}           100%[===================>]   5.00M  92.4MB/s    in 0.05s\n\n"
   "2026-12-15 09:41:13 (92.4 MB/s) - '{{m4_base}}' saved [5242880/5242880]")

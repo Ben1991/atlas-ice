@@ -32,12 +32,11 @@ body{counter-reset:sec}
 .box.box>.sub{display:block;margin:0 0 14px}
 .box.box>.sub>h2{margin:-16px -16px 8px}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
-.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:none;width:142px;align-self:stretch;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M0 0L10 6L0 12z' fill='%2307060b'/%3E%3C/svg%3E") 2px 50%/10px 12px no-repeat,linear-gradient(90deg,var(--accent) 0 18px,#07060b 18px 22px,var(--accent) 22px 28px,#07060b 28px 32px,#0000 32px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
+.box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
 .box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
-.box h2 em{font-style:normal}
+.box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
-  .navlink{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
   .box{border-radius:0 0 var(--cut-l) 0;corner-shape:bevel}
 }
@@ -64,13 +63,21 @@ header .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap
 .deck{font-size:12px;letter-spacing:.08em;color:var(--dim);font-family:"JetBrains Mono",monospace;text-transform:uppercase}
 .me{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap}
 .status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);font-family:"JetBrains Mono",monospace}
-.dot{width:8px;height:8px;background:var(--yellow);box-shadow:0 0 10px var(--yellow);animation:bl 2.4s infinite}
+.dot{--c:var(--yellow);width:8px;height:8px;background:var(--c);box-shadow:0 0 10px var(--c);animation:bl 2.4s infinite}
+.dot.on{--c:var(--green)}.dot.lost{--c:var(--red)} /* yellow: still connecting, or a demo */
 @keyframes bl{50%{opacity:.25}}
+/* the menu: the same block in every page (nav_test.go checks it) */
+header .wrap{padding-bottom:0}
+.decks{display:flex;flex-wrap:wrap;flex:1 0 100%;margin-left:-14px} /* the first word lines up with the logo */
+.decks a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:var(--control-md);padding:0 14px;font:700 14px/20px "Chakra Petch",sans-serif;color:var(--dim);text-decoration:none;transition:color .15s,background-color .15s}
+.decks a[hidden]{display:none}
+.decks a:hover{color:var(--ink);background:var(--tile)}
+.decks a[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#0000);box-shadow:inset 0 -2px var(--accent)}
+@media(max-width:940px){.decks{margin-left:-10px}.decks a{padding:0 10px}.decks span{display:none}}
+@media(max-width:600px){.decks{margin:0}.decks a{flex:0 0 25%;min-height:44px;padding:0;font-size:13px}}
 .glitch{animation:gl 6s infinite}
-@keyframes gl{0%,92%,100%{transform:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px)}}
+@keyframes gl{0%,92%,100%{transform:none;filter:none}93%{transform:translate(2px,-1px);filter:hue-rotate(40deg)}95%{transform:translate(-2px,1px);filter:none}}
 
-.navlink{display:inline-flex;align-items:center;min-height:var(--control-md);padding:0 var(--space-16);font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink);background:var(--tile);border:1px solid var(--line-control);text-decoration:none;transition:border-color .15s}
-.navlink:hover{border-color:var(--accent)}
 
 section.wrap,footer.wrap{padding-block:16px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
@@ -103,7 +110,7 @@ section.wrap,footer.wrap{padding-block:16px}
 .lamps{height:10px;background:linear-gradient(90deg,var(--mc,var(--accent)) var(--v),var(--track) 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 5px,#0000 5px 7px);mask:repeating-linear-gradient(90deg,#000 0 5px,#0000 5px 7px)}
 svg.plot{display:block;width:100%;height:auto;overflow:visible}
 .plot text{font:12px "JetBrains Mono",monospace;fill:var(--dim)}.plot text.v{fill:var(--ink)}
-.scroll{overflow-x:auto}.scroll svg{min-width:var(--mw,680px)}
+#walk text{paint-order:stroke;stroke:var(--panel);stroke-width:6px}
 .crack{border-left:3px solid var(--c);background:var(--tile);padding:12px 14px;margin-top:10px}
 .crack .top{display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap}
 .crack .st{font:600 12px/22px "JetBrains Mono",monospace;padding:0 8px;background:var(--c);color:var(--on-accent);text-transform:uppercase}
@@ -127,6 +134,8 @@ canvas.chart{display:block;width:100%}
 .brief{margin-top:12px}.brief .tools{margin:0}.brief .small{flex:1 1 260px;margin:0}.pick:disabled{opacity:.6;cursor:default}
 .brief summary{cursor:pointer;min-height:var(--control-md);display:flex;align-items:center;color:var(--dim);font:600 13px "JetBrains Mono",monospace}
 .brief textarea{display:block;width:100%;resize:vertical;padding:12px;font:13px/1.55 "JetBrains Mono",monospace;color:var(--ink);background:var(--tile);border:1px solid var(--line-control)}
+.soon{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 20px;margin:0;font-size:15px}.soon dt{font-weight:700}.soon dd{margin:0;color:var(--dim)}
+#copy{font:700 14px/20px "Chakra Petch",sans-serif;color:var(--ink)}
 .held{margin-top:14px}.held summary{cursor:pointer;min-height:var(--control-md);display:flex;align-items:center;gap:8px;color:var(--green);font:600 13px "JetBrains Mono",monospace}
 .held summary::before{content:"▸"}.held[open] summary::before{content:"▾"}
 .q{margin-top:14px}.q .l{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.q .l b{font-size:16px}
@@ -136,6 +145,19 @@ canvas.chart{display:block;width:100%}
 .w{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font:13px "JetBrains Mono",monospace}
 .w span{overflow-wrap:anywhere}.w b{text-align:right;font-weight:600}.w em{font-style:normal;color:var(--dim);display:block;font-size:12px}
 .box h3{font-size:15px;margin:18px 0 4px}
+/* effects: unlocked with the levels, worn by every deck; keep the block the same on each page */
+/* on the root: a filter on the body would unpin everything fixed */
+html:has(body.crt){filter:contrast(1.08) saturate(1.2)}
+body.crt::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:8;border-radius:32px;box-shadow:inset 0 0 140px #000,inset 0 0 0 6px #000;background:radial-gradient(ellipse at center,#0000 62%,#0008 100%)}
+body.fx-scan::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(#0000 0 2px,#0000002e 2px 3px)}
+body.fx-frost .box{box-shadow:inset 0 0 0 1px #cfeaff33,inset 0 0 24px #cfeaff1c}
+body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28px currentColor}
+#fxgrid{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:.04;animation:gridp 6s ease-in-out infinite;
+  background:linear-gradient(var(--accent) 1px,#0000 1px) 0 0/48px 48px,linear-gradient(90deg,var(--accent) 1px,#0000 1px) 0 0/48px 48px}
+@keyframes gridp{50%{opacity:.09}}
+#fxrain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:7;opacity:.09}
+@media (prefers-reduced-motion:reduce){#fxgrid{animation:none}}
+/* end effects */
 </style>
 </head>
 <body>
@@ -146,13 +168,17 @@ canvas.chart{display:block;width:100%}
   </div>
   <div class="me">
     <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
-    <a class="navlink" href="charts.html">Signal deck</a>
-    <a class="navlink" href="city.html">ICE City</a>
-    <a class="navlink" id="mdeck" href="machine.html" hidden>Machine deck</a>
-    <a class="navlink" id="pdeck" href="perimeter.html" hidden>Perimeter deck</a>
-    <a class="navlink" id="labLink" href="lab" hidden>Lab</a>
-    <a class="navlink" href="index.html">Main deck</a>
   </div>
+  <nav class="decks" aria-label="Pages">
+    <a href="index.html">Main<span>deck</span></a>
+    <a href="charts.html">Signal<span>deck</span></a>
+    <a id="cityLink" href="city.html">ICE City</a>
+    <a id="mdeck" href="machine.html" hidden>Machine<span>deck</span></a>
+    <a id="pdeck" href="perimeter.html" hidden>Perimeter<span>deck</span></a>
+    <a id="cdeck" href="cover.html" aria-current="page" hidden>Cover<span>deck</span></a>
+    <a id="labLink" href="lab" hidden>Lab</a>
+    <a id="bdNav" href="braindance" hidden>Braindance</a>
+  </nav>
 </div></header>
 
 <section class="wrap" id="hero">
@@ -163,6 +189,16 @@ canvas.chart{display:block;width:100%}
   </div>
   <p class="note" id="note" style="margin:10px 2px 0">The fake shell only works while attackers believe it is a real server. This page looks for answers that could give it away. If the line above says “Cover holds”, there is nothing to do. The rest of the page is background.</p>
 </section>
+
+<section class="wrap" id="quiet" hidden><div class="box">
+  <div class="sub"><h2>What will show up here</h2><span class="small">The panels appear by themselves after the first visit to the fake shell. Until then there is nothing to do.</span></div>
+  <dl class="soon">
+    <dt>Polygraph</dt><dd>What attackers type after getting in, and when.</dd>
+    <dt>Cracks</dt><dd>Answers a real server would never give, so they can be fixed.</dd>
+    <dt>Interrogation</dt><dd>The checks attackers run to find out if the server is fake.</dd>
+    <dt>Comebacks</dt><dd>Attack programs that returned: a sign they still believe it.</dd>
+  </dl>
+</div></section>
 
 <div id="decks" hidden>
 <section class="wrap"><div class="grid">
@@ -192,7 +228,7 @@ canvas.chart{display:block;width:100%}
 <section class="wrap"><div class="grid">
   <div class="box g7">
     <div class="sub"><h2>Walkouts</h2><span class="small">Visits that ended much earlier than usual for the same program. It can mean the attacker noticed something, or just that the connection dropped.</span></div>
-    <div class="scroll" style="--mw:440px"><svg class="plot" id="walk" role="img"></svg></div>
+    <svg class="plot" id="walk" role="img"></svg>
     <div class="legend"><span><i style="color:var(--accent);background:var(--accent)"></i>as usual</span><span><i style="color:var(--amber);background:var(--amber)"></i>less than half</span></div>
   </div>
   <div class="box g5">
@@ -204,7 +240,7 @@ canvas.chart{display:block;width:100%}
 
 <section class="wrap"><div class="box">
   <div class="sub"><h2>Comebacks</h2><span class="small">Attack programs that came back from different addresses. Coming back is a good sign: they still think the server is real. A yellow edge marks a visit with at least twice as many commands as usual.</span></div>
-  <div class="scroll"><svg class="plot" id="back" role="img"></svg></div>
+  <svg class="plot" id="back" role="img"></svg>
 </div></section>
 </div>
 
@@ -213,9 +249,39 @@ canvas.chart{display:block;width:100%}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+const decks=(own,brain)=>{ // the menu: own pages only for the owner, the last ones only with a brain behind
+  $('mdeck').hidden=$('pdeck').hidden=$('cdeck').hidden=!own;$('labLink').hidden=$('bdNav').hidden=!(own&&brain);$('cityLink').hidden=!brain};
+decks(true,location.protocol!=='file:');
 const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
 // the theme chosen on the main deck (it saves the colour when it applies one)
 try{const c=localStorage.getItem('atlas-ice-accent');if(/^#[0-9a-f]{6}$/i.test(c||''))document.documentElement.style.setProperty('--accent',c)}catch{}
+// effects: the main deck saves which are on, every deck wears them; keep the block the same on each page
+// Digital rain: a faint canvas of falling glyphs, only while the effect is on,
+// the tab visible and motion allowed
+let FXRAIN=null;
+const fxRain=want=>{
+  if(!want||STILL){if(FXRAIN){clearInterval(FXRAIN.t);removeEventListener('resize',FXRAIN.rs);FXRAIN.c.remove();FXRAIN=null}return}
+  if(FXRAIN)return;
+  const c=document.createElement('canvas');c.id='fxrain';c.setAttribute('aria-hidden','true');document.body.append(c);
+  const x=c.getContext('2d');let cols=[];
+  const rs=()=>{c.width=innerWidth;c.height=innerHeight;cols=Array.from({length:Math.ceil(c.width/16)},()=>Math.random()*c.height/16|0)};rs();addEventListener('resize',rs);
+  const t=setInterval(()=>{
+    if(document.hidden)return;
+    x.globalCompositeOperation='destination-out';x.fillStyle='rgba(0,0,0,.14)';x.fillRect(0,0,c.width,c.height);
+    x.globalCompositeOperation='source-over';x.fillStyle=FXRAIN.col;x.font='14px "JetBrains Mono",monospace';
+    cols.forEach((y,i)=>{x.fillText(String.fromCharCode(0x30A0+Math.random()*96|0),i*16,y*16);cols[i]=y*16>c.height&&Math.random()>.97?0:y+1});
+  },66);
+  FXRAIN={c,t,rs,col:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#18f0ff'};
+};
+const fxGrid=want=>{const g=document.getElementById('fxgrid');if(want&&!g){const d=document.createElement('div');d.id='fxgrid';d.setAttribute('aria-hidden','true');document.body.append(d)}else if(!want&&g)g.remove()};
+const wearFx=list=>{
+  document.body.classList.toggle('crt',list.includes('crt'));
+  for(const id of ['scan','frost','bloom'])document.body.classList.toggle('fx-'+id,list.includes(id));
+  fxGrid(list.includes('grid'));fxRain(list.includes('rain'));
+};
+const savedFx=()=>{try{return(localStorage.getItem('atlas-ice-fx')||'').split(',')}catch{return[]}};
+// end effects
+wearFx(savedFx());
 const tok=(n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim());
 const RD=tok('red');
 const num=n=>Number(n||0).toLocaleString('en-GB');
@@ -398,7 +464,7 @@ const drawPoly=()=>{
   say();if(LIT||STILL){if(HEAD===1)drawSpec()}else{LIT=true;sweep(900)}showRead();
 };
 document.fonts.ready.then(()=>{if(S&&S.state!=='quiet'){drawDays();if(HEAD===1)drawSpec()}});
-let RZ=0;addEventListener('resize',()=>{clearTimeout(RZ);RZ=setTimeout(()=>{if(!S||S.state==='quiet')return;HOV=null;drawDays();if(HEAD===1)drawSpec();showRead()},120)});
+let RZ=0;addEventListener('resize',()=>{clearTimeout(RZ);RZ=setTimeout(()=>{if(!S||S.state==='quiet')return;HOV=null;drawDays();if(HEAD===1)drawSpec();showRead();drawWalk();drawBack()},120)});
 
 const crack=k=>{const[t,c]=SHOW[k.state];return`<div class="crack" style="--c:var(--${c})"><div class="top"><span class="st">${t}</span><code>${esc(k.cmd)}</code><span class="seen">${many(k.addr,'address','addresses')}</span></div><dl><dt>We said</dt><dd class="bad">${esc(k.said)}</dd><dt>But</dt><dd class="ok">${esc(k.should)}</dd><dt>Last seen</dt><dd>${date(k.bad)}${k.state==='waiting'?', before the last update. Nobody has asked again.':k.state==='held'?`, answered well on ${date(k.good)}`:''}</dd></dl></div>`};
 const drawCracks=()=>{
@@ -407,35 +473,38 @@ const drawCracks=()=>{
 };
 const PROBE={battery:['Battery of checks','Many answers compared in one go.'],virt:['Virtual machine?','Hardware names, containers, hypervisor.'],echo:['echo Hi | cat -n','Is there a real shell behind the prompt?'],names:['Honeypot names','Looked for Cowrie, Kippo and the like.'],pass:['A random second password','Got in, then tried nonsense: a real server says no.']};
 const drawProbes=()=>put('probes',S.probes.map(p=>{const[t,s]=PROBE[p.id]||[p.id,''];return`<div class="q"><div class="l"><b>${esc(t)}</b><span>${p.addr?many(p.addr,'address','addresses'):'not seen'}</span></div><div class="bar">${p.on?`<i style="--n:${p.on};background:var(--accent)"></i>`:''}${p.end?`<i style="--n:${p.end};background:var(--violet)"></i>`:''}</div><p>${s}${p.addr?` <span>${num(p.on)} went on, ${num(p.end)} ended there</span>`:''}</p></div>`}).join(''));
+// the drawing is as wide as its box, one unit per pixel: on a phone the names go above the row
+const wide=sv=>Math.max(240,Math.round(sv.getBoundingClientRect().width));
 const nameOf=g=>esc(short(g.name||g.open,24));
 const drawWalk=()=>{
   const G=S.programs,sv=$('walk');
   if(!G.length){sv.setAttribute('viewBox','0 0 660 60');put('walk','<text x="0" y="30">No program has come four times yet.</text>');label('walk','No data yet');return}
-  const H=G.length*56+12,X=r=>190+Math.min(r,3)*140;sv.setAttribute('viewBox',`0 0 660 ${H+34}`);
-  let h=[[0,'0'],[.5,'half'],[1,'usual'],[2,'2×'],[3,'3× or more']].map(([r,t])=>`<path d="M${X(r)} 10V${H}" stroke="var(--${r===1?'line-control':'line'})"/><text x="${X(r)}" y="${H+22}" text-anchor="middle">${t}</text>`).join('');
+  const W=wide(sv),sm=W<560,L=sm?8:190,RH=sm?84:56,H=G.length*RH+12,X=r=>L+Math.min(r,3)*(W-L-(sm?8:44))/3;sv.setAttribute('viewBox',`0 0 ${W} ${H+34}`);
+  let h=[[0,'0'],[.5,'half'],[1,'usual'],[2,'2×'],[3,'3× or more']].map(([r,t])=>`<path d="M${X(r)} 10V${H}" stroke="var(--${r===1?'line-control':'line'})"/><text x="${X(r)}" y="${H+22}" text-anchor="${sm&&!r?'start':sm&&r===3?'end':'middle'}">${t}</text>`).join('');
   G.forEach((g,i)=>{
-    const y=40+i*56,seen={};h+=`<text class="v" x="0" y="${y}">${nameOf(g)}<title>${esc(g.open)}</title></text><text x="0" y="${y+16}">usually ${many(Math.round(g.usual),'command')}</text>`;
+    const top=i*RH+(sm?22:40),y=top+(sm?34:0),seen={};h+=`<text class="v" x="0" y="${top}">${nameOf(g)}<title>${esc(g.open)}</title></text><text x="${sm?W:0}" y="${sm?top:y+16}"${sm?' text-anchor="end"':''}>usually ${many(Math.round(g.usual),'command')}</text>`;
     g.visits.forEach(([d,l])=>{const r=l/g.usual,k=Math.round(X(r)/8),c=seen[k]=(seen[k]||0)+1,o=Math.max(-24,Math.min(24,(c%2?-1:1)*Math.floor(c/2)*4.6));
       h+=`<circle cx="${X(r)}" cy="${y+3+o}" r="3.6" stroke="var(--panel)" fill="var(--${r<.5?'amber':'accent'})" fill-opacity=".85"><title>${dayName(S.days[d].day)}: ${many(l,'command')}</title></circle>`});
   });
   put('walk',h);label('walk',G.map(g=>`${g.name||g.open}: ${g.short} of ${g.visits.length} visits cut short`).join('. '));
 };
-const rows=(l,c,note)=>l.map(w=>`<div class="w"><span>${esc(w.name)}${w.leave?'<em>not on Ubuntu either: leave it</em>':note||''}</span><div class="lamps" style="--v:${w.addr/l[0].addr*100}%;--mc:var(--${c})"></div><b>${num(w.addr)}</b></div>`).join('');
+const rows=(l,c,leave)=>{const top=Math.max(...l.map(w=>w.addr));return l.map(w=>`<div class="w"><span>${esc(w.name)}${w.leave?`<em>${leave}</em>`:''}</span><div class="lamps" style="--v:${w.addr/top*100}%;--mc:var(--${c})"></div><b>${num(w.addr)}</b></div>`).join('')};
 const drawWish=()=>{
-  put('wish',S.wish.length?rows(S.wish,'pink'):nothing('Everything they asked for was there.'));
-  put('web',S.web.length?`<h3>On the web, this week</h3>${rows(S.web,'yellow')}<p class="small" style="margin:8px 0 0">Paths no trap answers yet, by number of requests.</p>`:'');
+  put('wish',S.wish.length?rows(S.wish,'pink','not on Ubuntu either: leave it'):nothing('Everything they asked for was there.'));
+  put('web',S.web.length?`<h3>On the web, this week</h3>${rows(S.web,'yellow','every website gets these: leave it')}<p class="small" style="margin:8px 0 0">Paths no trap answers yet, by number of requests.</p>`:'');
 };
 const drawBack=()=>{
   const G=S.programs,D=S.days,sv=$('back');
   if(!G.length){sv.setAttribute('viewBox','0 0 1160 50');put('back','<text x="0" y="28">No program has come back often enough yet.</text>');label('back','No data yet');return}
-  const w=920/D.length,X=i=>240+i*w;sv.setAttribute('viewBox',`0 0 1160 ${G.length*48+26}`);
-  let h=D.map((d,i)=>`<text x="${X(i)+w/2-4}" y="14" text-anchor="middle">${dayName(d.day)}</text>`).join('');
-  G.forEach((g,r)=>{const y=26+r*48;h+=`<text class="v" x="0" y="${y+17}">${nameOf(g)}<title>${esc(g.open)}</title></text><text x="0" y="${y+33}">${many(g.addr,'address','addresses')}</text>`;
+  const W=wide(sv),sm=W<700,L=sm?0:W<1000?200:240,gap=sm?3:8,w=(W-L+gap)/D.length,X=i=>L+i*w,RH=sm?66:48,every=Math.ceil(52/w);sv.setAttribute('viewBox',`0 0 ${W} ${G.length*RH+26}`);
+  const last=D.length-1; // today always has its date
+  let h=D.map((d,i)=>(last-i)%every?'':`<text x="${i===last?X(i)+w-gap:X(i)+(w-gap)/2}" y="14" text-anchor="${i===last?'end':'middle'}">${dayName(d.day)}</text>`).join('');
+  G.forEach((g,r)=>{const y=26+r*RH+(sm?20:0),ty=sm?y-7:y+17;h+=`<text class="v" x="0" y="${ty}">${nameOf(g)}<title>${esc(g.open)}</title></text><text x="${sm?W:0}" y="${sm?ty:y+33}"${sm?' text-anchor="end"':''}>${many(g.addr,'address','addresses')}</text>`;
     D.forEach((_,i)=>{const v=g.visits.filter(z=>z[0]===i),big=v.some(z=>z[1]>=g.usual*2);
-      h+=`<rect x="${X(i)}" y="${y}" width="${w-8}" height="38" fill="${v.length?`color-mix(in srgb,var(--accent) ${Math.min(70,14+v.length*7)}%,var(--tile))`:'var(--tile)'}" stroke="var(--${big?'yellow':'line'})" stroke-width="${big?2:1}"/>${v.length?`<text class="v" x="${X(i)+w/2-4}" y="${y+24}" text-anchor="middle">${v.length}</text>`:''}`})});
+      h+=`<rect x="${X(i)}" y="${y}" width="${w-gap}" height="38" fill="${v.length?`color-mix(in srgb,var(--accent) ${Math.min(70,14+v.length*7)}%,var(--tile))`:'var(--tile)'}" stroke="var(--${big?'yellow':'line'})" stroke-width="${big?2:1}"/>${v.length?`<text class="v" x="${X(i)+(w-gap)/2}" y="${y+24}" text-anchor="middle">${v.length}</text>`:''}`})});
   put('back',h);label('back',G.map(g=>`${g.name||g.open}: ${many(g.visits.length,'visit')} from ${many(g.addr,'address','addresses')}`).join('. '));
 };
-const redraw=()=>{drawSys();const on=S.state!=='quiet';$('decks').hidden=!on;if(!on)return;drawPoly();drawCracks();drawProbes();drawWalk();drawWish();drawBack()};
+const redraw=()=>{drawSys();const on=S.state!=='quiet';$('decks').hidden=!on;$('quiet').hidden=on;if(!on)return;drawPoly();drawCracks();drawProbes();drawWalk();drawWish();drawBack()};
 
 /* ---------- the briefing ---------- */
 $('copy').addEventListener('click',async()=>{
@@ -455,7 +524,7 @@ $('copy').addEventListener('click',async()=>{
 });
 
 /* ---------- live ---------- */
-const link=(ok,t)=>{$('stat').textContent=t;$('dot').style.cssText=ok?'':`background:${RD};box-shadow:0 0 10px ${RD}`};
+const link=(ok,t)=>{$('stat').textContent=t;$('dot').className=DEMO?'dot':ok?'dot on':'dot lost'};
 const got=s=>{S=s;redraw()};
 let DEMO=false,LAST=0;
 const poll=async()=>{
@@ -464,10 +533,10 @@ const poll=async()=>{
     const r=await fetch('api/cover',{cache:'no-store'});
     if(r.status===404&&!S)throw 'demo';
     if(!r.ok)throw 'down';
-    const s=await r.json();LAST=Date.now();link(true,'LIVE');$('labLink').hidden=$('mdeck').hidden=$('pdeck').hidden=false;$('brief').hidden=s.state==='quiet';got(s);
+    const s=await r.json();LAST=Date.now();link(true,'LIVE');decks(true,true);$('brief').hidden=s.state==='quiet';got(s);
   }catch(e){
     // a monitor must never show made-up or old numbers as if they were live
-    if(e==='demo'||location.protocol==='file:'){DEMO=true;link(true,'Demo mode · no node connected');$('note').textContent='Simulated data generated in the page: install ATLAS//ICE on your server to see how the real cover holds.';$('credit').hidden=false;got(demo())}
+    if(e==='demo'||location.protocol==='file:'){DEMO=true;decks(true,false);link(true,'Demo mode · no node connected');$('note').textContent='Simulated data generated in the page: install ATLAS//ICE on your server to see how the real cover holds.';$('credit').hidden=false;got(demo())}
     else{link(false,LAST?`Signal lost · last reading ${span((Date.now()-LAST)/1000)} ago`:'No answer from the node · retrying');
       $('sys').style.setProperty('--c',RD);$('sysT').textContent=LAST?'Signal lost: these numbers are old':'No answer from the node'}
   }

@@ -1,0 +1,5437 @@
+diff --git a/internal/protocols/strategies/SSH/accounts.go b/internal/protocols/strategies/SSH/accounts.go
+index 5b74570..67ca641 100644
+--- a/internal/protocols/strategies/SSH/accounts.go
++++ b/internal/protocols/strategies/SSH/accounts.go
+@@ -618,7 +618,9 @@ func (fs *fakeFS) lsattrCmd(args []string) (string, bool, string, bool) {
+ 		rp := fs.resolve(p)
+ 		e := fs.ents[rp]
+ 		if e == nil {
+-			out = append(out, "lsattr: "+p+": No such file or directory")
++			if s := fs.complain("lsattr: No such file or directory while trying to stat " + p + "\n"); s != "" {
++				out = append(out, strings.TrimSuffix(s, "\n"))
++			}
+ 			continue
+ 		}
+ 		if e.dir && !dirSelf {
+diff --git a/internal/protocols/strategies/SSH/awk.go b/internal/protocols/strategies/SSH/awk.go
+new file mode 100644
+index 0000000..b7e2cac
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/awk.go
+@@ -0,0 +1,1630 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++//
++// A small awk. Bots read almost every answer through it (`df -h | awk 'FNR == 2
++// {print $2}'`), so a program is parsed and run like mawk does, not matched against
++// known shapes. What it does not do (pipes, files, system(), functions) is refused
++// before anything is printed, and goes to the answer table or the model as before.
++//
++// The program is an attacker's text: steps, time, memory and nesting all have a limit.
++package SSH
++
++import (
++	"errors"
++	"math"
++	"math/rand"
++	"regexp"
++	"sort"
++	"strconv"
++	"strings"
++	"time"
++	"unicode/utf8"
++)
++
++const (
++	awkSteps  = 2_000_000
++	awkBytes  = 32 << 20 // text made while it runs
++	awkOut    = 4 << 20
++	awkDepth  = 200 // brackets inside brackets
++	awkFields = 20000
++	awkTime   = 1500 * time.Millisecond
++)
++
++var errAwk = errors.New("awk: not ours")
++
++// ---------------- words ----------------
++
++type awkTok struct {
++	kind byte // 'n' number, 's' string, 'r' regex, 'w' word, 'f' a word right before (, 'o' operator, '\n', 0 end
++	s    string
++	n    float64
++}
++
++var awkOps = []string{"&&", "||", "==", "!=", "<=", ">=", "++", "--", "+=", "-=", "*=", "/=", "%=", "^=", "!~", ">>", "**"}
++
++func awkLex(p string) ([]awkTok, bool) {
++	var out []awkTok
++	// a / starts a regex unless it follows a value
++	value := func() bool {
++		if len(out) == 0 {
++			return false
++		}
++		switch t := out[len(out)-1]; t.kind {
++		case 'n', 's':
++			return true
++		case 'w':
++			return !awkWords[t.s]
++		case 'o':
++			return t.s == ")" || t.s == "]" || t.s == "$" || t.s == "++" || t.s == "--"
++		}
++		return false
++	}
++next:
++	for i := 0; i < len(p); {
++		c := p[i]
++		switch {
++		case c == ' ' || c == '\t' || c == '\r':
++			i++
++		case c == '\\' && i+1 < len(p) && p[i+1] == '\n':
++			i += 2
++		case c == '#':
++			for i < len(p) && p[i] != '\n' {
++				i++
++			}
++		case c == '\n':
++			out = append(out, awkTok{kind: '\n'})
++			i++
++		case c == '"':
++			j := i + 1
++			for j < len(p) && p[j] != '"' {
++				if p[j] == '\\' {
++					j++
++				}
++				j++
++			}
++			if j >= len(p) {
++				return nil, false
++			}
++			out = append(out, awkTok{kind: 's', s: awkUnescape(p[i+1 : j])})
++			i = j + 1
++		case c == '/' && !value():
++			var re strings.Builder
++			j, class := i+1, false
++			for ; j < len(p) && (p[j] != '/' || class); j++ {
++				if p[j] == '\n' {
++					return nil, false
++				}
++				if p[j] == '\\' && j+1 < len(p) {
++					if j++; p[j] != '/' && p[j] != '"' {
++						re.WriteByte('\\')
++					}
++					re.WriteByte(p[j])
++					continue
++				}
++				if p[j] == '[' && !class {
++					class = strings.IndexByte(p[j:], ']') > 0
++				} else if p[j] == ']' {
++					class = false
++				}
++				re.WriteByte(p[j])
++			}
++			if j >= len(p) {
++				return nil, false
++			}
++			out = append(out, awkTok{kind: 'r', s: re.String()})
++			i = j + 1
++		case c >= '0' && c <= '9' || c == '.' && i+1 < len(p) && p[i+1] >= '0' && p[i+1] <= '9':
++			n := awkNumLen(p[i:])
++			v, _ := strconv.ParseFloat(p[i:i+n], 64)
++			out = append(out, awkTok{kind: 'n', n: v})
++			i += n
++		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
++			j := i
++			for j < len(p) && (p[j] == '_' || p[j] >= 'a' && p[j] <= 'z' || p[j] >= 'A' && p[j] <= 'Z' || p[j] >= '0' && p[j] <= '9') {
++				j++
++			}
++			t := awkTok{kind: 'w', s: p[i:j]}
++			if j < len(p) && p[j] == '(' && !awkWords[t.s] {
++				t.kind = 'f'
++			}
++			out = append(out, t)
++			i = j
++		default:
++			for _, op := range awkOps {
++				if strings.HasPrefix(p[i:], op) {
++					i += len(op)
++					if op == "**" {
++						op = "^"
++					}
++					out = append(out, awkTok{kind: 'o', s: op})
++					continue next
++				}
++			}
++			if strings.IndexByte("{}()[];,+-*/%^!<>=~?:$|", c) < 0 {
++				return nil, false
++			}
++			out = append(out, awkTok{kind: 'o', s: string(c)})
++			i++
++		}
++	}
++	return append(out, awkTok{}), true
++}
++
++var awkWords = map[string]bool{"BEGIN": true, "END": true, "if": true, "else": true, "for": true, "while": true, "do": true, "in": true,
++	"print": true, "printf": true, "next": true, "exit": true, "delete": true, "break": true, "continue": true,
++	"function": true, "func": true, "getline": true, "return": true, "nextfile": true}
++
++// awkNumLen is how much of s reads as a decimal number.
++func awkNumLen(s string) int {
++	i, digits := 0, 0
++	if i < len(s) && (s[i] == '+' || s[i] == '-') {
++		i++
++	}
++	for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
++		digits++
++	}
++	if i < len(s) && s[i] == '.' {
++		for i++; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
++			digits++
++		}
++	}
++	if digits == 0 {
++		return 0
++	}
++	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
++		j := i + 1
++		if j < len(s) && (s[j] == '+' || s[j] == '-') {
++			j++
++		}
++		if k := j; k < len(s) && s[k] >= '0' && s[k] <= '9' {
++			for k < len(s) && s[k] >= '0' && s[k] <= '9' {
++				k++
++			}
++			i = k
++		}
++	}
++	return i
++}
++
++func awkUnescape(s string) string {
++	if !strings.Contains(s, `\`) {
++		return s
++	}
++	var b strings.Builder
++	for i := 0; i < len(s); i++ {
++		if s[i] != '\\' || i+1 >= len(s) {
++			b.WriteByte(s[i])
++			continue
++		}
++		i++
++		if k := strings.IndexByte(`ntr\"/abfv`, s[i]); k >= 0 {
++			b.WriteByte("\n\t\r\\\"/\a\b\f\v"[k])
++			continue
++		}
++		if s[i] >= '0' && s[i] <= '7' {
++			v, j := 0, i
++			for ; j < len(s) && j < i+3 && s[j] >= '0' && s[j] <= '7'; j++ {
++				v = v*8 + int(s[j]-'0')
++			}
++			b.WriteByte(byte(v))
++			i = j - 1
++			continue
++		}
++		b.WriteByte('\\')
++		b.WriteByte(s[i])
++	}
++	return b.String()
++}
++
++// ---------------- the program ----------------
++
++// awkNode is an expression or a statement; op says which.
++type awkNode struct {
++	op      string
++	s       string
++	n       float64
++	re      *regexp.Regexp
++	a, b, c *awkNode
++	list    []*awkNode
++}
++
++type awkPair struct {
++	when     string // "", BEGIN, END
++	from, to *awkNode
++	do       *awkNode // nil: print
++	on       bool     // inside from,to
++}
++
++type awkParser struct {
++	t     []awkTok
++	i     int
++	deep  int
++	noGT  bool // print a > file
++	pairs []*awkPair
++}
++
++func (p *awkParser) fail() { panic(errAwk) }
++
++func (p *awkParser) is(s string) bool { return p.t[p.i].kind == 'o' && p.t[p.i].s == s }
++func (p *awkParser) word(s string) bool {
++	return p.t[p.i].kind == 'w' && p.t[p.i].s == s
++}
++
++func (p *awkParser) eat(s string) bool {
++	if p.is(s) || p.word(s) {
++		p.i++
++		return true
++	}
++	return false
++}
++
++func (p *awkParser) want(s string) {
++	if !p.eat(s) {
++		p.fail()
++	}
++}
++
++func (p *awkParser) lines() {
++	for p.t[p.i].kind == '\n' {
++		p.i++
++	}
++}
++
++func (p *awkParser) down() func() {
++	if p.deep++; p.deep > awkDepth {
++		p.fail()
++	}
++	return func() { p.deep-- }
++}
++
++func parseAwk(prog string) (pairs []*awkPair, ok bool) {
++	toks, ok := awkLex(prog)
++	if !ok {
++		return nil, false
++	}
++	p := &awkParser{t: toks}
++	defer func() {
++		if r := recover(); r != nil {
++			if r != any(errAwk) {
++				panic(r)
++			}
++			pairs, ok = nil, false
++		}
++	}()
++	for {
++		for p.t[p.i].kind == '\n' || p.is(";") {
++			p.i++
++		}
++		if p.t[p.i].kind == 0 {
++			return p.pairs, len(p.pairs) > 0
++		}
++		r := &awkPair{}
++		switch {
++		case p.eat("BEGIN"):
++			r.when = "BEGIN"
++		case p.eat("END"):
++			r.when = "END"
++		case !p.is("{"):
++			r.from = p.expr()
++			if p.eat(",") {
++				p.lines()
++				r.to = p.expr()
++			}
++		}
++		if p.is("{") {
++			r.do = p.block()
++		} else if r.when != "" {
++			p.fail()
++		}
++		p.pairs = append(p.pairs, r)
++	}
++}
++
++func (p *awkParser) block() *awkNode {
++	defer p.down()()
++	p.want("{")
++	n := &awkNode{op: "block"}
++	for {
++		for p.t[p.i].kind == '\n' || p.is(";") {
++			p.i++
++		}
++		if p.eat("}") {
++			return n
++		}
++		n.list = append(n.list, p.stmt())
++	}
++}
++
++// end closes a simple statement.
++func (p *awkParser) end() {
++	if p.is("}") {
++		return
++	}
++	if p.t[p.i].kind != '\n' && !p.is(";") {
++		p.fail()
++	}
++	p.i++
++}
++
++func (p *awkParser) body() *awkNode {
++	p.lines()
++	if p.eat(";") {
++		return &awkNode{op: "block"}
++	}
++	return p.stmt()
++}
++
++func (p *awkParser) stmt() *awkNode {
++	defer p.down()()
++	n := &awkNode{}
++	switch t := p.t[p.i]; {
++	case p.is("{"):
++		return p.block()
++	case t.kind != 'w' || !awkWords[t.s]:
++		n = p.simple()
++	default:
++		p.i++
++		switch n.op = t.s; t.s {
++		case "if":
++			p.want("(")
++			n.a = p.expr()
++			p.want(")")
++			n.b = p.body()
++			at := p.i
++			for p.t[p.i].kind == '\n' || p.is(";") {
++				p.i++
++			}
++			if p.eat("else") {
++				n.c = p.body()
++			} else {
++				p.i = at
++			}
++			return n
++		case "while":
++			p.want("(")
++			n.a = p.expr()
++			p.want(")")
++			n.b = p.body()
++			return n
++		case "do":
++			n.b = p.body()
++			for p.t[p.i].kind == '\n' || p.is(";") {
++				p.i++
++			}
++			p.want("while")
++			p.want("(")
++			n.a = p.expr()
++			p.want(")")
++		case "for":
++			p.want("(")
++			if x := p.t[p.i]; x.kind == 'w' && p.t[p.i+1].kind == 'w' && p.t[p.i+1].s == "in" && p.t[p.i+2].kind == 'w' && p.t[p.i+3].s == ")" {
++				n.op, n.s, n.list = "forin", x.s, []*awkNode{{s: p.t[p.i+2].s}}
++				p.i += 4
++				n.b = p.body()
++				return n
++			}
++			n.list = make([]*awkNode, 2)
++			if !p.is(";") {
++				n.list[0] = p.simple()
++			}
++			p.want(";")
++			p.lines()
++			if !p.is(";") {
++				n.a = p.expr()
++			}
++			p.want(";")
++			p.lines()
++			if !p.is(")") {
++				n.list[1] = p.simple()
++			}
++			p.want(")")
++			n.b = p.body()
++			return n
++		case "print", "printf":
++			p.noGT = true
++			if !p.is(";") && !p.is("}") && p.t[p.i].kind != '\n' && !p.is(">") && !p.is("|") {
++				n.list = p.args()
++			}
++			p.noGT = false
++			if t.s == "printf" && len(n.list) == 0 {
++				p.fail()
++			}
++		case "exit":
++			if !p.is(";") && !p.is("}") && p.t[p.i].kind != '\n' {
++				n.a = p.expr()
++			}
++		case "delete":
++			if p.t[p.i].kind != 'w' {
++				p.fail()
++			}
++			n.s = p.t[p.i].s
++			p.i++
++			if p.eat("[") {
++				n.a = p.index()
++			}
++		case "next", "break", "continue":
++		default: // getline, function, return
++			p.fail()
++		}
++	}
++	p.end()
++	return n
++}
++
++func (p *awkParser) simple() *awkNode { return &awkNode{op: "expr", a: p.expr()} }
++
++// args are the values of a print: `a, b` or `(a, b)`.
++func (p *awkParser) args() []*awkNode {
++	if p.is("(") { // the brackets may hold the whole list
++		at, deep := p.i, p.deep
++		p.i++
++		gt := p.noGT
++		p.noGT = false
++		l := p.exprs()
++		p.noGT = gt
++		if p.eat(")") && (p.is(";") || p.is("}") || p.is(">") || p.is("|") || p.t[p.i].kind == '\n') {
++			return l
++		}
++		p.i, p.deep = at, deep
++	}
++	return p.exprs()
++}
++
++func (p *awkParser) exprs() []*awkNode {
++	l := []*awkNode{p.expr()}
++	for p.eat(",") {
++		p.lines()
++		l = append(l, p.expr())
++	}
++	return l
++}
++
++func (p *awkParser) index() *awkNode {
++	n := &awkNode{op: "index", list: p.exprs()}
++	p.want("]")
++	return n
++}
++
++func awkLeft(n *awkNode) bool { return n.op == "var" || n.op == "$" || n.op == "[]" }
++
++func (p *awkParser) expr() *awkNode {
++	defer p.down()()
++	n := p.or()
++	if p.eat("?") {
++		p.lines()
++		b := p.expr()
++		p.lines()
++		p.want(":")
++		p.lines()
++		return &awkNode{op: "?", a: n, b: b, c: p.expr()}
++	}
++	if t := p.t[p.i]; t.kind == 'o' && awkLeft(n) {
++		switch t.s {
++		case "=", "+=", "-=", "*=", "/=", "%=", "^=":
++			p.i++
++			p.lines()
++			return &awkNode{op: "=", s: strings.TrimSuffix(t.s, "="), a: n, b: p.expr()}
++		}
++	}
++	return n
++}
++
++func (p *awkParser) or() *awkNode {
++	n := p.and()
++	for p.eat("||") {
++		p.lines()
++		n = &awkNode{op: "||", a: n, b: p.and()}
++	}
++	return n
++}
++
++func (p *awkParser) and() *awkNode {
++	n := p.in()
++	for p.eat("&&") {
++		p.lines()
++		n = &awkNode{op: "&&", a: n, b: p.in()}
++	}
++	return n
++}
++
++func (p *awkParser) in() *awkNode {
++	n := p.match()
++	for p.word("in") && p.t[p.i+1].kind == 'w' {
++		n = &awkNode{op: "in", a: n, s: p.t[p.i+1].s}
++		p.i += 2
++	}
++	return n
++}
++
++func (p *awkParser) match() *awkNode {
++	n := p.compare()
++	for p.is("~") || p.is("!~") {
++		op := p.t[p.i].s
++		p.i++
++		n = &awkNode{op: op, a: n, b: p.compare()}
++	}
++	return n
++}
++
++func (p *awkParser) compare() *awkNode {
++	n := p.concat()
++	switch t := p.t[p.i]; {
++	case t.kind != 'o':
++	case t.s == "<" || t.s == "<=" || t.s == "==" || t.s == "!=" || t.s == ">=" || t.s == ">" && !p.noGT:
++		p.i++
++		return &awkNode{op: "cmp", s: t.s, a: n, b: p.concat()}
++	}
++	return n
++}
++
++func (p *awkParser) concat() *awkNode {
++	n := p.sum()
++	for {
++		t := p.t[p.i]
++		if !(t.kind == 'n' || t.kind == 's' || t.kind == 'r' || t.kind == 'f' || t.kind == 'w' && !awkWords[t.s] ||
++			t.kind == 'o' && (t.s == "$" || t.s == "(" || t.s == "!" || t.s == "-" || t.s == "+" || t.s == "++" || t.s == "--")) {
++			return n
++		}
++		n = &awkNode{op: "cat", a: n, b: p.sum()}
++	}
++}
++
++func (p *awkParser) sum() *awkNode {
++	n := p.product()
++	for p.is("+") || p.is("-") {
++		op := p.t[p.i].s
++		p.i++
++		n = &awkNode{op: "+", s: op, a: n, b: p.product()}
++	}
++	return n
++}
++
++func (p *awkParser) product() *awkNode {
++	n := p.unary()
++	for p.is("*") || p.is("/") || p.is("%") {
++		op := p.t[p.i].s
++		p.i++
++		n = &awkNode{op: "+", s: op, a: n, b: p.unary()}
++	}
++	return n
++}
++
++func (p *awkParser) unary() *awkNode {
++	defer p.down()()
++	for _, op := range []string{"!", "-", "+"} {
++		if p.eat(op) {
++			return &awkNode{op: "un", s: op, a: p.unary()}
++		}
++	}
++	n := p.step()
++	if p.eat("^") {
++		return &awkNode{op: "+", s: "^", a: n, b: p.unary()}
++	}
++	return n
++}
++
++// step is ++x, x++ and what they work on.
++func (p *awkParser) step() *awkNode {
++	for _, op := range []string{"++", "--"} {
++		if p.eat(op) {
++			n := p.value()
++			if !awkLeft(n) {
++				p.fail()
++			}
++			return &awkNode{op: "pre", s: op[:1], a: n}
++		}
++	}
++	n := p.value()
++	if awkLeft(n) && (p.is("++") || p.is("--")) {
++		n = &awkNode{op: "post", s: p.t[p.i].s[:1], a: n}
++		p.i++
++	}
++	return n
++}
++
++// awkCalls: the functions, with the least and the most values they take.
++var awkCalls = map[string][2]int{"length": {0, 1}, "substr": {2, 3}, "index": {2, 2}, "split": {2, 3}, "sub": {2, 3}, "gsub": {2, 3},
++	"match": {2, 2}, "sprintf": {1, 99}, "tolower": {1, 1}, "toupper": {1, 1}, "int": {1, 1}, "sqrt": {1, 1}, "exp": {1, 1}, "log": {1, 1},
++	"sin": {1, 1}, "cos": {1, 1}, "atan2": {2, 2}, "rand": {0, 0}, "srand": {0, 1}, "systime": {0, 0}, "strftime": {0, 3}}
++
++func (p *awkParser) value() *awkNode {
++	defer p.down()()
++	t := p.t[p.i]
++	p.i++
++	switch t.kind {
++	case 'n':
++		return &awkNode{op: "num", n: t.n}
++	case 's':
++		return &awkNode{op: "str", s: t.s}
++	case 'r':
++		re, err := regexp.Compile(t.s)
++		if err != nil {
++			p.fail()
++		}
++		return &awkNode{op: "re", s: t.s, re: re}
++	case 'w':
++		switch {
++		case t.s == "length":
++			return &awkNode{op: "call", s: "length"}
++		case awkWords[t.s] || t.s == "ENVIRON" || t.s == "ARGV" || t.s == "PROCINFO":
++			p.fail()
++		}
++		if p.eat("[") {
++			return &awkNode{op: "[]", s: t.s, a: p.index()}
++		}
++		return &awkNode{op: "var", s: t.s}
++	case 'f':
++		most, ok := awkCalls[t.s]
++		if !ok { // system(), close(), and `x (y)` written x(y)
++			p.fail()
++		}
++		p.want("(")
++		n := &awkNode{op: "call", s: t.s}
++		gt := p.noGT
++		p.noGT = false
++		if !p.is(")") {
++			n.list = p.exprs()
++		}
++		p.noGT = gt
++		p.want(")")
++		if len(n.list) < most[0] || len(n.list) > most[1] {
++			p.fail()
++		}
++		if t.s == "split" && n.list[1].op != "var" || (t.s == "sub" || t.s == "gsub") && len(n.list) == 3 && !awkLeft(n.list[2]) {
++			p.fail()
++		}
++		return n
++	case 'o':
++		switch t.s {
++		case "$":
++			if p.is("++") || p.is("--") {
++				return &awkNode{op: "$", a: p.step()}
++			}
++			if p.eat("-") {
++				return &awkNode{op: "$", a: &awkNode{op: "un", s: "-", a: p.value()}}
++			}
++			return &awkNode{op: "$", a: p.value()}
++		case "(":
++			gt := p.noGT
++			p.noGT = false
++			l := p.exprs()
++			p.noGT = gt
++			p.want(")")
++			if len(l) > 1 { // (i, j) in a
++				if !p.word("in") {
++					p.fail()
++				}
++				return &awkNode{op: "index", list: l}
++			}
++			return &awkNode{op: "()", a: l[0]}
++		}
++	}
++	p.fail()
++	return nil
++}
++
++// ---------------- values ----------------
++
++type awkVal struct {
++	s    string
++	n    float64
++	kind byte // 'n' number, 's' string, 'i' text from the input, 0 never set
++}
++
++func awkN(n float64) awkVal { return awkVal{n: n, kind: 'n'} }
++func awkS(s string) awkVal  { return awkVal{s: s, kind: 's'} }
++func awkB(b bool) awkVal {
++	if b {
++		return awkN(1)
++	}
++	return awkN(0)
++}
++
++func (v awkVal) num() float64 {
++	if v.kind == 'n' || v.kind == 0 {
++		return v.n
++	}
++	s := strings.TrimLeft(v.s, " \t\n")
++	n, _ := strconv.ParseFloat(strings.TrimPrefix(s[:awkNumLen(s)], "+"), 64)
++	return n
++}
++
++func awkFmtNum(n float64) string {
++	switch {
++	case math.IsNaN(n):
++		return "-nan"
++	case math.IsInf(n, 1):
++		return "inf"
++	case math.IsInf(n, -1):
++		return "-inf"
++	case n == math.Trunc(n) && math.Abs(n) < 1e16:
++		return strconv.FormatInt(int64(n), 10)
++	}
++	return cFloat('g', n, 6)
++}
++
++func (v awkVal) str() string {
++	if v.kind == 'n' {
++		return awkFmtNum(v.n)
++	}
++	return v.s
++}
++
++// number: does it compare as one? Text from the input does when it looks like one.
++func (v awkVal) number() bool {
++	switch v.kind {
++	case 's':
++		return false
++	case 'i':
++		s := strings.TrimSpace(v.s)
++		return s != "" && awkNumLen(s) == len(s)
++	}
++	return true
++}
++
++func (v awkVal) truth() bool {
++	if v.number() {
++		return v.num() != 0
++	}
++	return v.str() != ""
++}
++
++// ---------------- running it ----------------
++
++type awkRun struct {
++	out    strings.Builder
++	vars   map[string]awkVal
++	arrs   map[string]map[string]awkVal
++	line   string
++	fields []string
++	split  bool // fields are of this line
++	stale  bool // the line has to be joined again
++	ctl    byte // 'n' next, 'x' exit, 'b' break, 'c' continue
++	code   int
++	steps  int
++	bytes  int
++	until  time.Time
++	res    map[string]*regexp.Regexp
++	rnd    *rand.Rand
++}
++
++type awkStop struct{} // a limit was met
++
++func (m *awkRun) tick() {
++	if m.steps++; m.steps > awkSteps || m.steps&1023 == 0 && time.Now().After(m.until) {
++		panic(awkStop{})
++	}
++}
++
++func (m *awkRun) spend(n int) {
++	if m.bytes += n; m.bytes > awkBytes {
++		panic(awkStop{})
++	}
++}
++
++func (m *awkRun) write(s string) {
++	if m.out.Len()+len(s) > awkOut {
++		panic(awkStop{})
++	}
++	m.out.WriteString(s)
++}
++
++func (m *awkRun) regex(s string) *regexp.Regexp {
++	if re := m.res[s]; re != nil {
++		return re
++	}
++	re, err := regexp.Compile(s)
++	if err != nil || len(m.res) > 500 {
++		panic(errAwk)
++	}
++	m.res[s] = re
++	return re
++}
++
++// pattern is the regex an operand of ~ or a function stands for.
++func (m *awkRun) pattern(n *awkNode) *regexp.Regexp {
++	if n.op == "re" {
++		return n.re
++	}
++	return m.regex(m.eval(n).str())
++}
++
++// cut splits s by a field separator.
++func (m *awkRun) cut(s, sep string) []string {
++	m.spend(len(s) + 16)
++	switch {
++	case s == "":
++		return nil
++	case sep == " ":
++		return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' })
++	case sep == "":
++		return strings.Split(s, "")
++	case utf8.RuneCountInString(sep) == 1:
++		return strings.Split(s, sep)
++	}
++	var out []string
++	last := 0
++	for _, at := range m.regex(sep).FindAllStringIndex(s, -1) {
++		if at[1] > at[0] {
++			out, last = append(out, s[last:at[0]]), at[1]
++		}
++	}
++	return append(out, s[last:])
++}
++
++func (m *awkRun) setLine(s string) { m.line, m.split, m.stale = s, false, false }
++
++func (m *awkRun) parts() []string {
++	if !m.split {
++		m.fields, m.split = m.cut(m.line, m.vars["FS"].str()), true
++	}
++	return m.fields
++}
++
++func (m *awkRun) whole() string {
++	if m.stale {
++		m.line, m.stale = strings.Join(m.fields, m.vars["OFS"].str()), false
++		m.spend(len(m.line))
++	}
++	return m.line
++}
++
++func (m *awkRun) resize(n int) {
++	if n < 0 || n > awkFields {
++		panic(awkStop{})
++	}
++	f := m.parts()
++	for len(f) < n {
++		f = append(f, "")
++	}
++	m.fields, m.stale = f[:n], true
++}
++
++func (m *awkRun) field(v float64) int {
++	if !(v >= 0 && v <= 1e6) {
++		panic(awkStop{})
++	}
++	return int(v)
++}
++
++func (m *awkRun) get(name string) awkVal {
++	switch name {
++	case "NF":
++		return awkN(float64(len(m.parts())))
++	}
++	return m.vars[name]
++}
++
++func (m *awkRun) set(n *awkNode, v awkVal) {
++	switch n.op {
++	case "var":
++		switch n.s {
++		case "NF":
++			m.resize(m.field(v.num()))
++			return
++		case "RS":
++			if v.str() != "\n" { // lines are cut before it runs
++				panic(errAwk)
++			}
++		case "FS":
++			m.parts() // the line at hand was split with the old one
++		}
++		m.vars[n.s] = v
++	case "[]":
++		m.arr(n.s)[m.eval(n.a).str()] = v
++	case "$":
++		i := m.field(m.eval(n.a).num())
++		if i == 0 {
++			m.setLine(v.str())
++			return
++		}
++		if len(m.parts()) < i {
++			m.resize(i)
++		}
++		m.fields[i-1], m.stale = v.str(), true
++	}
++}
++
++func (m *awkRun) arr(name string) map[string]awkVal {
++	if m.arrs[name] == nil {
++		m.arrs[name] = map[string]awkVal{}
++	}
++	return m.arrs[name]
++}
++
++func awkMath(op string, a, b float64) float64 {
++	switch op {
++	case "+":
++		return a + b
++	case "-":
++		return a - b
++	case "*":
++		return a * b
++	case "/":
++		return a / b
++	case "%":
++		return math.Mod(a, b)
++	}
++	return math.Pow(a, b)
++}
++
++func (m *awkRun) eval(n *awkNode) awkVal {
++	m.tick()
++	switch n.op {
++	case "num":
++		return awkN(n.n)
++	case "str":
++		return awkS(n.s)
++	case "re":
++		m.spend(len(m.whole()) / 8)
++		return awkB(n.re.MatchString(m.whole()))
++	case "()":
++		return m.eval(n.a)
++	case "var":
++		if m.arrs[n.s] != nil {
++			panic(errAwk)
++		}
++		return m.get(n.s)
++	case "index":
++		var keys []string
++		for _, x := range n.list {
++			keys = append(keys, m.eval(x).str())
++		}
++		s := strings.Join(keys, "\x1c")
++		m.spend(len(s))
++		return awkS(s)
++	case "[]":
++		k, a := m.eval(n.a).str(), m.arr(n.s)
++		v, ok := a[k]
++		if !ok {
++			a[k] = awkVal{}
++		}
++		return v
++	case "$":
++		i := m.field(m.eval(n.a).num())
++		if i == 0 {
++			return awkVal{s: m.whole(), kind: 'i'}
++		}
++		if f := m.parts(); i <= len(f) {
++			return awkVal{s: f[i-1], kind: 'i'}
++		}
++		return awkVal{}
++	case "=":
++		v := m.eval(n.b)
++		if n.s != "" {
++			v = awkN(awkMath(n.s, m.eval(n.a).num(), v.num()))
++		}
++		m.set(n.a, v)
++		return v
++	case "pre", "post":
++		old := m.eval(n.a).num()
++		v := awkN(awkMath(n.s, old, 1))
++		m.set(n.a, v)
++		if n.op == "post" {
++			return awkN(old)
++		}
++		return v
++	case "?":
++		if m.eval(n.a).truth() {
++			return m.eval(n.b)
++		}
++		return m.eval(n.c)
++	case "||":
++		return awkB(m.eval(n.a).truth() || m.eval(n.b).truth())
++	case "&&":
++		return awkB(m.eval(n.a).truth() && m.eval(n.b).truth())
++	case "in":
++		_, ok := m.arr(n.s)[m.eval(n.a).str()]
++		return awkB(ok)
++	case "~", "!~":
++		s := m.eval(n.a).str()
++		m.spend(len(s) / 8)
++		return awkB(m.pattern(n.b).MatchString(s) == (n.op == "~"))
++	case "cmp":
++		a, b := m.eval(n.a), m.eval(n.b)
++		c := 0
++		if a.number() && b.number() {
++			x, y := a.num(), b.num()
++			switch {
++			case x < y:
++				c = -1
++			case x > y:
++				c = 1
++			}
++		} else {
++			c = strings.Compare(a.str(), b.str())
++		}
++		switch n.s {
++		case "<":
++			return awkB(c < 0)
++		case "<=":
++			return awkB(c <= 0)
++		case ">":
++			return awkB(c > 0)
++		case ">=":
++			return awkB(c >= 0)
++		case "==":
++			return awkB(c == 0)
++		}
++		return awkB(c != 0)
++	case "cat":
++		a, b := m.eval(n.a).str(), m.eval(n.b).str()
++		m.spend(len(a) + len(b))
++		return awkS(a + b)
++	case "+":
++		a, b := m.eval(n.a).num(), m.eval(n.b).num()
++		return awkN(awkMath(n.s, a, b))
++	case "un":
++		v := m.eval(n.a)
++		switch n.s {
++		case "!":
++			return awkB(!v.truth())
++		case "-":
++			return awkN(-v.num())
++		}
++		return awkN(v.num())
++	case "call":
++		return m.call(n)
++	}
++	panic(errAwk)
++}
++
++func awkInt(f float64) int { // a position in a text
++	switch {
++	case !(f > -1e9): // NaN too
++		return -1e9
++	case f > 1e9:
++		return 1e9
++	}
++	return int(math.RoundToEven(f))
++}
++
++func (m *awkRun) call(n *awkNode) awkVal {
++	arg := func(i int) awkVal {
++		if i < len(n.list) {
++			return m.eval(n.list[i])
++		}
++		return awkVal{}
++	}
++	switch n.s {
++	case "length":
++		if len(n.list) == 0 {
++			return awkN(float64(utf8.RuneCountInString(m.whole())))
++		}
++		if x := n.list[0]; x.op == "var" && m.arrs[x.s] != nil {
++			return awkN(float64(len(m.arrs[x.s])))
++		}
++		return awkN(float64(utf8.RuneCountInString(arg(0).str())))
++	case "substr":
++		s := []rune(arg(0).str())
++		m.spend(len(s))
++		from := awkInt(arg(1).num())
++		to := len(s) + 1
++		if len(n.list) == 3 {
++			to = min(to, from+max(0, awkInt(arg(2).num())))
++		}
++		if from = max(from, 1); from >= to {
++			return awkS("")
++		}
++		return awkS(string(s[from-1 : to-1]))
++	case "index":
++		s, t := arg(0).str(), arg(1).str()
++		m.spend(len(s) / 8)
++		return awkN(float64(utf8.RuneCountInString(s[:max(0, strings.Index(s, t))]) + map[bool]int{true: 1}[strings.Contains(s, t)]))
++	case "split":
++		s, sep := arg(0).str(), m.vars["FS"].str()
++		if len(n.list) == 3 {
++			if sep = n.list[2].s; n.list[2].op != "re" {
++				sep = arg(2).str()
++			}
++		}
++		a := map[string]awkVal{}
++		l := m.cut(s, sep)
++		for i, f := range l {
++			a[strconv.Itoa(i+1)] = awkVal{s: f, kind: 'i'}
++		}
++		m.spend(32 * len(l))
++		m.arrs[n.list[1].s] = a
++		return awkN(float64(len(l)))
++	case "sub", "gsub":
++		re, repl := m.pattern(n.list[0]), arg(1).str()
++		to := &awkNode{op: "$", a: &awkNode{op: "num"}}
++		if len(n.list) == 3 {
++			to = n.list[2]
++		}
++		s, count := m.eval(to).str(), 1
++		if n.s == "gsub" {
++			count = -1
++		}
++		m.spend(len(s))
++		hits := re.FindAllStringIndex(s, count)
++		if len(hits) == 0 {
++			return awkN(0)
++		}
++		var b strings.Builder
++		last := 0
++		for _, h := range hits {
++			b.WriteString(s[last:h[0]])
++			for i := 0; i < len(repl); i++ {
++				switch {
++				case repl[i] == '\\' && i+1 < len(repl) && (repl[i+1] == '&' || repl[i+1] == '\\'):
++					i++
++					b.WriteByte(repl[i])
++				case repl[i] == '&':
++					m.spend(h[1] - h[0])
++					b.WriteString(s[h[0]:h[1]])
++				default:
++					b.WriteByte(repl[i])
++				}
++			}
++			m.spend(len(repl))
++			last = h[1]
++		}
++		b.WriteString(s[last:])
++		m.set(to, awkS(b.String()))
++		return awkN(float64(len(hits)))
++	case "match":
++		s := arg(0).str()
++		m.spend(len(s))
++		at := m.pattern(n.list[1]).FindStringIndex(s)
++		start, long := 0, -1
++		if at != nil {
++			start, long = utf8.RuneCountInString(s[:at[0]])+1, utf8.RuneCountInString(s[at[0]:at[1]])
++		}
++		m.vars["RSTART"], m.vars["RLENGTH"] = awkN(float64(start)), awkN(float64(long))
++		return awkN(float64(start))
++	case "sprintf":
++		return awkS(m.format(n.list))
++	case "tolower", "toupper":
++		s := arg(0).str()
++		m.spend(len(s))
++		if n.s == "tolower" {
++			return awkS(strings.ToLower(s))
++		}
++		return awkS(strings.ToUpper(s))
++	case "int":
++		return awkN(math.Trunc(arg(0).num()))
++	case "sqrt":
++		return awkN(math.Sqrt(arg(0).num()))
++	case "exp":
++		return awkN(math.Exp(arg(0).num()))
++	case "log":
++		return awkN(math.Log(arg(0).num()))
++	case "sin":
++		return awkN(math.Sin(arg(0).num()))
++	case "cos":
++		return awkN(math.Cos(arg(0).num()))
++	case "atan2":
++		return awkN(math.Atan2(arg(0).num(), arg(1).num()))
++	case "rand":
++		return awkN(m.rnd.Float64())
++	case "srand":
++		if len(n.list) == 1 {
++			m.rnd = rand.New(rand.NewSource(int64(awkInt(arg(0).num()))))
++		}
++		return awkN(0)
++	case "systime":
++		return awkN(float64(time.Now().Unix()))
++	case "strftime":
++		f, t := "%c", time.Now()
++		if len(n.list) > 0 {
++			f = arg(0).str()
++		}
++		if len(n.list) > 1 {
++			t = time.Unix(int64(awkInt(arg(1).num())), 0)
++			if v := arg(1).num(); v > 1e9 && v < 1e11 {
++				t = time.Unix(int64(v), 0)
++			}
++		}
++		if len(n.list) > 2 && arg(2).truth() {
++			t = t.UTC()
++		}
++		return awkS(strftime(f, t))
++	}
++	panic(errAwk)
++}
++
++// cFloat writes n as C's %e, %f and %g do.
++func cFloat(verb byte, n float64, prec int) string {
++	s := strconv.FormatFloat(n, verb|0x20, prec, 64)
++	if verb < 'a' {
++		s = strings.ToUpper(s)
++	}
++	return s
++}
++
++func (m *awkRun) format(list []*awkNode) string {
++	f := m.eval(list[0]).str()
++	var vals []awkVal
++	for _, x := range list[1:] {
++		vals = append(vals, m.eval(x))
++	}
++	take := func() awkVal {
++		if len(vals) == 0 {
++			panic(errAwk) // too few: the awks do not agree
++		}
++		v := vals[0]
++		vals = vals[1:]
++		return v
++	}
++	var b strings.Builder
++	for i := 0; i < len(f); i++ {
++		if f[i] != '%' {
++			b.WriteByte(f[i])
++			continue
++		}
++		j := i + 1
++		for j < len(f) && strings.IndexByte("-+ #0", f[j]) >= 0 {
++			j++
++		}
++		flags := f[i+1 : j]
++		size := func() int {
++			if j < len(f) && f[j] == '*' {
++				j++
++				return awkInt(take().num())
++			}
++			v := 0
++			for ; j < len(f) && f[j] >= '0' && f[j] <= '9'; j++ {
++				v = min(v*10+int(f[j]-'0'), 1<<20)
++			}
++			return v
++		}
++		width, prec := size(), -1
++		if j < len(f) && f[j] == '.' {
++			j++
++			prec = size()
++		}
++		if width > 4096 || prec > 512 {
++			panic(awkStop{})
++		}
++		for j < len(f) && (f[j] == 'l' || f[j] == 'h') {
++			j++
++		}
++		if j >= len(f) {
++			b.WriteString(f[i:])
++			break
++		}
++		if width < 0 {
++			flags, width = flags+"-", -width
++		}
++		s, numeric := "", true
++		switch c := f[j]; c {
++		case '%':
++			b.WriteByte('%')
++			i = j
++			continue
++		case 's':
++			numeric = false
++			if s = take().str(); prec >= 0 {
++				if r := []rune(s); len(r) > prec {
++					s = string(r[:prec])
++				}
++			}
++		case 'c':
++			numeric = false
++			if v := take(); v.kind == 'n' {
++				s = string(rune(awkInt(v.n) & 0xff))
++			} else if r := []rune(v.str()); len(r) > 0 {
++				s = string(r[:1])
++			}
++		case 'd', 'i', 'u', 'x', 'X', 'o':
++			v := math.Trunc(take().num())
++			if !(math.Abs(v) < 9.2e18) {
++				v = math.Copysign(9.2e18, v)
++			}
++			switch k := int64(v); c {
++			case 'x':
++				s = strconv.FormatUint(uint64(k), 16)
++			case 'X':
++				s = strings.ToUpper(strconv.FormatUint(uint64(k), 16))
++			case 'o':
++				s = strconv.FormatUint(uint64(k), 8)
++			default:
++				s = strconv.FormatInt(k, 10)
++			}
++			for sign := strings.HasPrefix(s, "-"); len(strings.TrimPrefix(s, "-")) < prec; {
++				if s = "0" + strings.TrimPrefix(s, "-"); sign {
++					s = "-" + s
++				}
++			}
++			if prec >= 0 {
++				flags = strings.ReplaceAll(flags, "0", "")
++			}
++		case 'f', 'F', 'e', 'E', 'g', 'G':
++			if prec < 0 {
++				prec = 6
++			}
++			if prec == 0 && c|0x20 == 'g' {
++				prec = 1
++			}
++			s = cFloat(c, take().num(), prec)
++		default:
++			b.WriteString(f[i : j+1])
++			i = j
++			continue
++		}
++		if numeric && !strings.HasPrefix(s, "-") {
++			if strings.Contains(flags, "+") {
++				s = "+" + s
++			} else if strings.Contains(flags, " ") {
++				s = " " + s
++			}
++		}
++		if pad := width - utf8.RuneCountInString(s); pad > 0 {
++			switch {
++			case strings.Contains(flags, "-"):
++				s += strings.Repeat(" ", pad)
++			case numeric && strings.Contains(flags, "0"):
++				sign := 0
++				if strings.IndexByte("+- ", s[0]) >= 0 {
++					sign = 1
++				}
++				s = s[:sign] + strings.Repeat("0", pad) + s[sign:]
++			default:
++				s = strings.Repeat(" ", pad) + s
++			}
++		}
++		m.spend(len(s))
++		b.WriteString(s)
++		i = j
++	}
++	return b.String()
++}
++
++func (m *awkRun) exec(n *awkNode) {
++	m.tick()
++	switch n.op {
++	case "block":
++		for _, s := range n.list {
++			if m.exec(s); m.ctl != 0 {
++				return
++			}
++		}
++	case "expr":
++		m.eval(n.a)
++	case "print":
++		if len(n.list) == 0 {
++			m.write(m.whole() + m.vars["ORS"].str())
++			return
++		}
++		var l []string
++		for _, x := range n.list {
++			l = append(l, m.eval(x).str())
++		}
++		m.write(strings.Join(l, m.vars["OFS"].str()) + m.vars["ORS"].str())
++	case "printf":
++		m.write(m.format(n.list))
++	case "if":
++		if m.eval(n.a).truth() {
++			m.exec(n.b)
++		} else if n.c != nil {
++			m.exec(n.c)
++		}
++	case "while", "for", "do":
++		if n.op == "for" && n.list[0] != nil {
++			m.exec(n.list[0])
++		}
++		for first := true; ; first = false {
++			if m.tick(); n.a != nil && !(n.op == "do" && first) && !m.eval(n.a).truth() {
++				return
++			}
++			if m.exec(n.b); m.loopOver() {
++				return
++			}
++			if n.op == "for" && n.list[1] != nil {
++				m.exec(n.list[1])
++			}
++		}
++	case "forin":
++		for _, k := range awkKeys(m.arr(n.list[0].s)) {
++			m.set(&awkNode{op: "var", s: n.s}, awkVal{s: k, kind: 'i'})
++			if m.exec(n.b); m.loopOver() {
++				return
++			}
++		}
++	case "next":
++		m.ctl = 'n'
++	case "break":
++		m.ctl = 'b'
++	case "continue":
++		m.ctl = 'c'
++	case "exit":
++		if n.a != nil {
++			m.code = awkInt(m.eval(n.a).num()) & 0xff
++		}
++		m.ctl = 'x'
++	case "delete":
++		if n.a == nil {
++			m.arrs[n.s] = map[string]awkVal{}
++		} else {
++			delete(m.arr(n.s), m.eval(n.a).str())
++		}
++	default:
++		panic(errAwk)
++	}
++}
++
++// loopOver takes a break or continue; true when the loop ends.
++func (m *awkRun) loopOver() bool {
++	switch m.ctl {
++	case 'b':
++		m.ctl = 0
++		return true
++	case 'c':
++		m.ctl = 0
++	}
++	return m.ctl != 0
++}
++
++// awkKeys lists an array the same way every time.
++func awkKeys(a map[string]awkVal) []string {
++	keys := make([]string, 0, len(a))
++	for k := range a {
++		keys = append(keys, k)
++	}
++	sort.Slice(keys, func(x, y int) bool {
++		i, errI := strconv.Atoi(keys[x])
++		j, errJ := strconv.Atoi(keys[y])
++		switch {
++		case errI == nil && errJ == nil:
++			return i < j
++		case (errI == nil) != (errJ == nil):
++			return errI == nil
++		}
++		return keys[x] < keys[y]
++	})
++	return keys
++}
++
++// filterAwk runs awk on what a pipe brings, or on the files it names.
++func (fs *fakeFS) filterAwk(tk []string, in string) (out string, code int, handled bool) {
++	m := &awkRun{vars: map[string]awkVal{"FS": awkS(" "), "OFS": awkS(" "), "ORS": awkS("\n"), "RS": awkS("\n"), "SUBSEP": awkS("\x1c"),
++		"NR": awkN(0), "FNR": awkN(0), "FILENAME": {}},
++		arrs: map[string]map[string]awkVal{}, res: map[string]*regexp.Regexp{}, rnd: rand.New(rand.NewSource(time.Now().UnixNano()))}
++	rest := tk[1:]
++	for len(rest) > 0 && strings.HasPrefix(rest[0], "-") && rest[0] != "-" {
++		o := rest[0]
++		if rest = rest[1:]; o == "--" {
++			break
++		}
++		if !strings.HasPrefix(o, "-F") && !strings.HasPrefix(o, "-v") {
++			return "", 0, false
++		}
++		v := o[2:]
++		if v == "" {
++			if len(rest) == 0 {
++				return "", 0, false
++			}
++			v, rest = rest[0], rest[1:]
++		}
++		if o[1] == 'F' {
++			m.vars["FS"] = awkS(awkUnescape(v))
++			continue
++		}
++		name, val, ok := strings.Cut(v, "=")
++		if !ok || name == "RS" || name == "NF" {
++			return "", 0, false
++		}
++		m.vars[name] = awkVal{s: awkUnescape(val), kind: 'i'}
++	}
++	if len(rest) == 0 {
++		return "", 0, false
++	}
++	pairs, ok := parseAwk(rest[0])
++	if !ok {
++		return "", 0, false
++	}
++	defer func() {
++		switch r := recover(); r {
++		case nil:
++		case any(awkStop{}):
++			out, code, handled = "", 2, true // killed: nothing got through the pipe
++		case any(errAwk):
++			out, code, handled = "", 0, false
++		default:
++			panic(r)
++		}
++	}()
++	m.until = time.Now().Add(awkTime)
++	run := func(when string) {
++		for _, p := range pairs {
++			if p.when != when || when != "END" && m.ctl != 0 {
++				continue
++			}
++			if when == "" && !m.wants(p) {
++				continue
++			}
++			if p.do == nil {
++				m.write(m.whole() + m.vars["ORS"].str())
++			} else {
++				m.exec(p.do)
++			}
++			if when == "END" && m.ctl == 'x' {
++				return
++			}
++		}
++	}
++	run("BEGIN")
++	reads := false
++	for _, p := range pairs {
++		reads = reads || p.when != "BEGIN"
++	}
++	if files := fs.globProc(rest[1:]); reads && m.ctl != 'x' {
++		nr := 0
++		feed := func(name, text string) {
++			m.vars["FILENAME"] = awkS(name)
++			for i, l := range inLines(text) {
++				nr++
++				m.vars["NR"], m.vars["FNR"] = awkN(float64(nr)), awkN(float64(i+1))
++				m.setLine(l)
++				if run(""); m.ctl == 'x' {
++					return
++				}
++				m.ctl = 0
++			}
++		}
++		named := false
++		for _, f := range files {
++			if k, v, is := strings.Cut(f, "="); is && reAwkName.MatchString(k) { // awk '…' x=1 file
++				m.vars[k] = awkVal{s: awkUnescape(v), kind: 'i'}
++				continue
++			}
++			named = true
++			if f == "-" {
++				feed(f, in)
++				continue
++			}
++			p := fs.resolve(f)
++			e := fs.ents[p]
++			switch {
++			case e == nil && !fs.fsZone(p): // a system file only the table has
++				return "", 0, false
++			case e == nil || fs.denied(p, false):
++				why := "No such file or directory"
++				if e != nil {
++					why = "Permission denied"
++				}
++				fs.side += path0(tk[0]) + ": cannot open " + f + " (" + why + ")\n"
++				m.code = 2
++				continue
++			case !e.dir:
++				feed(f, e.data)
++			}
++			if m.ctl == 'x' {
++				break
++			}
++		}
++		if !named {
++			if in == awkNoInput { // it would wait for the keyboard
++				return "", 0, false
++			}
++			feed("", in)
++		}
++	}
++	m.ctl = 0
++	run("END")
++	return m.out.String(), m.code, true
++}
++
++// awks are the names it goes by.
++var awks = map[string]bool{"awk": true, "gawk": true, "mawk": true, "nawk": true}
++
++// awkNoInput: nothing is piped into it.
++const awkNoInput = "\x00no input"
++
++var reAwkName = regexp.MustCompile(`^[A-Za-z_]\w*$`)
++
++func path0(s string) string { return s[strings.LastIndexByte(s, '/')+1:] }
++
++// wants: is this line for the pair? A from,to pair stays on until to matches.
++func (m *awkRun) wants(p *awkPair) bool {
++	switch {
++	case p.from == nil:
++		return true
++	case p.to == nil:
++		return m.eval(p.from).truth()
++	case !p.on && !m.eval(p.from).truth():
++		return false
++	}
++	p.on = !m.eval(p.to).truth()
++	return true
++}
+diff --git a/internal/protocols/strategies/SSH/bashsays.go b/internal/protocols/strategies/SSH/bashsays.go
+index 19a52dc..3ab4e62 100644
+--- a/internal/protocols/strategies/SSH/bashsays.go
++++ b/internal/protocols/strategies/SSH/bashsays.go
+@@ -300,9 +300,5 @@ func (fs *fakeFS) runs(cmd, what string) bool {
+ }
+ 
+ func (fs *fakeFS) hasPid(n int) bool {
+-	pids := basePids
+-	if fs.nas {
+-		pids = fs.box.pidList()
+-	}
+-	return slices.Contains(pids, n)
++	return slices.Contains(fs.pids(), n)
+ }
+diff --git a/internal/protocols/strategies/SSH/clock.go b/internal/protocols/strategies/SSH/clock.go
+new file mode 100644
+index 0000000..e2aa929
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/clock.go
+@@ -0,0 +1,352 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++//
++// date. A script that asks the time twice must see it pass: every form but the bare
++// `date`, whose line is in the answer table, is worked out here.
++package SSH
++
++import (
++	"fmt"
++	"os"
++	"regexp"
++	"strconv"
++	"strings"
++	"time"
++)
++
++// strftime writes t as C does in an English locale, with GNU's - _ 0 ^ flags and %N.
++func strftime(f string, t time.Time) string {
++	var b strings.Builder
++	for i := 0; i < len(f); i++ {
++		if f[i] != '%' || i+1 >= len(f) {
++			b.WriteByte(f[i])
++			continue
++		}
++		j, pad, upper := i+1, byte(0), false
++		for ; j < len(f) && strings.IndexByte("-_0^#", f[j]) >= 0; j++ {
++			if f[j] == '^' {
++				upper = true
++			} else {
++				pad = f[j]
++			}
++		}
++		width := 0
++		for ; j < len(f) && f[j] >= '0' && f[j] <= '9'; j++ {
++			width = min(width*10+int(f[j]-'0'), 99)
++		}
++		colons := 0
++		for ; j < len(f) && f[j] == ':'; j++ {
++			colons++
++		}
++		if j >= len(f) {
++			b.WriteString(f[i:])
++			break
++		}
++		num := func(n, w int, with byte) string {
++			if width > 0 {
++				w = width
++			}
++			switch pad {
++			case '-':
++				w = 0
++			case '_':
++				with = ' '
++			case '0':
++				with = '0'
++			}
++			s := strconv.Itoa(n)
++			for len(s) < w {
++				s = string(with) + s
++			}
++			return s
++		}
++		h12 := (t.Hour()+11)%12 + 1
++		isoY, isoW := t.ISOWeek()
++		s := ""
++		switch f[j] {
++		case '%':
++			s = "%"
++		case 'n':
++			s = "\n"
++		case 't':
++			s = "\t"
++		case 'Y':
++			s = num(t.Year(), 0, '0')
++		case 'C':
++			s = num(t.Year()/100, 2, '0')
++		case 'y':
++			s = num(t.Year()%100, 2, '0')
++		case 'm':
++			s = num(int(t.Month()), 2, '0')
++		case 'd':
++			s = num(t.Day(), 2, '0')
++		case 'e':
++			s = num(t.Day(), 2, ' ')
++		case 'H':
++			s = num(t.Hour(), 2, '0')
++		case 'k':
++			s = num(t.Hour(), 2, ' ')
++		case 'I':
++			s = num(h12, 2, '0')
++		case 'l':
++			s = num(h12, 2, ' ')
++		case 'M':
++			s = num(t.Minute(), 2, '0')
++		case 'S':
++			s = num(t.Second(), 2, '0')
++		case 'j':
++			s = num(t.YearDay(), 3, '0')
++		case 'u':
++			s = strconv.Itoa((int(t.Weekday())+6)%7 + 1)
++		case 'w':
++			s = strconv.Itoa(int(t.Weekday()))
++		case 'q':
++			s = strconv.Itoa((int(t.Month())-1)/3 + 1)
++		case 'U':
++			s = num((t.YearDay()+6-int(t.Weekday()))/7, 2, '0')
++		case 'W':
++			s = num((t.YearDay()+6-(int(t.Weekday())+6)%7)/7, 2, '0')
++		case 'V':
++			s = num(isoW, 2, '0')
++		case 'G':
++			s = strconv.Itoa(isoY)
++		case 'g':
++			s = num(isoY%100, 2, '0')
++		case 's':
++			s = strconv.FormatInt(t.Unix(), 10)
++		case 'N':
++			s = fmt.Sprintf("%09d", t.Nanosecond())
++			if width > 0 && width < 9 {
++				s = s[:width]
++			}
++		case 'a':
++			s = t.Format("Mon")
++		case 'A':
++			s = t.Format("Monday")
++		case 'b', 'h':
++			s = t.Format("Jan")
++		case 'B':
++			s = t.Format("January")
++		case 'p':
++			s = t.Format("PM")
++		case 'P':
++			s = t.Format("pm")
++		case 'Z':
++			s, _ = t.Zone()
++		case 'z':
++			s = t.Format([]string{"-0700", "-07:00", "-07:00:00"}[min(colons, 2)])
++		case 'F':
++			s = t.Format("2006-01-02")
++		case 'T', 'X':
++			s = t.Format("15:04:05")
++		case 'R':
++			s = t.Format("15:04")
++		case 'D', 'x':
++			s = t.Format("01/02/06")
++		case 'r':
++			s = t.Format("03:04:05 PM")
++		case 'c':
++			s = t.Format("Mon Jan _2 15:04:05 2006")
++		default:
++			s = f[i : j+1]
++		}
++		if upper {
++			s = strings.ToUpper(s)
++		}
++		b.WriteString(s)
++		i = j
++	}
++	return b.String()
++}
++
++var (
++	reDateStep = regexp.MustCompile(`^([+-]?\d{0,6}|next|last)\s*(sec|second|min|minute|hour|day|week|fortnight|month|year)s?(\s+ago)?\b\s*`)
++	reDateZone = regexp.MustCompile(`(?i)\s*(?:utc|gmt|z)$`)
++	dateForms  = []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02", "20060102", "2006/01/02", "2006/01/02 15:04:05",
++		"01/02/2006", "Jan 2 2006", "2 Jan 2006", "Jan 2, 2006", "Jan 2 2006 15:04:05", "2 Jan 2006 15:04:05", "Jan 2 15:04:05 2006", "Mon Jan 2 15:04:05 2006", "Mon, 2 Jan 2006 15:04:05"}
++	dayForms = []string{"15:04:05", "15:04"}
++)
++
++// parseDate reads what -d takes. ok=false: a form we do not know.
++func parseDate(s string, now time.Time) (time.Time, bool) {
++	s = strings.TrimSpace(s)
++	if n, ok := strings.CutPrefix(s, "@"); ok {
++		f, err := strconv.ParseFloat(n, 64)
++		if err != nil || f > 1e12 || f < -1e12 {
++			return now, false
++		}
++		return time.Unix(int64(f), int64((f-float64(int64(f)))*1e9)).In(now.Location()), true
++	}
++	zone := now.Location()
++	if at := reDateZone.FindStringIndex(s); at != nil && at[0] > 0 && s[at[0]-1] >= '0' && s[at[0]-1] <= '9' {
++		s, zone = s[:at[0]], time.UTC
++	}
++	for _, f := range dateForms {
++		if t, err := time.ParseInLocation(f, s, zone); err == nil {
++			return t.In(now.Location()), true
++		}
++	}
++	for _, f := range []string{time.RFC3339, "2006-01-02 15:04:05 -0700", time.RFC1123Z} {
++		if t, err := time.Parse(f, s); err == nil {
++			return t.In(now.Location()), true
++		}
++	}
++	t := now
++	midnight := func(t time.Time) time.Time {
++		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
++	}
++	for s = strings.ToLower(s); s != ""; {
++		if m := reDateStep.FindStringSubmatch(s); m != nil {
++			n := 1
++			switch m[1] {
++			case "", "+", "next":
++			case "-", "last":
++				n = -1
++			default:
++				n, _ = strconv.Atoi(m[1])
++			}
++			if m[3] != "" {
++				n = -n
++			}
++			switch m[2] {
++			case "sec", "second":
++				t = t.Add(time.Duration(n) * time.Second)
++			case "min", "minute":
++				t = t.Add(time.Duration(n) * time.Minute)
++			case "hour":
++				t = t.Add(time.Duration(n) * time.Hour)
++			case "day":
++				t = t.AddDate(0, 0, n)
++			case "week":
++				t = t.AddDate(0, 0, 7*n)
++			case "fortnight":
++				t = t.AddDate(0, 0, 14*n)
++			case "month":
++				t = t.AddDate(0, n, 0)
++			case "year":
++				t = t.AddDate(n, 0, 0)
++			}
++			s = s[len(m[0]):]
++			continue
++		}
++		w, rest, _ := strings.Cut(s, " ")
++		switch w {
++		case "now", "today":
++		case "yesterday":
++			t = t.AddDate(0, 0, -1)
++		case "tomorrow":
++			t = t.AddDate(0, 0, 1)
++		case "midnight":
++			t = midnight(t)
++		default:
++			c, err := time.Parse(dayForms[0], w)
++			if err != nil {
++				c, err = time.Parse(dayForms[1], w)
++			}
++			if err != nil {
++				if c, err = time.ParseInLocation("2006-01-02", w, t.Location()); err != nil {
++					return now, false
++				}
++				t = c
++				break
++			}
++			t = midnight(t).Add(time.Duration(c.Hour())*time.Hour + time.Duration(c.Minute())*time.Minute + time.Duration(c.Second())*time.Second)
++		}
++		s = strings.TrimSpace(rest)
++	}
++	return t, true
++}
++
++// dateCmd is date with any argument. plain is how the machine writes a date when it is
++// not told; ok=false leaves the question to the table.
++func (fs *fakeFS) dateCmd(args []string, plain string) (string, bool) {
++	t := time.Now()
++	utc, when, form, asked := false, "", "", false
++	for i := 0; i < len(args); i++ {
++		a := args[i]
++		take := func(short, long string) (string, bool) {
++			if v, ok := strings.CutPrefix(a, long+"="); ok {
++				return v, true
++			}
++			if a == short || a == long {
++				if i++; i < len(args) {
++					return args[i], true
++				}
++				return "", false
++			}
++			if v, ok := strings.CutPrefix(a, short); ok && !strings.HasPrefix(a, "--") {
++				return v, true
++			}
++			return "", false
++		}
++		switch {
++		case a == "-u" || a == "--utc" || a == "--universal":
++			utc = true
++		case strings.HasPrefix(a, "+"):
++			form = a[1:]
++			asked = true
++		case a == "-R" || a == "--rfc-email":
++			form, asked = "%a, %d %b %Y %H:%M:%S %z", true
++		case a == "-I" || a == "-Idate" || a == "--iso-8601":
++			form, asked = "%F", true
++		case a == "-Iseconds" || a == "-Is" || a == "--iso-8601=seconds":
++			form, asked = "%FT%T%:z", true
++		case a == "--rfc-3339=seconds":
++			form, asked = "%F %T%:z", true
++		case strings.HasPrefix(a, "-d") || strings.HasPrefix(a, "--date"):
++			v, ok := take("-d", "--date")
++			if !ok {
++				return "", false
++			}
++			when = v
++			if when == "" {
++				when = "today 00:00"
++			}
++		case strings.HasPrefix(a, "-s") || strings.HasPrefix(a, "--set"): // the clock stays
++			v, ok := take("-s", "--set")
++			if !ok {
++				return "", false
++			}
++			when = v
++		case strings.HasPrefix(a, "-r") || strings.HasPrefix(a, "--reference"):
++			v, ok := take("-r", "--reference")
++			e := fs.ents[fs.resolve(v)]
++			if !ok || e == nil {
++				return "", false
++			}
++			t = time.Unix(e.mt, 0)
++		default:
++			return "", false
++		}
++	}
++	if tz := strings.TrimPrefix(fs.vars["TZ"], ":"); utc {
++		t = t.UTC()
++	} else if tz != "" {
++		l, err := time.LoadLocation(tz)
++		if err != nil { // libc falls back on UTC too
++			l = time.UTC
++		}
++		t = t.In(l)
++	}
++	if when != "" {
++		var ok bool
++		if t, ok = parseDate(when, t); !ok {
++			return "", false
++		}
++	}
++	if !asked {
++		return t.Format(plain) + "\n", true
++	}
++	return strftime(form, t) + "\n", true
++}
++
++// zoneFile is what /etc/localtime points at.
++func zoneFile() string {
++	if z, _ := time.Now().Zone(); z != "UTC" {
++		if to, err := os.Readlink("/etc/localtime"); err == nil {
++			if _, name, ok := strings.Cut(to, "zoneinfo/"); ok {
++				return "/usr/share/zoneinfo/" + name
++			}
++		}
++	}
++	return "/usr/share/zoneinfo/Etc/UTC"
++}
+diff --git a/internal/protocols/strategies/SSH/fakefs.go b/internal/protocols/strategies/SSH/fakefs.go
+index abe4146..e2bd67c 100644
+--- a/internal/protocols/strategies/SSH/fakefs.go
++++ b/internal/protocols/strategies/SSH/fakefs.go
+@@ -66,6 +66,7 @@ type fakeEnt struct {
+ 	mode string // as ls shows it: crw-rw----
+ 	own  string // "user group"
+ 	dev  string // major, minor of a device node: "188, 0"
++	link string // what a symbolic link points at (links.go)
+ }
+ 
+ type fakeProc struct {
+@@ -122,7 +123,9 @@ type fakeFS struct {
+ 	loopEnd time.Time // when the outermost one is stopped
+ 	forLoop int       // for loops running
+ 	lsAsked []string  // what the ls just run leaves to the answer table (fakefs_ls.go)
+-	brk     byte      // 'b' or 'c': a break or continue on its way to its loop
++	ptab    []procRow // the processes ps shows (proctable.go)
++	ptried  bool
++	brk     byte // 'b' or 'c': a break or continue on its way to its loop
+ 
+ 	sc      scriptState // functions, subshells, exit (script_run.go)
+ 	testErr string      // what [ ] complained of
+@@ -467,6 +470,9 @@ func (fs *fakeFS) fsZone(p string) bool {
+ 	if _, ok := fs.ents[p]; ok {
+ 		return true
+ 	}
++	if fs.procGone(p) {
++		return true
++	}
+ 	if p == "/proc" || strings.HasPrefix(p, "/proc/") {
+ 		return false // the rest of /proc is the recon table's
+ 	}
+@@ -1051,91 +1057,93 @@ func (fs *fakeFS) execPipe(s string, answer func(string) (string, string)) (stri
+ 		}
+ 	}
+ 	fs.piped = true // ls writes one name per line into a pipe
+-	out, ok, name, exact := fs.execOne(parts[0], answer, fs.stdin)
++	var out, name string
++	var ok, exact bool
++	errs := fs.streams("", true, func() { out, ok, name, exact = fs.execOne(parts[0], answer, fs.stdin) })
+ 	fs.piped = false
+-	if fs.pend != nil && fs.pend.hop != nil { // the question goes to the terminal, not down the pipe
++	errs = fs.complain(errs + fs.takeSide())  // to the terminal, not down the pipe
++	if fs.pend != nil && fs.pend.hop != nil { // nor does the question
+ 		fs.pend.pipe = strings.Join(parts[1:], " | ")
+-		return out, ok, name, exact
++		return errs + out, ok, name, exact
+ 	}
+-	side := fs.takeSide() // to the terminal, not down the pipe
+ 	out, ok, exact = fs.pipeStages(parts[1:], out, ok, exact, answer)
+-	return side + out, ok, name, exact
++	return errs + out, ok, name, exact
+ }
+ 
+ // pipeStages runs the stages after the first |, each on what the one before printed.
+-func (fs *fakeFS) pipeStages(stages []string, out string, ok, exact bool, answer func(string) (string, string)) (res string, good, whole bool) {
+-	var side strings.Builder
+-	defer func() { res = side.String() + res }()
+-	for _, seg := range stages {
++func (fs *fakeFS) pipeStages(stages []string, out string, ok, exact bool, answer func(string) (string, string)) (string, bool, bool) {
++	side := ""
++	for i, seg := range stages {
+ 		// a command's last line ends in a newline for the next stage too
+ 		if out != "" && !exact && !strings.HasSuffix(out, "\n") {
+ 			out += "\n"
+ 		}
+-		if o, good, hit := fs.execGroup(seg, out, answer); hit {
+-			out, ok, exact = o, good, true
+-			continue
+-		}
+-		seg, errs := fs.substitute(braces(seg), answer)
+-		// per-stage redirection: `x | grep y > out`, `x | tail > /dev/null`
+-		quiet := reStderrNull.MatchString(seg)
+-		seg, target, app := stripRedir(seg)
+-		if reShellPipe.MatchString(seg) {
+-			time.Sleep(700 * time.Millisecond)
+-			if src := out; reShStdin.MatchString(seg) && !rePasswdSays.MatchString(src) && strings.TrimSpace(src) != "" { // the script it is given
+-				name, dash := pipedShell(seg)
+-				hush := fs.sayAs(name, dash, true)
+-				out, ok = fs.subshell(src, nil, answer)
+-				hush()
+-				if quiet {
+-					out = dropErrLines(out)
+-				}
+-				if exact = true; target != "" {
+-					fs.writeTarget(target, app, out)
+-					out = ""
+-				}
+-				continue
+-			}
+-			out = ""
+-			continue // any other language runs silently
+-		}
+-		tk := tokensVars(seg, fs.vars)
+-		if len(tk) == 0 {
+-			continue
+-		}
+-		if tk[0] == "crontab" && (len(tk) == 1 || (len(tk) == 2 && (tk[1] == "-" || tk[1] == "-u"))) || (tk[0] == "crontab" && len(tk) > 1 && tk[len(tk)-1] == "-") {
+-			fs.crontab = out
+-			out = ""
+-			continue
+-		}
+-		if filtered, code, isFilter := fs.runFilter(tk, out, answer); isFilter {
+-			out = filtered
+-			ok = code == 0
+-			exact = true
+-			if s := fs.takeSide(); !quiet {
+-				side.WriteString(s)
+-			}
++		_, target, _ := stripRedir(seg)
++		errs := fs.streams(seg, target != "" || i < len(stages)-1, func() {
++			out, ok, exact = fs.pipeStage(seg, out, ok, exact, answer)
++		})
++		side += fs.complain(errs)
++	}
++	return side + out, ok, exact
++}
++
++// pipeStage runs one of them.
++func (fs *fakeFS) pipeStage(seg, out string, ok, exact bool, answer func(string) (string, string)) (string, bool, bool) {
++	if o, good, hit := fs.execGroup(seg, out, answer); hit {
++		return o, good, true
++	}
++	seg, errs := fs.substitute(braces(seg), answer)
++	errs = fs.complain(errs)
++	// per-stage redirection: `x | grep y > out`, `x | tail > /dev/null`
++	seg, target, app := stripRedir(seg)
++	if reShellPipe.MatchString(seg) {
++		time.Sleep(700 * time.Millisecond)
++		if src := out; reShStdin.MatchString(seg) && !rePasswdSays.MatchString(src) && strings.TrimSpace(src) != "" { // the script it is given
++			name, dash := pipedShell(seg)
++			hush := fs.sayAs(name, dash, true)
++			out, ok = fs.subshell(src, nil, answer)
++			hush()
+ 			if target != "" {
+ 				fs.writeTarget(target, app, out)
+ 				out = ""
+ 			}
+-			continue
++			return errs + out, ok, true
+ 		}
+-		// not a filter: the command consumes the stream as stdin
+-		// (passwd, chpasswd, tee) or ignores it; either way its own
+-		// output replaces the stream
+-		fs.stdin = out
+-		o2, ok2, n2, ex2 := fs.execOne(seg, answer, out)
+-		fs.stdin = ""
+-		_ = n2
+-		out = errs + o2
+-		ok = ok2
+-		exact = ex2
++		return errs, ok, exact // any other language runs silently
++	}
++	tk := tokensVars(seg, fs.vars)
++	if len(tk) == 0 {
++		return errs + out, ok, exact
++	}
++	if tk[0] == "crontab" && (len(tk) == 1 || (len(tk) == 2 && (tk[1] == "-" || tk[1] == "-u"))) || (tk[0] == "crontab" && len(tk) > 1 && tk[len(tk)-1] == "-") {
++		fs.crontab = out
++		return errs, ok, exact
++	}
++	if filtered, code, isFilter := fs.runFilter(tk, out, answer); isFilter {
++		if out = filtered; code > 0 {
++			out = fs.sift(out)
++		}
++		if awks[tk[0]] && code > 0 {
++			fs.sc.code = code
++		}
++		errs += fs.complain(fs.takeSide())
+ 		if target != "" {
+ 			fs.writeTarget(target, app, out)
+ 			out = ""
+ 		}
++		return errs + out, code == 0, true
++	}
++	// not a filter: the command consumes the stream as stdin
++	// (passwd, chpasswd, tee) or ignores it; either way its own
++	// output replaces the stream
++	fs.stdin = out
++	out, ok, _, exact = fs.execOne(seg, answer, out)
++	fs.stdin = ""
++	if target != "" {
++		fs.writeTarget(target, app, out)
++		out = ""
+ 	}
+-	return out, ok, exact
++	return errs + out, ok, exact
+ }
+ 
+ // writeTarget stores pipeline output at a redirect target; /dev/null sinks it.
+@@ -1189,6 +1197,7 @@ func (fs *fakeFS) execOne(seg string, answer func(string) (string, string), stdi
+ 	}
+ 	fs.sc.subOK = true
+ 	raw, errs := fs.substitute(braces(raw), answer)
++	errs = fs.complain(errs)
+ 	out, ok, name, exact := fs.execWords(raw, answer, stdin)
+ 	if errs != "" {
+ 		if out != "" && !exact && !strings.HasSuffix(out, "\n") {
+@@ -1204,9 +1213,25 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 	// heredoc <<EOF / herestring <<<word bind stdin before redirections
+ 	var hdDelim string
+ 	var hdTabs bool
++	whole0, in0 := raw, stdin
+ 	raw, stdin, hdDelim, hdTabs = stripHere(raw, stdin)
+ 	errNull := reStderrNull.MatchString(raw)
++	if errNull {
++		old := fs.sc.errs
++		defer func() { fs.sc.errs = old }()
++	}
++	if joined := errJoined(raw); joined {
++		old := fs.sc.catch
++		fs.sc.catch = 0
++		defer func() { fs.sc.catch = old }()
++	} else if fs.sc.catch == 0 && strings.Contains(raw, ">") {
++		if _, to, _ := stripRedir(raw); to != "" || errNull { // its errors do not go to the file
++			errs := fs.streams("", true, func() { res, good, by, whole = fs.execWords(whole0, answer, in0) })
++			return errs + res, good, by, whole || errs != ""
++		}
++	}
+ 	defer func() { res += fs.sideOut(errNull) }()
++	defer fs.loadProc(raw, answer)() // proctable.go
+ 	cmdline, target, app := stripRedir(raw)
+ 	if target != "" {
+ 		if tt := tokensVars(target, fs.vars); len(tt) == 1 {
+@@ -1245,7 +1270,7 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 		if errNull {
+ 			errs = ""
+ 		}
+-		return errs, false, "atlas-fakefs", true
++		return fs.complain(errs), false, "atlas-fakefs", true
+ 	} else if hit {
+ 		cmdline, stdin, fed = rest, text, true
+ 	}
+@@ -1351,6 +1376,9 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 		if name != "atlas-fakefs" {
+ 			out = fs.reword(cmdline, out)
+ 		}
++		if fs.piped {
++			out = onePerLine(cmdline, out)
++		}
+ 		if fs.sc.code > 0 || reNoSuchCmd.MatchString(out) {
+ 			if ok = false; fs.sc.code == 0 {
+ 				fs.sc.code = 127
+@@ -1365,10 +1393,14 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 			out = ""
+ 		}
+ 	}
+-	if fs.sc.catch > 0 && target == "" && reToErr.MatchString(raw) { // echo … >&2 inside $( ) or { } 2>…
+-		fs.sc.errs += out
+-		out = ""
++	was := out
++	switch {
++	case target == "" && reToErr.MatchString(raw), owned && fs.stderr: // echo … >&2
++		out = fs.complain(out)
++	case !owned || !ok:
++		out = fs.sift(out)
+ 	}
++	wrote := out == was // nothing but its output
+ 	if fs.pend != nil && fs.pend.hop != nil {
+ 		fs.pend.target, fs.pend.app = target, app
+ 		return out, ok, name, exact
+@@ -1379,7 +1411,7 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 			return "", ok, "atlas-fakefs", false
+ 		}
+ 		if fs.denied(p, true) {
+-			return fs.noWrite(target, "Permission denied"), false, "atlas-fakefs", true
++			return fs.complain(fs.noWrite(target, "Permission denied")), false, "atlas-fakefs", true
+ 		}
+ 		// stdout went to a file: whatever it printed lands there instead,
+ 		// with the final newline the terminal would have shown
+@@ -1399,7 +1431,7 @@ func (fs *fakeFS) execWords(raw string, answer func(string) (string, string), st
+ 		e.dir = false
+ 		e.mt = time.Now().Unix()
+ 		fs.putFile(p, e)
+-		return "", true, "atlas-fakefs", true
++		return "", wrote, "atlas-fakefs", true
+ 	}
+ 	return out, ok, name, exact
+ }
+@@ -1421,6 +1453,7 @@ func (fs *fakeFS) runCmd(seg string, bg bool, answer func(string) (string, strin
+ 			return o, false, "atlas-fakefs", true
+ 		}
+ 	}
++	args = fs.globProc(args)
+ 	if o, code, ok := fs.filterFile(args, answer); ok {
+ 		fs.exact = true
+ 		return o, code == 0, "atlas-fakefs", true
+@@ -1667,6 +1700,14 @@ unwrapped:
+ 		return fs.wcCmd(args[1:])
+ 	case "du":
+ 		return fs.duCmd(args[1:])
++	case "date":
++		if len(args) > 1 || fs.vars["TZ"] != "" {
++			if o, good := fs.dateCmd(args[1:], "Mon Jan _2 15:04:05 MST 2006"); good {
++				fs.exact = true
++				return o, true, "atlas-fakefs", true
++			}
++		}
++		return "", true, "", false
+ 	case "readlink", "realpath", "basename", "dirname":
+ 		return fs.pathCmd(base, args[1:])
+ 	case "find":
+@@ -1758,6 +1799,9 @@ func lsTime(mt int64) string {
+ }
+ 
+ func permOf(name string, e *fakeEnt) string {
++	if e.link != "" {
++		return "lrwxrwxrwx"
++	}
+ 	if e.mode != "" {
+ 		return e.mode
+ 	}
+@@ -1843,6 +1887,17 @@ func (fs *fakeFS) catOne(p string) (string, bool) {
+ 	return "", true // empty file
+ }
+ 
++// noReadBy is how a program that reads files says it cannot.
++func noReadBy(cmd, f, why string) string {
++	switch {
++	case cmd != "head" && cmd != "tail":
++		return cmd + ": " + f + ": " + why + "\n"
++	case why == "Is a directory":
++		return cmd + ": error reading '" + f + "': " + why + "\n"
++	}
++	return cmd + ": cannot open '" + f + "' for reading: " + why + "\n"
++}
++
+ func (fs *fakeFS) readCmd(cmd string, args []string) (string, bool, string, bool) {
+ 	// cat of one file we hold the real bytes of (the bait wallet.dat): the
+ 	// bytes, untouched, so `cat f | base64` carries it out whole
+@@ -1909,15 +1964,19 @@ func (fs *fakeFS) readCmd(cmd string, args []string) (string, bool, string, bool
+ 		return "", true, "", false
+ 	}
+ 	var b strings.Builder
+-	delegate := false
++	delegate, good := false, true
+ 	for _, f := range files {
+ 		c, ok := fs.catOne(f)
+-		if !ok {
+-			rp := fs.resolve(f)
+-			if fs.ents[rp] == nil {
+-				b.WriteString(cmd + ": " + f + ": No such file or directory\n")
+-				continue
++		if e := fs.ents[fs.resolve(f)]; !ok || e != nil && e.dir {
++			good = false
++			why := "No such file or directory"
++			if e != nil && e.dir {
++				why = "Is a directory"
++			} else if e != nil {
++				why = "Permission denied"
+ 			}
++			b.WriteString(fs.complain(noReadBy(cmd, f, why)))
++			continue
+ 		}
+ 		if c == "" && fs.ents[fs.resolve(f)] == nil {
+ 			delegate = true
+@@ -1972,7 +2031,7 @@ func (fs *fakeFS) readCmd(cmd string, args []string) (string, bool, string, bool
+ 		out = strings.TrimSuffix(out, "\n")
+ 	}
+ 	fs.exact = true
+-	return out, true, "atlas-fakefs", true
++	return out, good, "atlas-fakefs", true
+ }
+ 
+ var reGrepWord = regexp.MustCompile(`^-[a-zA-Z]+$`)
+@@ -2467,6 +2526,7 @@ func (fs *fakeFS) ddCmd(args []string) (string, bool, string, bool) {
+ 		sz = 512 << 20
+ 	}
+ 	fs.putFile(of, &fakeEnt{size: sz, bin: sz > 0, mt: time.Now().Unix()})
++	fs.stderr = true // the counts; the data went to the file
+ 	return fmt.Sprintf("%d+0 records in\n%d+0 records out\n%d bytes copied, 0.000215 s, %.1f MB/s", count, count, sz, float64(sz)/1000.0/0.000215/1e6*1000), true, "atlas-fakefs", true
+ }
+ 
+@@ -2528,6 +2588,9 @@ func (fs *fakeFS) statCmd(args []string) (string, bool, string, bool) {
+ 	for _, a := range files {
+ 		rp := fs.resolve(a)
+ 		e := fs.ents[rp]
++		if e == nil {
++			e = fs.sysLinkEnt(rp)
++		}
+ 		if e == nil {
+ 			if len(files) == 1 && !fs.fsZone(rp) {
+ 				return "", true, "", false
+@@ -2540,6 +2603,9 @@ func (fs *fakeFS) statCmd(args []string) (string, bool, string, bool) {
+ 		if e.dir {
+ 			kind = "directory"
+ 		}
++		if e.link != "" {
++			kind = "symbolic link"
++		}
+ 		perm := permOf(path.Base(rp), e)
+ 		m := octal(perm)
+ 		where := "259,3"
+@@ -2624,7 +2690,7 @@ func sum20(s string) []byte {
+ 
+ func (fs *fakeFS) sumCmd(cmd string, args []string) (string, bool, string, bool) {
+ 	var outs []string
+-	foreign := false
++	foreign, good := false, true
+ 	for _, a := range args {
+ 		if strings.HasPrefix(a, "-") {
+ 			continue
+@@ -2633,7 +2699,7 @@ func (fs *fakeFS) sumCmd(cmd string, args []string) (string, bool, string, bool)
+ 		e := fs.ents[rp]
+ 		if e == nil {
+ 			if fs.fsZone(rp) {
+-				outs = append(outs, cmd+": "+a+": No such file or directory")
++				outs, good = append(outs, cmd+": "+a+": No such file or directory"), false
+ 			} else {
+ 				foreign = true
+ 			}
+@@ -2679,7 +2745,7 @@ func (fs *fakeFS) sumCmd(cmd string, args []string) (string, bool, string, bool)
+ 	if len(outs) == 0 && foreign {
+ 		return "", true, "", false
+ 	}
+-	return strings.Join(outs, "\n"), true, "atlas-fakefs", true
++	return strings.Join(outs, "\n"), good, "atlas-fakefs", true
+ }
+ 
+ func (fs *fakeFS) wcCmd(args []string) (string, bool, string, bool) {
+@@ -2774,27 +2840,6 @@ func humanSize(n int64) string {
+ 	return fmt.Sprintf("%.0fT", f)
+ }
+ 
+-func (fs *fakeFS) pathCmd(cmd string, args []string) (string, bool, string, bool) {
+-	var outs []string
+-	for _, a := range args {
+-		if strings.HasPrefix(a, "-") && a != "-f" && a != "-e" {
+-			continue
+-		}
+-		if a == "-f" || a == "-e" {
+-			continue
+-		}
+-		switch cmd {
+-		case "basename":
+-			outs = append(outs, path.Base(a))
+-		case "dirname":
+-			outs = append(outs, path.Dir(a))
+-		default:
+-			outs = append(outs, fs.resolve(a))
+-		}
+-	}
+-	return strings.Join(outs, "\n"), true, "atlas-fakefs", true
+-}
+-
+ // findValueOpts take the next word as their value, never as a start path.
+ var findValueOpts = map[string]bool{"-name": true, "-iname": true, "-type": true, "-maxdepth": true, "-mindepth": true, "-size": true, "-mtime": true, "-mmin": true, "-atime": true, "-ctime": true, "-perm": true, "-user": true, "-group": true, "-newer": true, "-path": true, "-ipath": true, "-regex": true, "-iregex": true, "-exec": true, "-printf": true, "-wholename": true, "-uid": true, "-gid": true, "-links": true, "-inum": true, "-fstype": true}
+ 
+@@ -3519,7 +3564,7 @@ func (fs *fakeFS) procRows() []string {
+ 		if !p.bg {
+ 			cpu = 88.0 + float64(p.pid%9)
+ 		}
+-		out = append(out, fmt.Sprintf("root      %5d %4.1f  0.1  732144 %5d ?        %s   %s   %d:%02d %s",
++		out = append(out, fmt.Sprintf("root     %7d %4.1f  0.1 732144 %5d ?        %-4s %s %3d:%02d %s",
+ 			p.pid, cpu, 20000+p.pid%9000, statR(p.bg), p.at.Format("15:04"), int(el.Minutes()), int(el.Seconds())%60, p.cmd))
+ 	}
+ 	return out
+@@ -3550,7 +3595,7 @@ func (fs *fakeFS) procRowsTop() []string {
+ func (fs *fakeFS) procRowsE() []string {
+ 	var out []string
+ 	for _, p := range fs.procs {
+-		out = append(out, fmt.Sprintf("%7d ?        %s %s", p.pid, elapsed(p.at), p.cmd))
++		out = append(out, fmt.Sprintf("%7d ?        %s %s", p.pid, elapsed(p.at), (&procRow{pid: p.pid, args: p.cmd}).comm()))
+ 	}
+ 	return out
+ }
+@@ -3559,14 +3604,14 @@ func (fs *fakeFS) procRowsE() []string {
+ func (fs *fakeFS) procRowsEF() []string {
+ 	var out []string
+ 	for _, p := range fs.procs {
+-		out = append(out, fmt.Sprintf("root      %5d   %4d  0 %s ?        %s %s", p.pid, p.pid-1, p.at.Format("15:04"), elapsed(p.at), p.cmd))
++		out = append(out, fmt.Sprintf("root     %7d %7d  0 %s ?        %s %s", p.pid, 1, p.at.Format("15:04"), elapsed(p.at), p.cmd))
+ 	}
+ 	return out
+ }
+ 
+ func elapsed(at time.Time) string {
+ 	el := time.Since(at)
+-	return fmt.Sprintf("   %02d:%02d:%02d", int(el.Hours()), int(el.Minutes())%60, int(el.Seconds())%60)
++	return fmt.Sprintf("%02d:%02d:%02d", int(el.Hours()), int(el.Minutes())%60, int(el.Seconds())%60)
+ }
+ 
+ // ---------------- heredocs / herestrings ----------------
+@@ -3885,32 +3930,23 @@ func (fs *fakeFS) execFor(steps []step, i *int, answer func(string) (string, str
+ 		}
+ 	}
+ 	items, errs := fs.forWords(m[2], answer)
+-	b.WriteString(errs)
++	b.WriteString(fs.complain(errs))
+ 	fs.forLoop++
+ 	defer func() { fs.forLoop-- }()
+-	ok := true
+ 	var out strings.Builder
+-	for _, it := range items {
+-		fs.vars[m[1]] = it
+-		ok = fs.runSteps(body, answer, &out, name)
+-		stop := fs.brk == 'b'
+-		fs.brk = 0
+-		if stop || fs.stopped() || fs.away() {
+-			break
++	res, ok := fs.blockTail(tail, func() (string, bool) {
++		ok := true
++		for _, it := range items {
++			fs.vars[m[1]] = it
++			ok = fs.runSteps(body, answer, &out, name)
++			stop := fs.brk == 'b'
++			fs.brk = 0
++			if stop || fs.stopped() || fs.away() {
++				break
++			}
+ 		}
+-	}
+-	stages := splitPipe(tail)
+-	res := out.String()
+-	if reStderrNull.MatchString(stages[0]) { // `done 2>/dev/null`
+-		res = dropErrLines(res)
+-	}
+-	if _, target, app := stripRedir("done " + stages[0]); target != "" {
+-		fs.writeTarget(target, app, res)
+-		res = ""
+-	}
+-	if len(stages) > 1 {
+-		res, ok, _ = fs.pipeStages(stages[1:], res, ok, true, answer)
+-	}
++		return out.String(), ok
++	}, answer)
+ 	b.WriteString(res)
+ 	return true, ok
+ }
+@@ -3929,10 +3965,28 @@ func (fs *fakeFS) expandList(words []string) []string {
+ 	return out
+ }
+ 
++// a class of characters in a glob: [0-9], [!a]
++var reGlobClass = regexp.MustCompile(`^\[([!^]?)(\]?[^\]/]*)\]`)
++
+ func wildcardRe(pat string) *regexp.Regexp {
+ 	var b strings.Builder
+ 	b.WriteByte('^')
+-	for _, c := range pat {
++	class := 0 // where the [ ] we are in ends
++	for i, c := range pat {
++		if i < class {
++			continue
++		}
++		if c == '[' {
++			if m := reGlobClass.FindStringSubmatch(pat[i:]); m != nil {
++				class = i + len(m[0])
++				b.WriteByte('[')
++				if m[1] != "" {
++					b.WriteByte('^')
++				}
++				b.WriteString(strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`, "^", `\^`, "&", `\&`, "~", `\~`).Replace(m[2]) + "]")
++				continue
++			}
++		}
+ 		switch c {
+ 		case '*':
+ 			b.WriteString(".*")
+diff --git a/internal/protocols/strategies/SSH/fakefs_checks.go b/internal/protocols/strategies/SSH/fakefs_checks.go
+index 1ce607f..add92b9 100644
+--- a/internal/protocols/strategies/SSH/fakefs_checks.go
++++ b/internal/protocols/strategies/SSH/fakefs_checks.go
+@@ -335,6 +335,9 @@ func (fs *fakeFS) statFill(format, name, p string, e *fakeEnt, perm, kind string
+ 			b.WriteString(name)
+ 		case 'N':
+ 			b.WriteString("'" + name + "'")
++			if e.link != "" && noTarget(e.link) == "" {
++				b.WriteString(" -> '" + e.link + "'")
++			}
+ 		case 's':
+ 			fmt.Fprint(&b, e.size)
+ 		case 'a':
+diff --git a/internal/protocols/strategies/SSH/fakefs_findgrep.go b/internal/protocols/strategies/SSH/fakefs_findgrep.go
+index b7fcb90..8d8b515 100644
+--- a/internal/protocols/strategies/SSH/fakefs_findgrep.go
++++ b/internal/protocols/strategies/SSH/fakefs_findgrep.go
+@@ -165,7 +165,7 @@ func (j *grepJob) run(fs *fakeFS) (out string, matched, failed bool) {
+ 	complain := func(p, why string) {
+ 		failed = true
+ 		if !j.noMsg {
+-			b.WriteString("grep: " + p + ": " + why + "\n")
++			b.WriteString(fs.complain("grep: " + p + ": " + why + "\n"))
+ 		}
+ 	}
+ 	files, bare := j.files, false
+diff --git a/internal/protocols/strategies/SSH/fakefs_fingerprint_test.go b/internal/protocols/strategies/SSH/fakefs_fingerprint_test.go
+index 008b977..a5d0fe3 100644
+--- a/internal/protocols/strategies/SSH/fakefs_fingerprint_test.go
++++ b/internal/protocols/strategies/SSH/fakefs_fingerprint_test.go
+@@ -12,7 +12,9 @@ import (
+ func fpRun(t *testing.T, fs *fakeFS, cmd string) string {
+ 	t.Helper()
+ 	out, _ := fs.exec(cmd, func(s string) (string, string) {
+-		t.Errorf("model asked %q (from %q)", s, cmd)
++		if s != "ps aux" { // the process table has it, and /proc is written from it
++			t.Errorf("model asked %q (from %q)", s, cmd)
++		}
+ 		return "", "LLMHoneypot"
+ 	})
+ 	return out
+diff --git a/internal/protocols/strategies/SSH/fakefs_ls.go b/internal/protocols/strategies/SSH/fakefs_ls.go
+index 2177d40..5d4ee5a 100644
+--- a/internal/protocols/strategies/SSH/fakefs_ls.go
++++ b/internal/protocols/strategies/SSH/fakefs_ls.go
+@@ -68,7 +68,7 @@ func sysKnown(p string) (known, dir bool) {
+ // level at a time (`/home/*/.ssh`). Names come back the way they were typed; a
+ // pattern without a match stays as it is (nullglob off).
+ func (fs *fakeFS) globExpand(pat string) []string {
+-	if !strings.ContainsAny(pat, "*?") {
++	if !strings.ContainsAny(pat, "*?[") {
+ 		return []string{pat}
+ 	}
+ 	typed := []string{""}
+@@ -86,7 +86,7 @@ func (fs *fakeFS) globExpand(pat string) []string {
+ 			sep = ""
+ 		}
+ 		for _, base := range typed {
+-			if part == "" || !strings.ContainsAny(part, "*?") {
++			if part == "" || !strings.ContainsAny(part, "*?[") {
+ 				next = append(next, base+part+sep)
+ 				continue
+ 			}
+@@ -130,7 +130,7 @@ func (fs *fakeFS) globArgs(args []string) []string {
+ 	out := args[:1:1]
+ 	for _, a := range args[1:] {
+ 		p := fs.resolve(a)
+-		if strings.HasPrefix(a, "-") || !strings.ContainsAny(a, "*?") || strings.HasPrefix(p, "/proc/") {
++		if strings.HasPrefix(a, "-") || !strings.ContainsAny(a, "*?[") || strings.HasPrefix(p, "/proc/") {
+ 			out = append(out, a)
+ 			continue
+ 		}
+@@ -158,6 +158,9 @@ func lsSize(e *fakeEnt) string {
+ }
+ 
+ func (fs *fakeFS) lsLine(shown, p string, e *fakeEnt, width int) string {
++	if e.link != "" {
++		shown += arrow(e.link)
++	}
+ 	return fmt.Sprintf("%s 1 %s %*s %s %s\n", permOf(path.Base(p), e), fs.owner(p), width, lsSize(e), lsTime(e.mt), shown)
+ }
+ 
+@@ -202,7 +205,12 @@ func (fs *fakeFS) lsCmd(args []string, answer func(string) (string, string)) (st
+ 		}
+ 		// a system path the fs does not track: the answer table knows it, "No
+ 		// such file" would be a giveaway
+-		if e == nil && !fs.nas {
++		if e == nil && long {
++			if e = fs.sysLinkEnt(p); e != nil && strings.HasSuffix(a, "/") {
++				e = nil
++			}
++		}
++		if e == nil && !fs.nas && !fs.procGone(p) {
+ 			known, dir := sysKnown(p)
+ 			if known && dir {
+ 				askDirs = append(askDirs, a)
+@@ -213,6 +221,9 @@ func (fs *fakeFS) lsCmd(args []string, answer func(string) (string, string)) (st
+ 				continue
+ 			}
+ 		}
++		if e != nil && long && noTarget(e.link) != "" {
++			errs.WriteString("ls: cannot read symbolic link '" + a + "': " + noTarget(e.link) + "\n")
++		}
+ 		switch {
+ 		case e == nil:
+ 			errs.WriteString("ls: cannot access '" + a + "': No such file or directory\n")
+diff --git a/internal/protocols/strategies/SSH/fakefs_proc.go b/internal/protocols/strategies/SSH/fakefs_proc.go
+index 58c3ed2..886f36f 100644
+--- a/internal/protocols/strategies/SSH/fakefs_proc.go
++++ b/internal/protocols/strategies/SSH/fakefs_proc.go
+@@ -50,11 +50,7 @@ func (fs *fakeFS) procNames() []string {
+ 			names = append(names, strconv.Itoa(p))
+ 		}
+ 	}
+-	pids := basePids
+-	if fs.nas {
+-		pids = fs.box.pidList()
+-	}
+-	for _, p := range pids {
++	for _, p := range fs.pids() {
+ 		add(p)
+ 	}
+ 	for _, p := range fs.procs {
+@@ -169,6 +165,17 @@ func (fs *fakeFS) virtKids(p string) map[string]*fakeEnt {
+ 		}
+ 		return out
+ 	}
++	if n := procPid(p); n > 0 && p == "/proc/"+strconv.Itoa(n) {
++		for _, leaf := range procLeaves {
++			switch leaf {
++			case "attr", "fd", "fdinfo", "map_files", "net", "ns", "task":
++				out[leaf] = &fakeEnt{dir: true, mt: old, mode: "dr-xr-xr-x"}
++			default:
++				out[leaf] = &fakeEnt{mt: old, mode: "-r--r--r--"}
++			}
++		}
++		return out
++	}
+ 	for d := range sysDirs {
+ 		if fs.nas {
+ 			break // they are all tracked there
+@@ -438,11 +445,17 @@ func (fs *fakeFS) execIf(steps []step, i *int, answer func(string) (string, stri
+ 			ok = fs.runSteps(elseBody, answer, &out, name)
+ 		}
+ 	}
+-	run()
+-	fs.keepCode(ok)
++	if tail == "" {
++		run()
++		fs.keepCode(ok)
++	}
+ 	res := out.String()
+ 	if tail != "" {
+-		res, ok = fs.blockTail(tail, res, ok, answer)
++		res, ok = fs.blockTail(tail, func() (string, bool) {
++			run()
++			fs.keepCode(ok)
++			return out.String(), ok
++		}, answer)
+ 	}
+ 	b.WriteString(res)
+ 	return true, ok
+@@ -479,10 +492,10 @@ func bareStep(t string) string {
+ var reStderrNull = regexp.MustCompile(`(?:^|\s)(?:2>\s*/dev/null|&>\s*/dev/null|>\s*/dev/null\s+2>&1)`)
+ 
+ // reErrLine is a line a command writes to stderr: "cat: x: No such file…".
+-var reErrLine = regexp.MustCompile(`^(?:-bash|[^\s:]+: (?:-c: )?line \d+): .+$|^[^\s:]+: \d+: .*(?:not found|cannot (?:open|create) .*|can't cd to .*|Syntax error: .*|Permission denied|Is a directory|No such file|No such process|Illegal number: .*)$|^(?:-?bash: )?(?:line \d+: )?[^\s:]+: (?:.*: )?(?:No such file or directory|Permission denied|Is a directory|Not a directory|command not found|Operation not permitted|cannot access .*|cannot open .*|cannot stat .*|invalid option.*|unrecognized option.*|missing operand.*)$`)
++var reErrLine = regexp.MustCompile(`^(?:-bash|[^\s:]+: (?:-c: )?line \d+): .+$|^[^\s:]+: \d+: .*(?:not found|cannot (?:open|create) .*|can't cd to .*|Syntax error: .*|Permission denied|Is a directory|No such file|No such process|Illegal number: .*)$|^(?:-?bash: )?(?:line \d+: )?[^\s:]+: (?:.*: )?(?:No such file(?: or directory)?|Permission denied|Is a directory|Not a directory|command not found|Operation not permitted|cannot access .*|cannot open .*|cannot stat .*|error reading .*|invalid option.*|unrecognized option.*|missing operand.*)$|^no crontab for \S+$`)
+ 
+ func dropErrLines(out string) string {
+-	if out == "" || !strings.Contains(out, ": ") {
++	if out == "" || !strings.Contains(out, ": ") && !strings.HasPrefix(out, "no crontab") {
+ 		return out
+ 	}
+ 	lines := strings.SplitAfter(out, "\n")
+@@ -499,7 +512,13 @@ func dropErrLines(out string) string {
+ // tracked file through the same code as `cat file | filter`.
+ func (fs *fakeFS) filterFile(args []string, answer func(string) (string, string)) (string, int, bool) {
+ 	switch args[0] {
+-	case "awk", "gawk", "mawk", "nawk", "sed", "cut", "sort", "uniq":
++	case "awk", "gawk", "mawk", "nawk":
++		out, code, ok := fs.filterAwk(args, awkNoInput)
++		if ok && code > 0 {
++			fs.sc.code = code
++		}
++		return out, code, ok
++	case "sed", "cut", "sort", "uniq":
+ 	default:
+ 		return "", 0, false
+ 	}
+@@ -517,73 +536,6 @@ func (fs *fakeFS) filterFile(args []string, answer func(string) (string, string)
+ 	return fs.runFilter(args[:len(args)-1], e.data, answer)
+ }
+ 
+-// ---------------- awk variables ----------------
+-
+-var (
+-	reAwkInc   = regexp.MustCompile(`^([A-Za-z_]\w*)\s*(\+\+|--)$`)
+-	reAwkSet   = regexp.MustCompile(`^([A-Za-z_]\w*)\s*(\+=|-=|=)\s*(\$\d+|\$NF|-?\d+(?:\.\d+)?)$`)
+-	reAwkVarPr = regexp.MustCompile(`^([A-Za-z_]\w*)(\s*\+\s*0)?$`)
+-)
+-
+-// awkAssign runs `c++`, `c--`, `s+=$2`, `n=0`; false when st is not one.
+-func awkAssign(st string, fields []string, vars map[string]float64) bool {
+-	if m := reAwkInc.FindStringSubmatch(st); m != nil && m[1] != "NR" && m[1] != "NF" {
+-		if m[2] == "++" {
+-			vars[m[1]]++
+-		} else {
+-			vars[m[1]]--
+-		}
+-		return true
+-	}
+-	m := reAwkSet.FindStringSubmatch(st)
+-	if m == nil || m[1] == "NR" || m[1] == "NF" {
+-		return false
+-	}
+-	var v float64
+-	switch {
+-	case m[3] == "$NF":
+-		if len(fields) > 0 {
+-			v, _ = strconv.ParseFloat(fields[len(fields)-1], 64)
+-		}
+-	case strings.HasPrefix(m[3], "$"):
+-		n, _ := strconv.Atoi(m[3][1:])
+-		if n >= 1 && n <= len(fields) {
+-			v, _ = strconv.ParseFloat(fields[n-1], 64)
+-		}
+-	default:
+-		v, _ = strconv.ParseFloat(m[3], 64)
+-	}
+-	switch m[2] {
+-	case "+=":
+-		vars[m[1]] += v
+-	case "-=":
+-		vars[m[1]] -= v
+-	default:
+-		vars[m[1]] = v
+-	}
+-	return true
+-}
+-
+-// awkVarPrint prints `c` or `c+0`; false when the expression is not a
+-// plain variable.
+-func awkVarPrint(expr string, vars map[string]float64, b *strings.Builder) bool {
+-	m := reAwkVarPr.FindStringSubmatch(strings.TrimSpace(expr))
+-	if m == nil || m[1] == "NR" || m[1] == "NF" {
+-		return false
+-	}
+-	v, set := vars[m[1]]
+-	switch {
+-	case !set && m[2] == "":
+-		// an unset variable prints as an empty string
+-	case v == float64(int64(v)):
+-		b.WriteString(strconv.FormatInt(int64(v), 10))
+-	default:
+-		b.WriteString(strconv.FormatFloat(v, 'g', 6, 64))
+-	}
+-	b.WriteByte('\n')
+-	return true
+-}
+-
+ // exitCode is what the client is told about a command sent on its own. Only a status
+ // some program set on purpose is passed on: the plain 1 of everything else is a guess,
+ // and a bot told that a good step failed goes away.
+diff --git a/internal/protocols/strategies/SSH/links.go b/internal/protocols/strategies/SSH/links.go
+new file mode 100644
+index 0000000..be6c4e1
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/links.go
+@@ -0,0 +1,282 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++//
++// Symbolic links of the system, and the commands that follow them. Scripts that look
++// for a honeypot ask where /proc/1/exe points before anything else.
++package SSH
++
++import (
++	"path"
++	"strconv"
++	"strings"
++)
++
++// a link nobody can read: a kernel thread has no program, another user's is private
++const (
++	linkNone   = "\x00none"
++	linkDenied = "\x00denied"
++)
++
++func noTarget(link string) string {
++	switch link {
++	case linkNone:
++		return "No such file or directory"
++	case linkDenied:
++		return "Permission denied"
++	}
++	return ""
++}
++
++func arrow(link string) string {
++	if noTarget(link) != "" {
++		return ""
++	}
++	return " -> " + link
++}
++
++// sysLinks are links every Ubuntu 22.04 server has, by their real place.
++var sysLinks = map[string]string{
++	"/bin": "usr/bin", "/sbin": "usr/sbin", "/lib": "usr/lib", "/lib32": "usr/lib32", "/lib64": "usr/lib64", "/libx32": "usr/libx32",
++	"/var/run": "/run", "/var/lock": "/run/lock", "/etc/mtab": "../proc/self/mounts", "/etc/os-release": "../usr/lib/os-release",
++	"/etc/resolv.conf": "../run/systemd/resolve/stub-resolv.conf",
++	"/usr/bin/sh":      "dash", "/usr/bin/awk": "/etc/alternatives/awk", "/etc/alternatives/awk": "/usr/bin/mawk",
++	"/usr/bin/python3": "python3.10", "/usr/bin/nc": "/etc/alternatives/nc", "/etc/alternatives/nc": "/bin/nc.openbsd",
++	"/usr/bin/which": "/etc/alternatives/which", "/etc/alternatives/which": "/usr/bin/which.debianutils",
++	"/usr/bin/vi": "/etc/alternatives/vi", "/etc/alternatives/vi": "/usr/bin/vim.basic",
++	"/usr/bin/pager": "/etc/alternatives/pager", "/etc/alternatives/pager": "/usr/bin/less",
++	"/usr/sbin/iptables": "/etc/alternatives/iptables", "/etc/alternatives/iptables": "/usr/sbin/iptables-nft",
++	"/usr/sbin/init": "/lib/systemd/systemd", "/usr/sbin/reboot": "/bin/systemctl", "/usr/sbin/shutdown": "/bin/systemctl",
++	"/usr/sbin/poweroff": "/bin/systemctl", "/usr/sbin/halt": "/bin/systemctl",
++	"/dev/fd": "/proc/self/fd", "/dev/stdin": "/proc/self/fd/0", "/dev/stdout": "/proc/self/fd/1", "/dev/stderr": "/proc/self/fd/2",
++}
++
++// linkOf is what the link at p points at; "" when p is not one.
++func (fs *fakeFS) linkOf(p string) string {
++	if e := fs.ents[p]; e != nil {
++		if e.link != "" || !e.dir && !e.bin && !strings.HasPrefix(p, "/etc/") {
++			return e.link // theirs, if they put a file there
++		}
++	}
++	switch p {
++	case "/proc/self":
++		return strconv.Itoa(fs.nextPid)
++	case "/proc/thread-self":
++		return strconv.Itoa(fs.nextPid) + "/task/" + strconv.Itoa(fs.nextPid)
++	case "/etc/localtime":
++		return zoneFile()
++	}
++	if fs.nas && (strings.HasSuffix(p, "python3") || strings.HasSuffix(p, "resolv.conf")) {
++		return ""
++	}
++	return sysLinks[p]
++}
++
++// sysLinkEnt is such a link as ls -l lists it.
++func (fs *fakeFS) sysLinkEnt(p string) *fakeEnt {
++	full := p
++	if dir := path.Dir(p); dir != p {
++		full = path.Join(fs.follow(dir), path.Base(p))
++	}
++	to := fs.linkOf(full)
++	if to == "" || strings.HasPrefix(p, "/proc/") && to == fs.linkOf("/proc/self") && p != "/proc/self" {
++		return nil
++	}
++	e := &fakeEnt{link: to, size: int64(len(to)), mt: fs.boot() - 40000000}
++	if strings.HasPrefix(p, "/proc/") {
++		e.size, e.mt = 0, fs.boot()
++	}
++	return e
++}
++
++// follow resolves every link in p.
++func (fs *fakeFS) follow(p string) string {
++	todo, at := strings.Split(strings.Trim(p, "/"), "/"), "/"
++	for hops := 0; len(todo) > 0; {
++		c := todo[0]
++		todo = todo[1:]
++		switch c {
++		case "", ".":
++			continue
++		case "..":
++			at = path.Dir(at)
++			continue
++		}
++		next := path.Join(at, c)
++		to := fs.linkOf(next)
++		if to == "" || noTarget(to) != "" {
++			at = next
++			continue
++		}
++		if hops++; hops > 40 {
++			return next
++		}
++		if strings.HasPrefix(to, "/") {
++			at = "/"
++		}
++		todo = append(strings.Split(strings.Trim(to, "/"), "/"), todo...)
++	}
++	return at
++}
++
++// there: does the box have p, as far as anyone can tell?
++func (fs *fakeFS) there(p string) bool {
++	if p == "/" || fs.ents[p] != nil || sysDir(p) {
++		return true
++	}
++	if !fs.there(path.Dir(p)) {
++		return false
++	}
++	for _, to := range sysLinks {
++		if strings.TrimPrefix(to, "/usr") == strings.TrimPrefix(p, "/usr") {
++			return true
++		}
++	}
++	if known, _ := sysKnown(p); known && !fs.nas && !strings.HasPrefix(p, "/proc/") {
++		return true
++	}
++	return !fs.missing(p)
++}
++
++// realPath is readlink -f and realpath: which parts must exist is mode's: 'f' all but
++// the last, 'e' all, 'm' none.
++func (fs *fakeFS) realPath(p string, mode byte) (string, string) {
++	const gone = "No such file or directory"
++	for _, self := range []string{"/proc/self/", "/proc/thread-self/"} {
++		if e := fs.ents[p]; e != nil && e.link != "" && strings.HasPrefix(p, self) && noTarget(e.link) == "" {
++			return fs.follow(e.link), ""
++		}
++	}
++	full := fs.follow(p)
++	if e := fs.ents[full]; e != nil && noTarget(e.link) != "" {
++		return "", noTarget(e.link)
++	}
++	if mode == 'm' || full != p && full != fs.follow(path.Dir(p))+"/"+path.Base(p) { // a link of the box leads there
++		return full, ""
++	}
++	if !fs.there(full) && (mode == 'e' || !fs.there(path.Dir(full))) {
++		return "", gone
++	}
++	return full, ""
++}
++
++// pathCmd is readlink, realpath, basename and dirname.
++func (fs *fakeFS) pathCmd(cmd string, args []string) (string, bool, string, bool) {
++	var names []string
++	mode, suffix, many, bare, quiet, end := byte(0), "", false, false, cmd == "readlink", false
++	if cmd == "realpath" {
++		mode = 'f'
++	}
++	for i := 0; i < len(args); i++ {
++		a := args[i]
++		if end || len(a) < 2 || a[0] != '-' {
++			names = append(names, a)
++			continue
++		}
++		switch a {
++		case "--":
++			end = true
++			continue
++		case "--canonicalize":
++			a = "-f"
++		case "--canonicalize-existing":
++			a = "-e"
++		case "--canonicalize-missing":
++			a = "-m"
++		case "--no-newline":
++			a = "-n"
++		case "--quiet", "--silent":
++			a = "-q"
++		case "--verbose":
++			a = "-v"
++		case "--multiple":
++			a = "-a"
++		}
++		if strings.HasPrefix(a, "--") {
++			return "", true, "", false
++		}
++		for j := 1; j < len(a); j++ {
++			switch c := a[j]; {
++			case cmd == "readlink" && (c == 'f' || c == 'e' || c == 'm') || cmd == "realpath" && (c == 'e' || c == 'm'):
++				mode = c
++			case cmd == "readlink" && c == 'n':
++				bare = true
++			case (cmd == "readlink" || cmd == "realpath") && (c == 'q' || c == 's' && cmd == "readlink"):
++				quiet = true
++			case cmd == "readlink" && c == 'v':
++				quiet = false
++			case cmd == "basename" && c == 'a':
++				many = true
++			case cmd == "basename" && c == 's':
++				many = true
++				if suffix = a[j+1:]; suffix == "" && i+1 < len(args) {
++					i++
++					suffix = args[i]
++				}
++				j = len(a)
++			default:
++				return "", true, "", false
++			}
++		}
++	}
++	fs.exact = true
++	if len(names) == 0 {
++		return cmd + ": missing operand\nTry '" + cmd + " --help' for more information.\n", false, "atlas-fakefs", true
++	}
++	if cmd == "basename" && !many && len(names) > 1 {
++		if len(names) > 2 {
++			return "basename: extra operand '" + names[2] + "'\nTry 'basename --help' for more information.\n", false, "atlas-fakefs", true
++		}
++		names, suffix = names[:1], names[1]
++	}
++	var outs, errs []string
++	for _, a := range names {
++		switch {
++		case cmd == "basename":
++			n := ""
++			if a != "" {
++				n = path.Base(a)
++			}
++			if n != suffix {
++				n = strings.TrimSuffix(n, suffix)
++			}
++			outs = append(outs, n)
++		case cmd == "dirname":
++			outs = append(outs, path.Dir(a))
++		case mode != 0:
++			real, why := fs.realPath(fs.resolve(a), mode)
++			if why == "" {
++				outs = append(outs, real)
++			} else {
++				errs = append(errs, cmd+": "+a+": "+why+"\n")
++			}
++		default:
++			p := fs.resolve(a)
++			to := ""
++			if e := fs.ents[p]; e != nil && e.link != "" {
++				to = e.link
++			} else {
++				to = fs.linkOf(path.Join(fs.follow(path.Dir(p)), path.Base(p)))
++			}
++			switch why := noTarget(to); {
++			case why != "":
++				errs = append(errs, cmd+": "+a+": "+why+"\n")
++			case to != "":
++				outs = append(outs, to)
++			case fs.there(p):
++				errs = append(errs, cmd+": "+a+": Invalid argument\n")
++			default:
++				errs = append(errs, cmd+": "+a+": No such file or directory\n")
++			}
++		}
++	}
++	out := ""
++	if !quiet {
++		out = strings.Join(errs, "")
++	}
++	if len(outs) > 0 {
++		out += strings.Join(outs, "\n")
++		if !bare || len(outs) > 1 {
++			out += "\n"
++		}
++	}
++	return out, len(errs) == 0, "atlas-fakefs", true
++}
+diff --git a/internal/protocols/strategies/SSH/loops.go b/internal/protocols/strategies/SSH/loops.go
+index ccd7b05..b177040 100644
+--- a/internal/protocols/strategies/SSH/loops.go
++++ b/internal/protocols/strategies/SSH/loops.go
+@@ -136,7 +136,11 @@ func (fs *fakeFS) execWhile(steps []step, i *int, answer func(string) (string, s
+ 	in, fed := fs.stdin, fs.stdin != ""
+ 	if len(before) > 0 {
+ 		fs.piped = len(before) == 1
+-		out, _, _, exact := fs.execPipe(strings.Join(before, " | "), answer)
++		var out string
++		var exact bool
++		b.WriteString(fs.complain(fs.streams("", true, func() {
++			out, _, _, exact = fs.execPipe(strings.Join(before, " | "), answer)
++		})))
+ 		fs.piped = false
+ 		if fs.away() {
+ 			return true, true
+@@ -158,7 +162,7 @@ func (fs *fakeFS) execWhile(steps []step, i *int, answer func(string) (string, s
+ 			f = tt[0]
+ 		}
+ 		if e := fs.ents[fs.resolve(f)]; e == nil {
+-			b.WriteString(fs.noRead(f, "No such file or directory"))
++			b.WriteString(fs.complain(fs.noRead(f, "No such file or directory")))
+ 			return true, false
+ 		}
+ 		in, _ = fs.catOne(f)
+@@ -191,55 +195,44 @@ func (fs *fakeFS) execWhile(steps []step, i *int, answer func(string) (string, s
+ 		fs.brk = 0
+ 		return !stop && !fs.stopped() && !fs.away() && out.Len() < whileOut && time.Now().Before(fs.loopEnd)
+ 	}
+-	if rd := parseRead(tokensVars(cond[0].text, fs.vars)); rd != nil {
+-		lines := inLines(in)
+-		if n := len(lines); n > 0 && !strings.HasSuffix(in, "\n") && !(len(cond) > 1 && cond[1].op == "||") {
+-			lines = lines[:n-1] // read fails on a last line without its newline
+-		}
+-		if !fed {
+-			lines = nil
+-		}
+-		for n, l := range lines {
+-			if n >= whileLines {
+-				break
++	stages[0] = redir
++	res, ok := fs.blockTail(strings.Join(stages, " | "), func() (string, bool) {
++		if rd := parseRead(tokensVars(cond[0].text, fs.vars)); rd != nil {
++			lines := inLines(in)
++			if n := len(lines); n > 0 && !strings.HasSuffix(in, "\n") && !(len(cond) > 1 && cond[1].op == "||") {
++				lines = lines[:n-1] // read fails on a last line without its newline
+ 			}
+-			rd.set(l, fs.vars)
+-			if !turn() {
+-				break
++			if !fed {
++				lines = nil
+ 			}
+-		}
+-	} else {
+-		rounds := whileRounds
+-		if background {
+-			rounds = 1
+-		}
+-		for n := 0; n < rounds; n++ {
+-			if fs.runSteps(cond, answer, &out, name) == until || fs.stopped() {
+-				break
++			for n, l := range lines {
++				if n >= whileLines {
++					break
++				}
++				rd.set(l, fs.vars)
++				if !turn() {
++					break
++				}
+ 			}
+-			if !turn() {
+-				break
++		} else {
++			rounds := whileRounds
++			if background {
++				rounds = 1
++			}
++			for n := 0; n < rounds; n++ {
++				if fs.runSteps(cond, answer, &out, name) == until || fs.stopped() {
++					break
++				}
++				if !turn() {
++					break
++				}
+ 			}
+ 		}
+-	}
+-
+-	res := out.String()
+-	if reStderrNull.MatchString(redir) {
+-		res = dropErrLines(res)
+-	}
+-	if _, target, app := stripRedir("done " + redir); target != "" {
+-		if tt := tokensVars(target, fs.vars); len(tt) == 1 {
+-			target = tt[0]
++		if background {
++			return "", ok
+ 		}
+-		fs.writeTarget(target, app, res)
+-		res = ""
+-	}
+-	if background {
+-		res = ""
+-	}
+-	if len(stages) > 1 {
+-		res, ok, _ = fs.pipeStages(stages[1:], res, ok, true, answer)
+-	}
++		return out.String(), ok
++	}, answer)
+ 	b.WriteString(res)
+ 	return true, ok
+ }
+diff --git a/internal/protocols/strategies/SSH/nas.go b/internal/protocols/strategies/SSH/nas.go
+index 1d58977..4a2c6c7 100644
+--- a/internal/protocols/strategies/SSH/nas.go
++++ b/internal/protocols/strategies/SSH/nas.go
+@@ -989,12 +989,8 @@ func (fs *fakeFS) nasCmd(base string, args []string, stdin string) (out string,
+ 		fmt.Fprintf(&b, "reboot   system boot  6.1.0-18-amd64   %s   still running\n\nwtmp begins %s\n", up.Format("Mon Jan _2 15:04"), up.Format("Mon Jan _2 15:04:05 2006"))
+ 		return b.String(), true, true
+ 	case "date":
+-		if strings.HasPrefix(first, "+%s") {
+-			return fmt.Sprintf("%d\n", now.Unix()), true, true
+-		}
+-		if strings.HasPrefix(first, "+") {
+-			return strings.NewReplacer("%Y", now.Format("2006"), "%m", now.Format("01"), "%d", now.Format("02"), "%H", now.Format("15"), "%M", now.Format("04"),
+-				"%S", now.Format("05"), "%F", now.Format("2006-01-02"), "%T", now.Format("15:04:05"), "%a", now.Format("Mon"), "%b", now.Format("Jan"), "%y", now.Format("06")).Replace(first[1:]) + "\n", true, true
++		if o, ok := fs.dateCmd(args, "Mon Jan _2 03:04:05 PM MST 2006"); ok {
++			return o, true, true
+ 		}
+ 		return now.Format("Mon Jan _2 03:04:05 PM MST 2006") + "\n", true, true
+ 	case "free":
+diff --git a/internal/protocols/strategies/SSH/pipeerr_test.go b/internal/protocols/strategies/SSH/pipeerr_test.go
+new file mode 100644
+index 0000000..2d68a26
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/pipeerr_test.go
+@@ -0,0 +1,84 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"strings"
++	"testing"
++)
++
++const noThere = "cat: /nothere: No such file or directory"
++
++// What a command complains of goes to the terminal, never down the pipe.
++func TestErrorsStayOutOfThePipe(t *testing.T) {
++	const lsMiss = "ls: cannot access '/nothere': No such file or directory"
++	for _, c := range []struct{ cmd, want string }{
++		{"cat /nothere | wc -l", noThere + "\n0"},
++		{"cat /nothere | grep -c such", noThere + "\n0"},
++		{"cat /nothere | wc -l; echo $?", noThere + "\n0\n0"},
++		{"ls /nothere | wc -l", lsMiss + "\n0"},
++		{"head -1 /nothere | wc -l", "head: cannot open '/nothere' for reading: No such file or directory\n0"},
++		{"nosuchprog | wc -l", "bash: line 1: nosuchprog: command not found\n0"},
++		{"echo a > /tmp/a; cat /nothere /tmp/a | wc -l", noThere + "\n1"},
++		{"echo a > /tmp/a; grep a /nothere /tmp/a | wc -l", "grep: /nothere: No such file or directory\n1"},
++		{"cat < /nothere | wc -l", "bash: line 1: /nothere: No such file or directory\n0"},
++		{"mkdir /tmp/d; cat /tmp/d | wc -l", "cat: /tmp/d: Is a directory\n0"},
++		{"echo oops >&2 | wc -l", "oops\n0"},
++		{"head -1 /tmp | wc -l", "head: error reading '/tmp': Is a directory\n0"},
++		{"crontab -l | wc -l", "no crontab for root\n0"},
++		{"md5sum /nothere | wc -l", "md5sum: /nothere: No such file or directory\n0"},
++		{"strings /nothere | wc -l", "strings: '/nothere': No such file\n0"},
++		{"lsattr /nothere | wc -l", "lsattr: No such file or directory while trying to stat /nothere\n0"},
++		{"lsattr /nothere 2>/dev/null", ""},
++		{"dd if=/dev/zero of=/tmp/z bs=1 count=1 2>&1 | grep -c records", "2"},
++		{"dd if=/dev/zero of=/tmp/z bs=1 count=1 2>/dev/null | wc -l", "0"},
++		// asked for on purpose
++		{"grep -r x /nothere 2>/dev/null | wc -l", "0"},
++		{"cat /nothere 2>/dev/null | wc -l", "0"},
++		{"cat /nothere 2>&1 | wc -l", "1"},
++		{"cat /nothere |& wc -l", "1"},
++		{"ls /nothere 2>&1 | grep -c cannot", "1"},
++		{"{ cat /nothere; echo hi; } 2>&1 | wc -l", "2"},
++		{"f() { cat /nothere; }; f 2>&1 | wc -l", "1"},
++		{"for i in 1 2; do cat /nothere; done 2>&1 | wc -l", "2"},
++		// blocks, loops, functions
++		{"{ cat /nothere; echo hi; } | wc -l", noThere + "\n1"},
++		{"(cat /nothere; echo hi) | wc -l", noThere + "\n1"},
++		{"f() { cat /nothere; echo hi; }; f | wc -l", noThere + "\n1"},
++		{"for i in 1 2; do cat /nothere; echo hi; done | wc -l", noThere + "\n" + noThere + "\n2"},
++		{"if true; then cat /nothere; fi | wc -l", noThere + "\n0"},
++		{"i=0; while [ $i -lt 2 ]; do cat /nothere; i=$((i+1)); done | wc -l", noThere + "\n" + noThere + "\n0"},
++		// further along the pipe, and inside $( )
++		{"echo x | cat /nothere | wc -l", noThere + "\n0"},
++		{"echo /nothere | xargs cat | wc -l", noThere + "\n0"},
++		{"n=$(cat /nothere | wc -l); echo n=$n", noThere + "\nn=0"},
++		{"n=$(cat /nothere 2>/dev/null | wc -l); echo n=$n", "n=0"},
++		{"n=$(cat /nothere 2>&1 | wc -l); echo n=$n", "n=1"},
++		{"m=$(cat /nothere 2>&1); echo \"[$m]\"", "[" + noThere + "]"},
++		// a file
++		{"cat /nothere > /tmp/e; wc -l < /tmp/e", noThere + "\n0"},
++		{"cat /nothere > /tmp/e 2>&1; wc -l < /tmp/e", "1"},
++		{"echo x | cat /nothere > /tmp/e; wc -l < /tmp/e", noThere + "\n0"},
++		{"for i in 1; do cat /nothere; done > /tmp/e; wc -l < /tmp/e", noThere + "\n0"},
++		// text that only looks like an error
++		{"echo 'cat: x: No such file or directory' | wc -l", "1"},
++		{"echo 'cat: x: No such file or directory' > /tmp/log; cat /tmp/log | wc -l", "1"},
++		{"echo 'cat: x: Permission denied' > /tmp/log; grep denied /tmp/log | wc -l", "1"},
++		{"printf 'cat: x: Permission denied\\n' | tee /tmp/log | wc -l", "1"},
++		{"n=$(echo 'cat: x: Permission denied'); echo \"$n\"", "cat: x: Permission denied"},
++	} {
++		fs := newFakeFS("root", "198.51.100.7")
++		out, _ := fs.exec(c.cmd, func(q string) (string, string) {
++			if q == "crontab -l" {
++				return "no crontab for root", "configured_regex"
++			}
++			if q != "nosuchprog" {
++				t.Errorf("%q asked the model %q", c.cmd, q)
++			}
++			return "bash: nosuchprog: command not found", "LLMHoneypot"
++		})
++		out = strings.ReplaceAll(strings.TrimSuffix(out, "\n"), "-bash: ", "bash: ")
++		if out != c.want {
++			t.Errorf("%s\n got %q\nwant %q", c.cmd, out, c.want)
++		}
++	}
++}
+diff --git a/internal/protocols/strategies/SSH/pipex.go b/internal/protocols/strategies/SSH/pipex.go
+index b71576c..3c84b53 100644
+--- a/internal/protocols/strategies/SSH/pipex.go
++++ b/internal/protocols/strategies/SSH/pipex.go
+@@ -235,9 +235,16 @@ func (fs *fakeFS) filterGrep(tk []string, in string) (string, int, bool) {
+ 	var pats []string
+ 	var files []string
+ 	rest := tk[1:]
++	end := false
+ 	for i := 0; i < len(rest); i++ {
+ 		a := rest[i]
+ 		switch {
++		case a == "--" && !end:
++			end = true
++		case end && len(pats) == 0:
++			pats = append(pats, a)
++		case end:
++			files = append(files, a)
+ 		case strings.HasPrefix(a, "--"):
+ 			switch {
+ 			case a == "--ignore-case":
+@@ -563,591 +570,6 @@ func filterCut(tk []string, in string) (string, int, bool) {
+ 
+ // ---------------- awk ----------------
+ 
+-type awkRule struct {
+-	when   string // "", "BEGIN", "END"
+-	nrOp   string // "", "==", "!=", ">", "<", ">=", "<="
+-	nrVal  int
+-	re     *regexp.Regexp
+-	action []string // statements
+-}
+-
+-var blankFS = func(r rune) bool { return r == ' ' || r == '\t' }
+-
+-func (fs *fakeFS) filterAwk(tk []string, in string) (string, int, bool) {
+-	fsep := blankFS
+-	defaultFS := true
+-	rest := tk[1:]
+-	prog := ""
+-	var files []string
+-	for i := 0; i < len(rest); i++ {
+-		a := rest[i]
+-		switch {
+-		case a == "-F" && i+1 < len(rest):
+-			sep := rest[i+1]
+-			i++
+-			if sep == " " {
+-				// -F' ' is still awk's blank-run semantics
+-			} else {
+-				d := []rune(unescape(sep))
+-				if len(d) == 0 {
+-					return "", 0, false
+-				}
+-				ch := d[0]
+-				fsep = func(r rune) bool { return r == ch }
+-				defaultFS = false
+-			}
+-		case strings.HasPrefix(a, "-F"):
+-			d := []rune(unescape(a[2:]))
+-			if len(d) == 0 {
+-				return "", 0, false
+-			}
+-			ch := d[0]
+-			fsep = func(r rune) bool { return r == ch }
+-			defaultFS = false
+-		case strings.HasPrefix(a, "-"):
+-			return "", 0, false
+-		default:
+-			if prog == "" {
+-				prog = a
+-			} else {
+-				files = append(files, a)
+-			}
+-		}
+-	}
+-	if prog == "" {
+-		return "", 0, false
+-	}
+-	rules, ok := parseAwk(prog)
+-	if !ok {
+-		return "", 0, false
+-	}
+-	// filename args read from the fake fs instead of stdin, like real awk
+-	if len(files) > 0 {
+-		var b strings.Builder
+-		for _, f := range files {
+-			if e := fs.ents[fs.resolve(f)]; e != nil && !e.dir {
+-				b.WriteString(e.data)
+-				if !strings.HasSuffix(e.data, "\n") {
+-					b.WriteByte('\n')
+-				}
+-			}
+-		}
+-		in = b.String()
+-	}
+-	var b strings.Builder
+-	vars := map[string]float64{} // counters and sums: c++, s+=$2
+-	// BEGIN actions run once, before the first line
+-	for _, r := range rules {
+-		if r.when == "BEGIN" {
+-			awkAction(r.action, "", nil, 0, fsep, defaultFS, &b, vars)
+-		}
+-	}
+-	var lastFields []string
+-	nr := 0
+-	for _, l := range inLines(in) {
+-		nr++
+-		fields := awkFields(l, fsep, defaultFS)
+-		lastFields = fields
+-		for _, r := range rules {
+-			if r.when != "" {
+-				continue
+-			}
+-			if !awkMatch(r, nr, l) {
+-				continue
+-			}
+-			l, fields = awkAction(r.action, l, fields, nr, fsep, defaultFS, &b, vars)
+-		}
+-	}
+-	for _, r := range rules {
+-		if r.when == "END" {
+-			awkAction(r.action, "", lastFields, nr, fsep, defaultFS, &b, vars)
+-		}
+-	}
+-	return b.String(), 0, true
+-}
+-
+-// awkFields splits on the field separator; with defaultFS the separator is
+-// awk's blank-run semantics (leading/trailing blanks dropped, runs collapse).
+-func awkFields(l string, fs func(rune) bool, defaultFS bool) []string {
+-	stripped := l
+-	if defaultFS {
+-		stripped = strings.Trim(l, " \t")
+-	}
+-	if stripped == "" {
+-		return nil
+-	}
+-	var f []string
+-	cur := strings.Builder{}
+-	for _, r := range stripped {
+-		if fs(r) {
+-			if defaultFS && cur.Len() == 0 {
+-				continue // blank runs collapse into one separator
+-			}
+-			f = append(f, cur.String())
+-			cur.Reset()
+-		} else {
+-			cur.WriteRune(r)
+-		}
+-	}
+-	if !defaultFS || cur.Len() > 0 {
+-		f = append(f, cur.String())
+-	}
+-	return f
+-}
+-
+-// parseAwk splits a program into rules: [pattern]{action;action;…}.
+-// Supported patterns: BEGIN/END, NR==/!=/>/</>=/<= N, /regex/, empty
+-// (always). A pattern with no action means { print $0 }.
+-func parseAwk(prog string) ([]awkRule, bool) {
+-	prog = strings.TrimSpace(prog)
+-	var rules []awkRule
+-	i := 0
+-	for i < len(prog) {
+-		for i < len(prog) && (prog[i] == ' ' || prog[i] == '\t' || prog[i] == '\n' || prog[i] == ';') {
+-			i++
+-		}
+-		if i >= len(prog) {
+-			break
+-		}
+-		var r awkRule
+-		switch {
+-		case strings.HasPrefix(prog[i:], "BEGIN"):
+-			r.when = "BEGIN"
+-			i += 5
+-		case strings.HasPrefix(prog[i:], "END"):
+-			r.when = "END"
+-			i += 3
+-		case prog[i] == '/':
+-			j := i + 1
+-			var pat strings.Builder
+-			for j < len(prog) && prog[j] != '/' {
+-				if prog[j] == '\\' && j+1 < len(prog) && prog[j+1] == '/' {
+-					pat.WriteByte('/')
+-					j += 2
+-					continue
+-				}
+-				pat.WriteByte(prog[j])
+-				j++
+-			}
+-			if j >= len(prog) {
+-				return nil, false
+-			}
+-			re, err := regexp.Compile(pat.String())
+-			if err != nil {
+-				return nil, false
+-			}
+-			r.re = re
+-			i = j + 1
+-		case strings.HasPrefix(prog[i:], "NR"):
+-			j := i + 2
+-			start := j
+-			for j < len(prog) && (prog[j] == '=' || prog[j] == '!' || prog[j] == '>' || prog[j] == '<') {
+-				j++
+-			}
+-			r.nrOp = prog[start:j]
+-			k := j
+-			for k < len(prog) && prog[k] >= '0' && prog[k] <= '9' {
+-				k++
+-			}
+-			n, err := strconv.Atoi(prog[j:k])
+-			if r.nrOp == "" || err != nil {
+-				return nil, false
+-			}
+-			r.nrVal = n
+-			i = k
+-		case prog[i] != '{':
+-			return nil, false // pattern we don't model
+-		}
+-		for i < len(prog) && (prog[i] == ' ' || prog[i] == '\t') {
+-			i++
+-		}
+-		if i < len(prog) && prog[i] == '{' {
+-			depth := 0
+-			j := i
+-			var act strings.Builder
+-			for j < len(prog) {
+-				c := prog[j]
+-				if c == '{' {
+-					depth++
+-					if depth == 1 {
+-						j++
+-						continue
+-					}
+-				} else if c == '}' {
+-					depth--
+-					if depth == 0 {
+-						break
+-					}
+-				}
+-				act.WriteByte(c)
+-				j++
+-			}
+-			if j >= len(prog) {
+-				return nil, false
+-			}
+-			r.action = splitAwkStmts(act.String())
+-			i = j + 1
+-		} else {
+-			r.action = []string{"print"}
+-		}
+-		rules = append(rules, r)
+-	}
+-	return rules, len(rules) > 0
+-}
+-
+-// splitAwkStmts splits an action body on top-level ';' (not inside quotes or
+-// parens).
+-func splitAwkStmts(s string) []string {
+-	var out []string
+-	depth := 0
+-	sq, dq := false, false
+-	cur := strings.Builder{}
+-	for i := 0; i < len(s); i++ {
+-		c := s[i]
+-		switch {
+-		case c == '\'' && !dq:
+-			sq = !sq
+-		case c == '"' && !sq:
+-			dq = !dq
+-		case !sq && !dq && (c == '(' || c == '['):
+-			depth++
+-		case !sq && !dq && (c == ')' || c == ']'):
+-			depth--
+-		case !sq && !dq && c == ';' && depth == 0:
+-			out = append(out, strings.TrimSpace(cur.String()))
+-			cur.Reset()
+-			continue
+-		}
+-		cur.WriteByte(c)
+-	}
+-	if t := strings.TrimSpace(cur.String()); t != "" {
+-		out = append(out, t)
+-	}
+-	return out
+-}
+-
+-func awkMatch(r awkRule, nr int, l string) bool {
+-	switch {
+-	case r.re != nil:
+-		return r.re.MatchString(l)
+-	case r.nrOp != "":
+-		switch r.nrOp {
+-		case "==":
+-			return nr == r.nrVal
+-		case "!=":
+-			return nr != r.nrVal
+-		case ">":
+-			return nr > r.nrVal
+-		case "<":
+-			return nr < r.nrVal
+-		case ">=":
+-			return nr >= r.nrVal
+-		case "<=":
+-			return nr <= r.nrVal
+-		}
+-		return false
+-	}
+-	return true
+-}
+-
+-var reAwkFieldSet = regexp.MustCompile(`^\$(\d+|NF)\s*=\s*"([^"]*)"\s*$`)
+-var reAwkSub = regexp.MustCompile(`^(g?sub)\(/((?:[^/\\]|\\.)*)/\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)\s*$`)
+-
+-// awkAction runs the statements of a matched rule; returns the (possibly
+-// modified) $0 line and its fields.
+-func awkAction(stmts []string, line string, fields []string, nr int, fs func(rune) bool, defaultFS bool, b *strings.Builder, vars map[string]float64) (string, []string) {
+-	setField := func(n int, v string) {
+-		for len(fields) < n {
+-			fields = append(fields, "")
+-		}
+-		fields[n-1] = v
+-		line = strings.Join(fields, " ")
+-	}
+-	for _, st := range stmts {
+-		st = strings.TrimSpace(st)
+-		switch {
+-		case st == "" || st == "next":
+-			// 'next' skips remaining rules — approximated as a no-op
+-		case st == "print" || st == "print $0":
+-			b.WriteString(line)
+-			b.WriteByte('\n')
+-		case strings.HasPrefix(st, "print ") && awkVarPrint(st[6:], vars, b):
+-		case strings.HasPrefix(st, "print "):
+-			v, ok := awkEval(st[6:], line, fields, nr)
+-			if !ok {
+-				return line, fields
+-			}
+-			b.WriteString(v)
+-			b.WriteByte('\n')
+-		case strings.HasPrefix(st, "printf"):
+-			if v, ok := awkPrintf(strings.TrimSpace(st[6:]), line, fields, nr); ok {
+-				b.WriteString(v)
+-			}
+-		default:
+-			if awkAssign(st, fields, vars) {
+-				continue
+-			}
+-			if m := reAwkFieldSet.FindStringSubmatch(st); m != nil {
+-				n := len(fields)
+-				if m[1] != "NF" {
+-					n, _ = strconv.Atoi(m[1])
+-				}
+-				setField(n, m[2])
+-				continue
+-			}
+-			if m := reAwkSub.FindStringSubmatch(st); m != nil {
+-				re, err := regexp.Compile(m[2])
+-				if err != nil {
+-					continue
+-				}
+-				repl := unescape(m[3])
+-				if m[1] == "gsub" {
+-					line = re.ReplaceAllString(line, repl)
+-				} else if loc := re.FindStringIndex(line); loc != nil {
+-					line = line[:loc[0]] + expandSubRepl(line, loc, re, repl) + line[loc[1]:]
+-				}
+-				fields = awkFields(line, fs, defaultFS)
+-				continue
+-			}
+-		}
+-	}
+-	return line, fields
+-}
+-
+-// expandSubRepl renders a sub/gsub replacement with & and \N refs.
+-func expandSubRepl(line string, loc []int, re *regexp.Regexp, repl string) string {
+-	subs := re.FindStringSubmatchIndex(line[loc[0]:loc[1]])
+-	var b strings.Builder
+-	match := line[loc[0]:loc[1]]
+-	for i := 0; i < len(repl); i++ {
+-		if repl[i] == '&' {
+-			b.WriteString(match)
+-		} else if repl[i] == '\\' && i+1 < len(repl) && repl[i+1] >= '1' && repl[i+1] <= '9' {
+-			g := int(repl[i+1] - '0')
+-			if 2*g+1 < len(subs) && subs[2*g] >= 0 {
+-				b.WriteString(match[subs[2*g]:subs[2*g+1]])
+-			}
+-			i++
+-		} else {
+-			b.WriteByte(repl[i])
+-		}
+-	}
+-	return b.String()
+-}
+-
+-// awkEval evaluates a print/printf argument list: comma-separated items join
+-// with OFS (a space); adjacent items concatenate. Items are $N, $NF, $0, NR,
+-// NF, "string literals" and bare numbers.
+-func awkEval(expr, line string, fields []string, nr int) (string, bool) {
+-	nf := len(fields)
+-	var items []string
+-	depth := 0
+-	sq, dq := false, false
+-	cur := strings.Builder{}
+-	for i := 0; i < len(expr); i++ {
+-		c := expr[i]
+-		switch {
+-		case c == '\'' && !dq:
+-			sq = !sq
+-		case c == '"' && !sq:
+-			dq = !dq
+-		case !sq && !dq && (c == '(' || c == '['):
+-			depth++
+-		case !sq && !dq && (c == ')' || c == ']'):
+-			depth--
+-		case !sq && !dq && c == ',' && depth == 0:
+-			items = append(items, cur.String())
+-			cur.Reset()
+-			continue
+-		}
+-		cur.WriteByte(c)
+-	}
+-	items = append(items, cur.String())
+-
+-	field := func(n int) string {
+-		if n == 0 {
+-			return line
+-		}
+-		if n >= 1 && n <= nf {
+-			return fields[n-1]
+-		}
+-		return ""
+-	}
+-	var out strings.Builder
+-	for idx, it := range items {
+-		if idx > 0 {
+-			out.WriteByte(' ')
+-		}
+-		it = strings.TrimSpace(it)
+-		j := 0
+-		for j < len(it) {
+-			for j < len(it) && (it[j] == ' ' || it[j] == '\t') {
+-				j++
+-			}
+-			if j >= len(it) {
+-				break
+-			}
+-			switch {
+-			case it[j] == '"':
+-				k := j + 1
+-				var lit strings.Builder
+-				for k < len(it) && it[k] != '"' {
+-					lit.WriteByte(it[k])
+-					k++
+-				}
+-				out.WriteString(unescape(lit.String()))
+-				j = k + 1
+-			case it[j] == '$':
+-				k := j + 1
+-				if k < len(it) && it[k] == '(' {
+-					// $(expr): only $(NF) supported
+-					if strings.HasPrefix(it[k:], "(NF)") {
+-						out.WriteString(field(nf))
+-						j = k + 4
+-						continue
+-					}
+-					return "", false
+-				}
+-				for k < len(it) && (it[k] >= '0' && it[k] <= '9' || it[k] == 'N' || it[k] == 'F') {
+-					k++
+-				}
+-				tok := it[j+1 : k]
+-				switch {
+-				case tok == "0" || tok == "":
+-					out.WriteString(line)
+-				case tok == "NF":
+-					out.WriteString(field(nf))
+-				default:
+-					n, err := strconv.Atoi(tok)
+-					if err != nil {
+-						return "", false
+-					}
+-					out.WriteString(field(n))
+-				}
+-				j = k
+-			case strings.HasPrefix(it[j:], "NR"):
+-				out.WriteString(strconv.Itoa(nr))
+-				j += 2
+-			case strings.HasPrefix(it[j:], "NF"):
+-				out.WriteString(strconv.Itoa(nf))
+-				j += 2
+-			default:
+-				// bare token (number or unmodelled word): pass through
+-				k := j
+-				for k < len(it) && it[k] != ' ' && it[k] != '\t' && it[k] != '"' && it[k] != '$' {
+-					k++
+-				}
+-				out.WriteString(it[j:k])
+-				j = k
+-			}
+-		}
+-	}
+-	return out.String(), true
+-}
+-
+-// awkPrintf handles `printf fmt, a, b`: the format repeats while arguments
+-// remain, which is what makes awk printf differ from substitution.
+-func awkPrintf(args, line string, fields []string, nr int) (string, bool) {
+-	args = strings.TrimSpace(args)
+-	if !strings.HasPrefix(args, "\"") {
+-		// printf expr (no quoted format): the expression's value IS the
+-		// format — `printf $1` prints the field verbatim
+-		v, ok := awkEval(args, line, fields, nr)
+-		if !ok {
+-			v = args
+-		}
+-		return fmtExpand(v, nil), true
+-	}
+-	end := 1
+-	for end < len(args) && args[end] != '"' {
+-		if args[end] == '\\' {
+-			end++
+-		}
+-		end++
+-	}
+-	if end >= len(args) {
+-		return "", false
+-	}
+-	format := unescape(args[1:end])
+-	rest := strings.TrimSpace(args[end+1:])
+-	if rest == "" {
+-		return format, true
+-	}
+-	var parts []string
+-	depth := 0
+-	cur := strings.Builder{}
+-	for i := 0; i < len(rest); i++ {
+-		c := rest[i]
+-		switch {
+-		case c == '(':
+-			depth++
+-		case c == ')':
+-			depth--
+-		case c == ',' && depth == 0:
+-			parts = append(parts, strings.TrimSpace(cur.String()))
+-			cur.Reset()
+-			continue
+-		}
+-		cur.WriteByte(c)
+-	}
+-	if s := strings.TrimSpace(cur.String()); s != "" {
+-		parts = append(parts, s)
+-	}
+-	var vals []string
+-	for _, p := range parts {
+-		v, ok := awkEval(p, line, fields, nr)
+-		if !ok {
+-			vals = append(vals, p)
+-		} else {
+-			vals = append(vals, v)
+-		}
+-	}
+-	var out strings.Builder
+-	vi := 0
+-	for vi < len(vals) {
+-		var once strings.Builder
+-		consumed := 0
+-		for i := 0; i < len(format); i++ {
+-			if format[i] == '%' && i+1 < len(format) {
+-				if format[i+1] == '%' {
+-					once.WriteByte('%')
+-					i++
+-					continue
+-				}
+-				j := i + 1
+-				for j < len(format) && !strings.ContainsRune("sdifuxX", rune(format[j])) {
+-					j++
+-				}
+-				if j >= len(format) {
+-					once.WriteByte(format[i])
+-					continue
+-				}
+-				v := vals[vi]
+-				vi++
+-				consumed++
+-				switch format[j] {
+-				case 'd', 'i', 'u':
+-					n, _ := strconv.Atoi(strings.TrimSpace(v))
+-					once.WriteString(strconv.Itoa(n))
+-				case 'f':
+-					f, _ := strconv.ParseFloat(strings.TrimSpace(v), 64)
+-					once.WriteString(strconv.FormatFloat(f, 'f', -1, 64))
+-				default:
+-					once.WriteString(v)
+-				}
+-				i = j
+-				continue
+-			}
+-			once.WriteByte(format[i])
+-		}
+-		out.WriteString(once.String())
+-		if consumed == 0 {
+-			break
+-		}
+-	}
+-	return out.String(), true
+-}
+-
+ // ---------------- sed ----------------
+ 
+ type sedCmd struct {
+@@ -1607,6 +1029,13 @@ func trSet(s string) []rune {
+ 				out = append(out, '\t')
+ 			case 'r':
+ 				out = append(out, '\r')
++			case '0', '1', '2', '3', '4', '5', '6', '7': // \0, \012
++				v, j := rune(0), i+1
++				for ; j < len(rs) && j < i+4 && rs[j] >= '0' && rs[j] <= '7'; j++ {
++					v = v*8 + rs[j] - '0'
++				}
++				out = append(out, v)
++				i = j - 2
+ 			default:
+ 				out = append(out, rs[i+1])
+ 			}
+@@ -1726,11 +1155,38 @@ func filterTr(tk []string, in string) (string, int, bool) {
+ 
+ // ---------------- sort ----------------
+ 
++// splitSortOpts takes bundled options apart: -rn, -nk2.
++func splitSortOpts(in []string) (out []string) {
++	for i, a := range in {
++		if len(a) < 3 || a[0] != '-' || a[1] == '-' || i > 0 && (in[i-1] == "-t" || in[i-1] == "-k") {
++			out = append(out, a)
++			continue
++		}
++		for j := 1; j < len(a); j++ {
++			if strings.IndexByte("ktoTS", a[j]) >= 0 { // the rest is its value
++				out = append(out, "-"+a[j:])
++				break
++			}
++			out = append(out, "-"+a[j:j+1])
++		}
++	}
++	return out
++}
++
+ func filterSort(tk []string, in string) (string, int, bool) {
+ 	var num, rev, uniq, fold, blank bool
+ 	key := 0
+ 	sep := byte(0)
+-	rest := tk[1:]
++	rest := splitSortOpts(tk[1:])
++	setKey := func(s string) { // 2, 2,2nr, 1.3n
++		n := 0
++		for n < len(s) && s[n] >= '0' && s[n] <= '9' {
++			n++
++		}
++		key, _ = strconv.Atoi(s[:n])
++		num = num || strings.Contains(s, "n")
++		rev = rev || strings.Contains(s, "r")
++	}
+ 	for i := 0; i < len(rest); i++ {
+ 		a := rest[i]
+ 		switch {
+@@ -1745,12 +1201,10 @@ func filterSort(tk []string, in string) (string, int, bool) {
+ 		case a == "-b":
+ 			blank = true
+ 		case a == "-k" && i+1 < len(rest):
+-			k := strings.SplitN(rest[i+1], ".", 2)[0]
+-			key, _ = strconv.Atoi(k)
++			setKey(rest[i+1])
+ 			i++
+ 		case strings.HasPrefix(a, "-k"):
+-			k := strings.SplitN(a[2:], ".", 2)[0]
+-			key, _ = strconv.Atoi(k)
++			setKey(a[2:])
+ 		case a == "-t" && i+1 < len(rest):
+ 			if len(rest[i+1]) > 0 {
+ 				sep = rest[i+1][0]
+@@ -1803,7 +1257,10 @@ func filterSort(tk []string, in string) (string, int, bool) {
+ 	}
+ 	sort.SliceStable(ls, func(i, j int) bool {
+ 		if num {
+-			return numOf(ls[i]) < numOf(ls[j])
++			if a, b := numOf(ls[i]), numOf(ls[j]); a != b {
++				return a < b
++			}
++			return ls[i] < ls[j]
+ 		}
+ 		a, b := keyOf(ls[i]), keyOf(ls[j])
+ 		if fold {
+diff --git a/internal/protocols/strategies/SSH/proctable.go b/internal/protocols/strategies/SSH/proctable.go
+new file mode 100644
+index 0000000..de4f4e3
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/proctable.go
+@@ -0,0 +1,587 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++//
++// /proc/<pid>, written from the process table ps shows, so a script that walks /proc
++// counts the same machine: its names, parents and CPU time. Also what /sys lists.
++package SSH
++
++import (
++	"fmt"
++	"path"
++	"regexp"
++	"sort"
++	"strconv"
++	"strings"
++	"time"
++)
++
++type procRow struct {
++	pid, ppid  int
++	user, tty  string
++	state      string // as ps has it: Ss, I<, R+
++	start, cpu string
++	vsz, rss   int64
++	args       string
++}
++
++func (r *procRow) kernel() bool { return strings.HasPrefix(r.args, "[") }
++
++func (r *procRow) comm() string {
++	a := r.args
++	if r.kernel() {
++		a = strings.Trim(a, "[]")
++	} else {
++		a, _, _ = strings.Cut(a, " ")
++		a = strings.TrimPrefix(strings.TrimSuffix(path.Base(a), ":"), "-")
++	}
++	if r.pid == 1 {
++		a = "systemd"
++	}
++	return a[:min(len(a), 15)] // the kernel keeps no more
++}
++
++// exe is the program's own file.
++func (fs *fakeFS) exeOf(r *procRow) string {
++	if r.kernel() {
++		return linkNone
++	}
++	if fs.user != "" && fs.user != "root" && r.user != fs.user {
++		return linkDenied
++	}
++	if r.pid == 1 {
++		return "/usr/lib/systemd/systemd"
++	}
++	p, _, _ := strings.Cut(r.args, " ")
++	if !strings.HasPrefix(p, "/") { // `sshd: root [priv]`, `postgres: walwriter`, `-bash`
++		name := strings.TrimPrefix(strings.TrimSuffix(p, ":"), "-")
++		p = "/usr/bin/" + name
++		if known := knownBins[name]; known != "" {
++			p = known
++		}
++		for i := range fs.ptab {
++			for _, w := range strings.Fields(fs.ptab[i].args)[:min(4, len(strings.Fields(fs.ptab[i].args)))] {
++				if strings.HasPrefix(w, "/") && path.Base(w) == name {
++					p = w
++				}
++			}
++		}
++	}
++	return fs.follow(p)
++}
++
++// ticks turns ps's TIME into hundredths of a second.
++func ticks(s string) int64 {
++	var days, t int64
++	if d, rest, ok := strings.Cut(s, "-"); ok {
++		days, _ = strconv.ParseInt(d, 10, 64)
++		s = rest
++	}
++	for _, f := range strings.Split(s, ":") {
++		n, _ := strconv.ParseInt(f, 10, 64)
++		t = t*60 + n
++	}
++	return (days*86400 + t) * 100
++}
++
++// allProcs reads ps once, and adds what the visitor runs.
++func (fs *fakeFS) allProcs(answer func(string) (string, string)) []procRow {
++	if fs.nas {
++		return fs.nasRows()
++	}
++	if !fs.ptried && answer != nil {
++		fs.ptried = true
++		fs.ptab = readPS(answer, fs.procs)
++	}
++	if len(fs.ptab) == 0 {
++		return nil
++	}
++	return append(append([]procRow{}, fs.ptab...), fs.ownRows()...)
++}
++
++func (fs *fakeFS) ownRows() []procRow {
++	var out []procRow
++	for _, p := range fs.procs {
++		out = append(out, procRow{pid: p.pid, ppid: 1, user: fs.user, tty: "?", state: "Sl", start: p.at.Format("15:04"), cpu: "0:01", vsz: 711220, rss: 9120, args: p.cmd})
++	}
++	shell, _ := strconv.Atoi(special("$", fs.vars))
++	up, _ := strconv.Atoi(special("PPID", fs.vars))
++	name := fs.comm
++	if name == "" {
++		name = "-bash"
++	}
++	for i := range fs.ptab {
++		if fs.ptab[i].pid == shell {
++			shell = 0
++			break
++		}
++	}
++	if shell > 0 {
++		out = append(out, procRow{pid: shell, ppid: up, user: fs.user, tty: "pts/0", state: "Ss", start: time.Now().Format("15:04"), cpu: "0:00", vsz: 10300, rss: 5100, args: name})
++	}
++	return out
++}
++
++func readPS(answer func(string) (string, string), theirs []*fakeProc) []procRow {
++	aux, _ := answer("ps aux")
++	if !strings.HasPrefix(aux, "USER ") {
++		return nil
++	}
++	ef, _ := answer("ps -ef")
++	parent := map[int]int{}
++	for _, l := range strings.Split(ef, "\n") {
++		if f := strings.Fields(l); len(f) > 7 {
++			pid, _ := strconv.Atoi(f[1])
++			parent[pid], _ = strconv.Atoi(f[2])
++		}
++	}
++	skip := map[int]bool{0: true}
++	for _, p := range theirs {
++		skip[p.pid] = true
++	}
++	var out []procRow
++	for _, l := range strings.Split(aux, "\n") {
++		f := strings.Fields(l)
++		if len(f) < 11 || f[10] == "ps" {
++			continue
++		}
++		r := procRow{user: f[0], tty: f[6], state: f[7], start: f[8], cpu: f[9], args: strings.Join(f[10:], " ")}
++		r.pid, _ = strconv.Atoi(f[1])
++		r.vsz, _ = strconv.ParseInt(f[4], 10, 64)
++		r.rss, _ = strconv.ParseInt(f[5], 10, 64)
++		if skip[r.pid] {
++			continue
++		}
++		skip[r.pid] = true
++		switch pp, ok := parent[r.pid]; {
++		case r.pid <= 2:
++		case ok:
++			r.ppid = pp
++		case r.kernel():
++			r.ppid = 2
++		default:
++			r.ppid = 1
++		}
++		out = append(out, r)
++	}
++	return out
++}
++
++func (fs *fakeFS) nasRows() []procRow {
++	var out []procRow
++	have := map[int]bool{}
++	for _, p := range fs.nasProcs("") {
++		if p.cmd == "" {
++			continue
++		}
++		r := procRow{pid: p.pid, ppid: 1, user: p.user, tty: p.tty, state: p.st, start: "", cpu: "0:03", args: p.cmd, vsz: int64(p.vsz), rss: int64(p.rss)}
++		switch {
++		case r.pid <= 2:
++			r.ppid = 0
++		case r.kernel():
++			r.ppid = 2
++		}
++		have[p.pid] = true
++		out = append(out, r)
++	}
++	for _, n := range fs.box.pidList() {
++		if !have[n] {
++			out = append(out, procRow{pid: n, ppid: 2, user: "root", tty: "?", state: "I", start: "", cpu: "0:00", args: fmt.Sprintf("[kworker/%d:%d]", n%16, n%3)})
++		}
++	}
++	return out
++}
++
++// pids are the processes /proc lists.
++func (fs *fakeFS) pids() []int {
++	if fs.nas {
++		return fs.box.pidList()
++	}
++	rows := fs.allProcs(fs.ans)
++	if len(rows) == 0 {
++		return basePids
++	}
++	var out []int
++	for _, r := range rows {
++		out = append(out, r.pid)
++	}
++	sort.Ints(out)
++	return out
++}
++
++// procPid is N in /proc/N/…, or 0.
++func procPid(p string) int {
++	rest, ok := strings.CutPrefix(p, "/proc/")
++	if !ok {
++		return 0
++	}
++	first, _, _ := strings.Cut(rest, "/")
++	n, err := strconv.Atoi(first)
++	if err != nil || n < 0 {
++		return 0
++	}
++	return n
++}
++
++// procGone: p belongs to a process that is not running.
++func (fs *fakeFS) procGone(p string) bool {
++	n := procPid(p)
++	return n > 0 && len(fs.ptab) > 0 && fs.ents["/proc/"+strconv.Itoa(n)] == nil
++}
++
++var (
++	reProcPath  = regexp.MustCompile(`/proc/([\w*?\[\]!-]+)(/[\w*?/.\[\]-]*)?`)
++	reVarName   = regexp.MustCompile(`\$(?:\{(\w+)\}|(\w+)|\$)`)
++	reSysList   = regexp.MustCompile(`/sys/(block|class/net)/?\*?(?:[\s;|)&'"]|$)`)
++	reFirstWord = regexp.MustCompile(`^\s*(?:sudo\s+)?([^\s;|&]+)`)
++)
++
++// procLeaves are the names in /proc/<pid>.
++var procLeaves = strings.Fields(`arch_status attr autogroup auxv cgroup clear_refs cmdline comm coredump_filter cpu_resctrl_groups cpuset cwd environ exe fd fdinfo gid_map io latency limits loginuid map_files maps mem mountinfo mounts mountstats net ns numa_maps oom_adj oom_score oom_score_adj pagemap patch_state personality projid_map root sched schedstat sessionid setgroups smaps smaps_rollup stack stat statm status syscall task timens_offsets timers timerslack_ns uid_map wchan`)
++
++// loadProc brings the files of the processes a command names among the tracked ones
++// for as long as it runs, like loadFiles.
++func (fs *fakeFS) loadProc(raw string, answer func(string) (string, string)) (unload func()) {
++	loaded := map[string]*fakeEnt{}
++	unload = func() {
++		for p, e := range loaded {
++			if fs.ents[p] == e {
++				delete(fs.ents, p)
++			}
++		}
++	}
++	put := func(p string, e *fakeEnt) {
++		if fs.ents[p] == nil {
++			fs.ents[p], loaded[p] = e, e
++		}
++	}
++	if strings.Contains(raw, "$") {
++		raw = reVarName.ReplaceAllStringFunc(raw, func(m string) string {
++			name := strings.Trim(m[1:], "{}")
++			if v, ok := fs.vars[name]; ok {
++				return v
++			}
++			return special(name, fs.vars)
++		})
++	}
++	if strings.Contains(raw, "/sys/") && !fs.nas {
++		for _, m := range reSysList.FindAllStringSubmatch(raw, 3) {
++			dir := "/sys/" + m[1]
++			put(dir, &fakeEnt{dir: true, mt: fs.boot()})
++			for _, n := range fs.sysNames(m[1], answer) {
++				put(dir+"/"+n[0], &fakeEnt{link: n[1], mt: fs.boot()})
++			}
++		}
++	}
++	if pid := procPid(fs.cwd + "/"); pid > 0 {
++		raw += " " + fs.cwd + "/"
++	}
++	if !strings.Contains(raw, "/proc/") {
++		return
++	}
++	var rows []procRow
++	verb := ""
++	if m := reFirstWord.FindStringSubmatch(raw); m != nil {
++		verb = path.Base(m[1])
++	}
++	for _, m := range reProcPath.FindAllStringSubmatch(raw, 8) {
++		first, rest := m[1], strings.TrimPrefix(m[2], "/")
++		if first == "self" || first == "thread-self" || first == "*" {
++			dir := "/proc/self/"
++			if first == "thread-self" {
++				dir = "/proc/thread-self/"
++			}
++			if first != "*" || rest != "" {
++				fs.putSelf(put, dir, rest, verb, raw)
++			}
++		}
++		_, err := strconv.Atoi(first)
++		if err != nil && !strings.ContainsAny(first, "*?[") {
++			continue
++		}
++		if rows == nil {
++			rows = fs.allProcs(answer)
++		}
++		re := wildcardRe(first)
++		for i := range rows {
++			if n := strconv.Itoa(rows[i].pid); re != nil && re.MatchString(n) {
++				put("/proc/"+n, &fakeEnt{dir: true, mt: fs.boot(), mode: "dr-xr-xr-x"})
++				fs.putProc(put, "/proc/"+n+"/", rest, verb, &rows[i], answer)
++			}
++		}
++	}
++	return
++}
++
++// readsLinks: only what looks at a link itself gets one; a reader wants the program.
++var readsLinks = map[string]bool{"ls": true, "readlink": true, "realpath": true, "stat": true, "[": true, "[[": true, "test": true, "for": true, "find": true, "dir": true}
++
++func (fs *fakeFS) putProc(put func(string, *fakeEnt), dir, rest, verb string, r *procRow, answer func(string) (string, string)) {
++	want := func(leaf string) bool {
++		re := wildcardRe(rest)
++		return rest == "" || re != nil && re.MatchString(leaf)
++	}
++	text := func(leaf, mode string, data func() string) {
++		if want(leaf) {
++			put(dir+leaf, &fakeEnt{data: data(), mt: fs.boot(), mode: mode})
++		}
++	}
++	text("comm", "-rw-r--r--", func() string { return r.comm() + "\n" })
++	text("cmdline", "-r--r--r--", func() string {
++		if r.kernel() {
++			return ""
++		}
++		if strings.Contains(r.args, ": ") { // they write their own title
++			return r.args + "\x00"
++		}
++		return strings.ReplaceAll(r.args, " ", "\x00") + "\x00"
++	})
++	text("stat", "-r--r--r--", func() string { return fs.statLine(r) })
++	text("status", "-r--r--r--", func() string { return fs.statusText(r, answer) })
++	text("cgroup", "-r--r--r--", func() string { return fs.cgroupOf(r, answer) + "\n" })
++	if !readsLinks[verb] {
++		return
++	}
++	for _, leaf := range []string{"exe", "cwd", "root"} {
++		if !want(leaf) {
++			continue
++		}
++		to := fs.exeOf(r)
++		if noTarget(to) != linkDenied && noTarget(to) != "Permission denied" && leaf != "exe" {
++			to = "/"
++			if leaf == "cwd" && strings.HasSuffix(r.args, "bash") {
++				to = fs.home()
++			}
++		}
++		put(dir+leaf, &fakeEnt{link: to, mt: fs.boot()})
++	}
++}
++
++// putSelf is /proc/self for the program that reads it.
++func (fs *fakeFS) putSelf(put func(string, *fakeEnt), dir, rest, verb, raw string) {
++	args := tokensVars(raw, fs.vars)
++	if i := strings.IndexAny(raw, "|;<>"); i >= 0 {
++		args = tokensVars(raw[:i], fs.vars)
++	}
++	comm, exe := fs.comm, "/usr/bin/bash"
++	if comm == "" {
++		comm = "bash"
++	}
++	if !shellBuiltins[verb] && knownBins[verb] != "" {
++		comm, exe = verb, knownBins[verb]
++	} else {
++		args = []string{"-bash"}
++	}
++	switch rest {
++	case "comm":
++		put(dir+rest, &fakeEnt{data: comm[:min(len(comm), 15)] + "\n", mt: fs.boot()})
++	case "cmdline":
++		put(dir+rest, &fakeEnt{data: strings.Join(args, "\x00") + "\x00", mt: fs.boot(), mode: "-r--r--r--"})
++	case "stat", "status":
++		if e := fs.ents["/proc/self/"+rest]; e != nil {
++			c := *e
++			put(dir+rest, &c)
++		}
++	case "exe", "cwd", "root":
++		if readsLinks[verb] {
++			put(dir+rest, &fakeEnt{link: map[string]string{"exe": fs.follow(exe), "cwd": fs.cwd, "root": "/"}[rest], mt: time.Now().Unix()})
++		}
++	}
++}
++
++func (fs *fakeFS) statLine(r *procRow) string {
++	cpu := ticks(r.cpu)
++	boot := fs.boot()
++	since := boot
++	now := time.Now()
++	if t, err := time.ParseInLocation("15:04", r.start, now.Location()); err == nil {
++		since = time.Date(now.Year(), now.Month(), now.Day(), t.Hour(), t.Minute(), 7, 0, now.Location()).Unix()
++	} else if t, err := time.ParseInLocation("Jan02", r.start, now.Location()); err == nil {
++		d := time.Date(now.Year(), t.Month(), t.Day(), 9, 12, 7, 0, now.Location())
++		if d.After(now) {
++			d = d.AddDate(-1, 0, 0)
++		}
++		since = d.Unix()
++	}
++	start := min(max(since-boot, 0), max(now.Unix()-boot, 1))*100 + int64(r.pid)
++	if since <= boot || r.kernel() || r.start == time.Unix(boot, 0).Format("Jan02") {
++		start = int64(r.pid) // it came up with the machine
++	}
++	tty, front, lead := 0, -1, r.pid
++	if n, err := strconv.Atoi(strings.TrimPrefix(r.tty, "pts/")); err == nil {
++		tty, front = 34816+n, r.pid
++	} else if n, err := strconv.Atoi(strings.TrimPrefix(r.tty, "tty")); err == nil {
++		tty, front = 1024+n, r.pid
++	}
++	flags, limit, a := int64(4194560), "18446744073709551615", "94051287441408 94051288356429 140726384520288"
++	nice, prio := 0, 20
++	if r.kernel() {
++		flags, a, lead = 69238880, "0 0 0", 0
++	}
++	if strings.Contains(r.state, "<") {
++		nice, prio = -20, 0
++	}
++	return fmt.Sprintf("%d (%s) %s %d %d %d %d %d %d %d 0 %d 0 %d %d 0 0 %d %d 1 0 %d %d %d %s %s 0 0 0 0 4096 1260 0 0 0 17 %d 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
++		r.pid, r.comm(), r.state[:1], r.ppid, lead, lead, tty, front, flags, r.rss/3, r.rss/900, cpu-cpu/3, cpu/3, prio, nice, start, r.vsz*1024, r.rss/4, limit, a, r.pid%32)
++}
++
++func (fs *fakeFS) statusText(r *procRow, answer func(string) (string, string)) string {
++	uid := 0
++	if r.user != "root" && answer != nil {
++		passwd := ""
++		if e := fs.ents["/etc/passwd"]; e != nil {
++			passwd = e.data
++		} else {
++			passwd, _ = answer("cat /etc/passwd")
++		}
++		for _, l := range strings.Split(passwd, "\n") {
++			if f := strings.Split(l, ":"); len(f) > 3 && (f[0] == r.user || strings.HasSuffix(r.user, "+") && strings.HasPrefix(f[0], strings.TrimSuffix(r.user, "+"))) {
++				uid, _ = strconv.Atoi(f[2])
++				break
++			}
++		}
++	}
++	state := map[string]string{"R": "R (running)", "I": "I (idle)", "D": "D (disk sleep)", "Z": "Z (zombie)", "T": "T (stopped)"}[r.state[:1]]
++	if state == "" {
++		state = "S (sleeping)"
++	}
++	caps := "000001ffffffffff"
++	if uid != 0 {
++		caps = "0000000000000000"
++	}
++	fd, id := 64, fmt.Sprintf("%d\t%d\t%d\t%d", uid, uid, uid, uid)
++	if r.pid == 1 {
++		fd = 256
++	}
++	var b strings.Builder
++	fmt.Fprintf(&b, "Name:\t%s\nUmask:\t0022\nState:\t%s\nTgid:\t%d\nNgid:\t0\nPid:\t%d\nPPid:\t%d\nTracerPid:\t0\nUid:\t%s\nGid:\t%s\nFDSize:\t%d\nGroups:\t \nNStgid:\t%d\nNSpid:\t%d\nNSpgid:\t%d\nNSsid:\t%d\n",
++		r.comm(), state, r.pid, r.pid, r.ppid, id, id, fd, r.pid, r.pid, r.pid, r.pid)
++	if !r.kernel() {
++		fmt.Fprintf(&b, "VmPeak:\t%8d kB\nVmSize:\t%8d kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t%8d kB\nVmRSS:\t%8d kB\n", r.vsz+int64(r.pid%7)*64, r.vsz, r.rss+int64(r.pid%5)*32, r.rss)
++	}
++	fmt.Fprintf(&b, "Threads:\t1\nSigQ:\t0/1030821\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nCapInh:\t0000000000000000\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000000000\nNoNewPrivs:\t0\nSeccomp:\t0\nSeccomp_filters:\t0\n", caps, caps)
++	return b.String()
++}
++
++// units whose name is not their program's
++var procUnits = map[string]string{"dockerd": "docker", "sshd": "ssh", "dbus-daemon": "dbus", "rsyslogd": "rsyslog", "polkitd": "polkit", "udisksd": "udisks2",
++	"nvidia-persistenced": "nvidia-persistenced", "smsd": "smstools", "smartd": "smartmontools", "agetty": "system-getty.slice/getty@tty1", "postgres": "system-postgresql.slice/postgresql@15-main",
++	"offsite-sync.sh": "offsite-sync", "unattended-upgrade-shutdown": "unattended-upgrades"}
++
++func (fs *fakeFS) cgroupOf(r *procRow, answer func(string) (string, string)) string {
++	switch {
++	case r.pid == 1:
++		return "0::/init.scope"
++	case r.kernel():
++		return "0::/"
++	case strings.HasPrefix(r.tty, "pts/") || strings.HasPrefix(r.args, "sshd: ") && !strings.Contains(r.args, "listener"):
++		if strings.Contains(r.args, "admin") || r.user == "admin" {
++			return "0::/user.slice/user-1000.slice/session-12.scope"
++		}
++		if answer != nil && !fs.nas {
++			if own, _ := answer("cat /proc/self/cgroup"); strings.HasPrefix(own, "0::/") {
++				return strings.TrimSpace(own)
++			}
++		}
++		return "0::/user.slice/user-0.slice/session-41.scope"
++	}
++	f := strings.Fields(r.args)
++	name := strings.TrimSuffix(path.Base(f[0]), ":")
++	if len(f) > 1 && strings.HasPrefix(f[1], "/") && (name == "bash" || name == "sh" || name == "python3") {
++		name = path.Base(f[1])
++	}
++	if u := procUnits[name]; u != "" {
++		name = u
++	}
++	return "0::/system.slice/" + name + ".service"
++}
++
++// sysNames are the entries of /sys/block and /sys/class/net, with what they point at.
++func (fs *fakeFS) sysNames(dir string, answer func(string) (string, string)) (out [][2]string) {
++	if dir == "class/net" {
++		for _, l := range strings.Split(procNetDev, "\n") {
++			if n, _, ok := strings.Cut(l, ":"); ok {
++				n = strings.TrimSpace(n)
++				to := "../../devices/virtual/net/" + n
++				if strings.HasPrefix(n, "en") {
++					to = "../../devices/pci0000:30/0000:30:02.0/0000:31:00." + strconv.Itoa(int(n[len(n)-1]-'1')) + "/net/" + n
++				}
++				out = append(out, [2]string{n, to})
++			}
++		}
++		return
++	}
++	disks, _ := answer("lsblk")
++	seen := map[string]bool{}
++	for _, l := range strings.Split(disks, "\n") {
++		f := strings.Fields(strings.TrimLeft(l, "├└─│ "))
++		if len(f) < 6 || seen[f[0]] {
++			continue
++		}
++		to := "../devices/virtual/block/" + f[0]
++		switch t := f[5]; {
++		case t == "disk" && strings.HasPrefix(f[0], "nvme"):
++			to = "../devices/pci0000:64/0000:64:02.0/0000:65:00.0/nvme/nvme0/" + f[0]
++		case t == "disk" || t == "rom":
++			to = "../devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/" + f[0]
++		case t != "loop" && !strings.HasPrefix(t, "raid"):
++			continue
++		}
++		seen[f[0]] = true
++		out = append(out, [2]string{f[0], to})
++	}
++	return
++}
++
++// globProc expands /proc patterns: only its processes are known here.
++func (fs *fakeFS) globProc(args []string) []string {
++	if len(args) == 0 || args[0] == "find" || args[0] == "echo" {
++		return args
++	}
++	var out []string
++	for i, a := range args {
++		if !strings.HasPrefix(a, "/proc/") || !strings.ContainsAny(a, "*?[") {
++			if out != nil {
++				out = append(out, a)
++			}
++			continue
++		}
++		if out == nil {
++			out = append(out, args[:i]...)
++		}
++		out = append(out, fs.globExpand(a)...)
++	}
++	if out == nil {
++		return args
++	}
++	return out
++}
++
++var reColumns = regexp.MustCompile(`\t+| {2,}`)
++
++// onePerLine is what a plain ls writes into a pipe: the table and the model answer in
++// columns, as on a screen.
++func onePerLine(cmd, out string) string {
++	f := strings.Fields(cmd)
++	if len(f) == 0 || path.Base(f[0]) != "ls" {
++		return out
++	}
++	for _, a := range f[1:] {
++		if a == "|" {
++			break
++		}
++		if strings.HasPrefix(a, "--format") || strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "lCxmgonsi") {
++			return out
++		}
++	}
++	var b strings.Builder
++	for _, l := range strings.SplitAfter(out, "\n") {
++		if strings.HasPrefix(l, "ls: ") || strings.HasPrefix(l, "total ") || strings.TrimSpace(l) == "" {
++			b.WriteString(l)
++			continue
++		}
++		b.WriteString(reColumns.ReplaceAllString(strings.TrimRight(l, " \t\n"), "\n"))
++		if strings.HasSuffix(l, "\n") {
++			b.WriteByte('\n')
++		}
++	}
++	return b.String()
++}
+diff --git a/internal/protocols/strategies/SSH/script_run.go b/internal/protocols/strategies/SSH/script_run.go
+index 00bd0ee..ec47c1e 100644
+--- a/internal/protocols/strategies/SSH/script_run.go
++++ b/internal/protocols/strategies/SSH/script_run.go
+@@ -44,6 +44,7 @@ type scriptState struct {
+ // fresh forgets what belongs to one line only.
+ func (s *scriptState) fresh() {
+ 	s.docs, s.deep, s.sub, s.fn, s.calls, s.asks, s.waited, s.quit, s.ret, s.code, s.locals = nil, 0, 0, 0, 0, 0, 0, false, false, 0, nil
++	s.catch, s.errs = 0, ""
+ }
+ 
+ func (fs *fakeFS) stopped() bool { return fs.leave || fs.sc.quit || fs.sc.ret }
+@@ -106,6 +107,7 @@ func (fs *fakeFS) subshell(src string, args []string, answer func(string) (strin
+ 	fs.vars, fs.cwd, s.funcs, fs.hist, fs.brk, s.locals = vars, cwd, funcs, hist, brk, locals
+ 	s.quit, s.ret = false, false
+ 	s.code, _ = strconv.Atoi(st)
++	fs.stderr = false // that was its last command, not all of it
+ 	return out, s.code == 0
+ }
+ 
+@@ -493,7 +495,7 @@ func hasVar(s string) bool {
+ 
+ // splitErrors tells what a command wrote to stderr from the rest.
+ func splitErrors(out string) (std, errs string) {
+-	if !strings.Contains(out, ": ") {
++	if !strings.Contains(out, ": ") && !strings.HasPrefix(out, "no crontab") {
+ 		return out, ""
+ 	}
+ 	var a, b strings.Builder
+@@ -581,8 +583,7 @@ func (fs *fakeFS) substitute(raw string, answer func(string) (string, string)) (
+ 		out, side, ok := fs.apart(func() (string, bool) { return fs.subshell(inner, nil, answer) })
+ 		fs.stdin, fs.piped = in, target
+ 		fs.sc.subOK = ok
+-		out, bad := splitErrors(out)
+-		errs.WriteString(side + bad)
++		errs.WriteString(side)
+ 		out = strings.TrimRight(strings.ReplaceAll(out, "\x00", ""), "\n")
+ 		switch {
+ 		case dq:
+@@ -865,7 +866,9 @@ func special(name string, vars map[string]string) string {
+ 	case "-":
+ 		return "hBc"
+ 	case "PPID":
+-		return "4207"
++		return "4211" // sshd, as ps has it
++	case "EPOCHSECONDS":
++		return strconv.FormatInt(time.Now().Unix(), 10)
+ 	case "@", "*":
+ 		return strings.Join(getArgs(vars)[1:], " ")
+ 	}
+@@ -1185,32 +1188,24 @@ func (t *testArgs) one(flag, p string) bool {
+ // ---------------- the redirections after a block ----------------
+ 
+ // blockTail sends what a block printed where the text after it says.
+-func (fs *fakeFS) blockTail(tail, res string, ok bool, answer func(string) (string, string)) (string, bool) {
++func (fs *fakeFS) blockTail(tail string, run func() (string, bool), answer func(string) (string, string)) (res string, ok bool) {
+ 	stages := splitPipe(tail)
+-	if reStderrNull.MatchString(" " + stages[0]) {
+-		res = dropErrLines(res)
+-	}
++	_, to, _ := stripRedir("x " + stages[0])
++	errs := fs.streams(stages[0], to != "" || len(stages) > 1, func() { res, ok = run() })
+ 	if _, target, app := stripRedir("x " + stages[0]); target != "" {
+ 		if tt := tokensVars(target, fs.vars); len(tt) == 1 {
+ 			target = tt[0]
+ 		}
+-		_, errs := splitErrors(res)
+-		if strings.Contains(stages[0], "2>&1") || strings.Contains(stages[0], "&>") {
+-			errs = ""
+-		}
+ 		if fs.denied(fs.resolve(target), true) {
+-			return fs.noWrite(target, "Permission denied"), false
+-		}
+-		if errs != "" {
+-			res = dropErrLines(res)
++			return fs.complain(fs.noWrite(target, "Permission denied")), false
+ 		}
+ 		fs.writeTarget(target, app, res)
+-		res = errs
++		res = ""
+ 	}
+ 	if len(stages) > 1 {
+ 		res, ok, _ = fs.pipeStages(stages[1:], res, ok, true, answer)
+ 	}
+-	return res, ok
++	return fs.complain(errs) + res, ok
+ }
+ 
+ var reTailIn = regexp.MustCompile(`(?:^|\s)<\s*([^\s<>&|(]+)`)
+@@ -1271,7 +1266,7 @@ func (fs *fakeFS) execGroup(raw, stdin string, answer func(string) (string, stri
+ 	} else if m := reTailIn.FindStringSubmatch(tail); m != nil {
+ 		if tt := tokensVars(m[1], fs.vars); len(tt) == 1 {
+ 			if e := fs.ents[fs.resolve(tt[0])]; e == nil && tt[0] != "/dev/null" {
+-				return fs.noRead(tt[0], "No such file or directory"), false, true
++				return fs.complain(fs.noRead(tt[0], "No such file or directory")), false, true
+ 			} else if e != nil {
+ 				stdin = e.data
+ 			}
+@@ -1282,23 +1277,19 @@ func (fs *fakeFS) execGroup(raw, stdin string, answer func(string) (string, stri
+ 	if background {
+ 		tail = strings.TrimSuffix(tail, "&")
+ 	}
+-	fs.stdin = stdin
+-	if stages := splitPipe(tail); reStderrNull.MatchString(" "+stages[0]) && kind != 0 {
+-		out, _, ok = fs.apart(func() (string, bool) {
+-			o, good, _ := fs.execGroup(string(kind)+body+map[byte]string{'(': ")", '{': "}"}[kind], stdin, answer)
+-			return o, good
+-		})
+-	} else if kind == '(' || background {
+-		out, ok = fs.subshell(body, nil, answer)
+-	} else {
+-		out, _ = fs.runText(body, answer)
+-		ok = fs.vars["?"] == "0" || fs.vars["?"] == ""
+-		if !ok && fs.sc.code == 0 {
++	out, ok = fs.blockTail(tail, func() (o string, good bool) {
++		fs.stdin = stdin
++		defer func() { fs.stdin = in }()
++		if kind == '(' || background {
++			return fs.subshell(body, nil, answer)
++		}
++		o, _ = fs.runText(body, answer)
++		good = fs.vars["?"] == "0" || fs.vars["?"] == ""
++		if !good && fs.sc.code == 0 {
+ 			fs.sc.code, _ = strconv.Atoi(fs.vars["?"])
+ 		}
+-	}
+-	fs.stdin = in
+-	out, ok = fs.blockTail(tail, out, ok, answer)
++		return o, good
++	}, answer)
+ 	return out, ok || background, true
+ }
+ 
+@@ -1322,21 +1313,23 @@ func (fs *fakeFS) execForC(steps []step, i *int, answer func(string) (string, st
+ 	ok := true
+ 	end := time.Now().Add(whileMax)
+ 	var out strings.Builder
+-	fs.forLoop++
+-	for n := 0; n < 2000 && out.Len() < whileOut && time.Now().Before(end); n++ {
+-		if v, good := arithDo(m[2], fs.vars); strings.TrimSpace(m[2]) != "" && (!good || v == 0) {
+-			break
+-		}
+-		ok = fs.runSteps(body, answer, &out, name)
+-		stop := fs.brk == 'b'
+-		fs.brk = 0
+-		if stop || fs.stopped() || fs.away() {
+-			break
++	res, ok2 := fs.blockTail(tail, func() (string, bool) {
++		fs.forLoop++
++		defer func() { fs.forLoop-- }()
++		for n := 0; n < 2000 && out.Len() < whileOut && time.Now().Before(end); n++ {
++			if v, good := arithDo(m[2], fs.vars); strings.TrimSpace(m[2]) != "" && (!good || v == 0) {
++				break
++			}
++			ok = fs.runSteps(body, answer, &out, name)
++			stop := fs.brk == 'b'
++			fs.brk = 0
++			if stop || fs.stopped() || fs.away() {
++				break
++			}
++			arithDo(m[3], fs.vars)
+ 		}
+-		arithDo(m[3], fs.vars)
+-	}
+-	fs.forLoop--
+-	res, ok2 := fs.blockTail(tail, out.String(), ok, answer)
++		return out.String(), ok
++	}, answer)
+ 	b.WriteString(res)
+ 	return true, ok2
+ }
+diff --git a/internal/protocols/strategies/SSH/script_scan.go b/internal/protocols/strategies/SSH/script_scan.go
+index 1bd4d06..4b87956 100644
+--- a/internal/protocols/strategies/SSH/script_scan.go
++++ b/internal/protocols/strategies/SSH/script_scan.go
+@@ -267,6 +267,9 @@ func splitShell(line string) []step {
+ 		case c == '|' && two:
+ 			flush("||")
+ 			i++
++		case c == '|' && i+1 < len(rs) && rs[i+1] == '&':
++			b.WriteString("|&")
++			i++
+ 		case c == '&' && !(i > 0 && (rs[i-1] == '>' || rs[i-1] == '<')) && !(i+1 < len(rs) && rs[i+1] == '>'):
+ 			b.WriteRune(c)
+ 			flush(";")
+@@ -289,10 +292,12 @@ func splitPipe(s string) []string {
+ 	from := 0
+ 	for i, c := range rs {
+ 		if c == '|' && sc.plain[i] && !(i > 0 && rs[i-1] == '>') {
+-			out = append(out, strings.TrimSpace(string(rs[from:i])))
+-			if from = i + 1; from < len(rs) && rs[from] == '&' {
++			seg := strings.TrimSpace(string(rs[from:i]))
++			if from = i + 1; from < len(rs) && rs[from] == '&' { // |& is 2>&1 |
+ 				from++
++				seg += " 2>&1"
+ 			}
++			out = append(out, seg)
+ 		}
+ 	}
+ 	return append(out, strings.TrimSpace(string(rs[from:])))
+diff --git a/internal/protocols/strategies/SSH/sessionvars.go b/internal/protocols/strategies/SSH/sessionvars.go
+index d54f076..881c57d 100644
+--- a/internal/protocols/strategies/SSH/sessionvars.go
++++ b/internal/protocols/strategies/SSH/sessionvars.go
+@@ -181,6 +181,8 @@ func (v *sessionVars) render(out string, groups []string) string {
+ 			return upDaysHours(v.upSeconds())
+ 		case "up_pretty":
+ 			return upPretty(v.upSeconds())
++		case "boot_md": // as ps dates what came up with the machine
++			return time.Unix(bootEpoch(), 0).Format("Jan02")
+ 		case "up_since":
+ 			return time.Unix(bootEpoch(), 0).Format("2006-01-02 15:04:05")
+ 		case "load1":
+diff --git a/internal/protocols/strategies/SSH/shellpid_test.go b/internal/protocols/strategies/SSH/shellpid_test.go
+index 63044fa..aa8d793 100644
+--- a/internal/protocols/strategies/SSH/shellpid_test.go
++++ b/internal/protocols/strategies/SSH/shellpid_test.go
+@@ -15,8 +15,8 @@ func TestShellIsAProcess(t *testing.T) {
+ 		return o
+ 	}
+ 	for c, want := range map[string]string{
+-		"echo $$; sh -c 'echo $PPID'; echo $$ $PPID":                                 `^4212\n4212\n4212 4207\n$`,
+-		"read -r a b < /proc/self/stat; echo $a $b":                                  `^4212 \(bash\) R 4207 4212 4212 `,
++		"echo $$; sh -c 'echo $PPID'; echo $$ $PPID":                                 `^4212\n4212\n4212 4211\n$`,
++		"read -r a b < /proc/self/stat; echo $a $b":                                  `^4212 \(bash\) R 4211 4212 4212 `,
+ 		"sh -c 'read -r a b c < /proc/self/stat; echo $b'":                           `^\(sh\)\n$`,
+ 		"bash -c '[ $$ != 4212 ] && echo other'":                                     `^other\n$`,
+ 		"grep ^Name /proc/self/status":                                               `^Name:\tgrep\n$`,
+diff --git a/internal/protocols/strategies/SSH/stderr.go b/internal/protocols/strategies/SSH/stderr.go
+new file mode 100644
+index 0000000..48bcb55
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/stderr.go
+@@ -0,0 +1,68 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"regexp"
++	"strings"
++)
++
++// Two streams: what a command complains of goes to the terminal, also when what it
++// prints goes to a pipe, a file or a variable. While somebody wants the two apart
++// (sc.catch > 0) complaints are collected in sc.errs.
++
++// reErrJoin sends the errors where the output goes: 2>&1, &>f, >&f.
++var reErrJoin = regexp.MustCompile(`(?:^|\s)(?:2>&1(?:\s|$)|&>|>&\s*[^\s\d&-])`)
++
++// errJoined tells whether a command itself, not something inside it, says so.
++func errJoined(raw string) bool {
++	if !strings.Contains(raw, ">&") && !strings.Contains(raw, "&>") {
++		return false
++	}
++	sc := scanShell([]rune(raw), false)
++	for _, m := range reErrJoin.FindAllStringIndex(raw, -1) {
++		if at := len([]rune(raw[:m[1]-1])); sc.open || sc.plain[at] {
++			return true
++		}
++	}
++	return false
++}
++
++// streams runs f, whose redirections are redir. When its output goes on to a pipe or a
++// file (on) the errors come back apart, unless they are to go the same way.
++func (fs *fakeFS) streams(redir string, on bool, f func()) (errs string) {
++	null := reStderrNull.MatchString(" " + redir)
++	switch {
++	case !null && errJoined(redir):
++		old := fs.sc.catch
++		fs.sc.catch = 0
++		f()
++		fs.sc.catch = old
++	case null || on:
++		_, errs, _ = fs.apart(func() (string, bool) { f(); return "", true })
++		if null {
++			errs = ""
++		}
++	default:
++		f()
++	}
++	return errs
++}
++
++// complain is text for the terminal: "" when somebody collects it.
++func (fs *fakeFS) complain(text string) string {
++	if fs.sc.catch == 0 {
++		return text
++	}
++	fs.sc.errs += text
++	return ""
++}
++
++// sift takes the errors out of what a command that failed has printed.
++func (fs *fakeFS) sift(out string) string {
++	if fs.sc.catch == 0 {
++		return out
++	}
++	std, errs := splitErrors(out)
++	fs.sc.errs += errs
++	return std
++}
+diff --git a/internal/protocols/strategies/SSH/truth_test.go b/internal/protocols/strategies/SSH/truth_test.go
+new file mode 100644
+index 0000000..c33d939
+--- /dev/null
++++ b/internal/protocols/strategies/SSH/truth_test.go
+@@ -0,0 +1,457 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package SSH
++
++import (
++	"encoding/json"
++	"fmt"
++	"os"
++	"path/filepath"
++	"regexp"
++	"strconv"
++	"strings"
++	"testing"
++	"time"
++)
++
++// psTable answers like the recon table does, and counts what it is asked.
++func psTable(asked *[]string) func(string) (string, string) {
++	const aux = `USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
++root           1  0.0  0.0  169456  13240 ?       Ss   Nov02     0:12 /sbin/init
++root           2  0.0  0.0       0      0 ?       S    Nov02     0:00 [kthreadd]
++root          14  0.0  0.0       0      0 ?       I<   Nov02     0:00 [kworker/0:0H]
++root         774  0.0  0.0   15432   9216 ?       Ss   Nov02     1:02 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups
++postgres    1034  0.0  0.1  224116 221844 ?       Ss   Nov02     0:44 /usr/lib/postgresql/15/bin/postgres -D /var/lib/postgresql/15/main
++root        1310 41.3  2.0 7102112 3702984 ?      Sl   Nov02   312:44 /usr/local/bin/bitcoind -daemon`
++	const ef = `UID          PID    PPID  C STIME TTY          TIME CMD
++root            1       0  0 Nov02 ?          0:12 /sbin/init
++root            2       0  0 Nov02 ?          0:00 [kthreadd]
++root           14       2  0 Nov02 ?          0:00 [kworker/0:0H]
++root          774       1  0 Nov02 ?          1:02 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups
++postgres     1034       1  0 Nov02 ?          0:44 /usr/lib/postgresql/15/bin/postgres -D /var/lib/postgresql/15/main
++root         1310       1 41 Nov02 ?        312:44 /usr/local/bin/bitcoind -daemon`
++	return func(c string) (string, string) {
++		if asked != nil {
++			*asked = append(*asked, c)
++		}
++		switch strings.TrimSpace(c) {
++		case "ps aux":
++			return aux, "configured_regex"
++		case "ps -ef":
++			return ef, "configured_regex"
++		case "lsblk":
++			return "NAME        MAJ:MIN RM   SIZE RO TYPE  MOUNTPOINTS\nsda           8:0    0   3.6T  0 disk\n└─md1         9:1    0   7.2T  0 raid1 /srv\nnvme0n1     259:0    0 894.3G  0 disk\n├─nvme0n1p1 259:1    0   512M  0 part  /boot/efi\n└─nvme0n1p3 259:3    0 892.8G  0 part  /", "configured_regex"
++		case "df -h":
++			return "Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p3  878G  809G   25G  98% /\ntmpfs            26G  2.1M   26G   1% /run", "configured_regex"
++		case "free":
++			return "               total        used        free      shared  buff/cache   available\nMem:       264241152    58720256   201326592      412672    32126976   243089408\nSwap:        8388604           0     8388604", "configured_regex"
++		case "cat /etc/passwd":
++			return "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nadmin:x:1000:1000:Admin,,,:/home/admin:/bin/bash\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin", "configured_regex"
++		case "ls /var/lib/vendor":
++			return "alpha  beta  gamma", "LLMHoneypot"
++		}
++		return "MODEL", "LLMHoneypot"
++	}
++}
++
++func tru(t *testing.T, fs *fakeFS, cmd string) string {
++	t.Helper()
++	out, _ := fs.exec(cmd, psTable(nil))
++	return strings.TrimSuffix(out, "\n")
++}
++
++// ---------------- the clock ----------------
++
++func TestDateKeepsTime(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	now := time.Now()
++	n, err := strconv.ParseInt(tru(t, fs, "date +%s"), 10, 64)
++	if err != nil || n < now.Unix() || n > now.Unix()+3 {
++		t.Fatalf("date +%%s = %d (%v), the clock says %d", n, err, now.Unix())
++	}
++	time.Sleep(1100 * time.Millisecond)
++	if m, _ := strconv.ParseInt(tru(t, fs, "date +%s"), 10, 64); m <= n {
++		t.Fatalf("a second later date +%%s went from %d to %d", n, m)
++	}
++	if got := tru(t, fs, "S=$(date +%s); E=$(date +%s); echo $((E-S))"); got != "0" && got != "1" {
++		t.Errorf("two dates apart: %q", got)
++	}
++	if got, _ := strconv.ParseInt(tru(t, fs, "echo $EPOCHSECONDS"), 10, 64); got < n {
++		t.Errorf("EPOCHSECONDS = %d", got)
++	}
++}
++
++func TestDateForms(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	for cmd, want := range map[string]string{
++		"date -u -d @0 '+%Y-%m-%d %H:%M:%S'":                    "1970-01-01 00:00:00",
++		"date -u -d @1700000000":                                "Tue Nov 14 22:13:20 UTC 2023",
++		"date -u --date=@1700000000 +%F_%T":                     "2023-11-14_22:13:20",
++		"date -u -d @1700000000 +'%a %A %b %B %d %e %j %y'":     "Tue Tuesday Nov November 14 14 318 23",
++		"date -u -d @1700000000 +'%I:%M %p %P %R %D'":           "10:13 PM pm 22:13 11/14/23",
++		"date -u -d @1700000000 +'%u %w %V %G %C %z %:z %Z %%'": "2 2 46 2023 20 +0000 +00:00 UTC %",
++		"date -u -d @1700000000 +%-m/%-d":                       "11/14",
++		"date -u -d @1700000000 -I":                             "2023-11-14",
++		"date -u -d @1700000000 -R":                             "Tue, 14 Nov 2023 22:13:20 +0000",
++		"date -u -d @1700000000 -Iseconds":                      "2023-11-14T22:13:20+00:00",
++		"date -u -d '2023-11-14 22:13:20' +%s":                  "1700000000",
++		"date -u -d 2023-11-14 +%s":                             "1699920000",
++	} {
++		if got := tru(t, fs, cmd); got != want {
++			t.Errorf("%s = %q, want %q", cmd, got, want)
++		}
++	}
++	now := time.Now()
++	for cmd, want := range map[string]string{
++		"date +%F":                     now.Format("2006-01-02"),
++		"date -d yesterday +%F":        now.AddDate(0, 0, -1).Format("2006-01-02"),
++		"date -d '7 days ago' +%F":     now.AddDate(0, 0, -7).Format("2006-01-02"),
++		"date -d '+1 day' +%F":         now.AddDate(0, 0, 1).Format("2006-01-02"),
++		"date --date='-2 hours' +%d%H": now.Add(-2 * time.Hour).Format("0215"),
++	} {
++		if got := tru(t, fs, cmd); got != want {
++			t.Errorf("%s = %q, want %q", cmd, got, want)
++		}
++	}
++	if got := tru(t, fs, "date +%s%N"); !regexp.MustCompile(`^\d{19}$`).MatchString(got) {
++		t.Errorf("date +%%s%%N = %q", got)
++	}
++	if got := tru(t, fs, "date +%s%3N"); !regexp.MustCompile(`^\d{13}$`).MatchString(got) {
++		t.Errorf("date +%%s%%3N = %q", got)
++	}
++	if got := tru(t, fs, "date"); got != "MODEL" { // the table's own line
++		t.Errorf("a bare date is the table's, got %q", got)
++	}
++}
++
++// ---------------- awk ----------------
++
++func TestAwkPrograms(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	for cmd, want := range map[string]string{
++		`df -h | head -n 2 | awk 'FNR == 2 {print $2;}'`:                                             "878G",
++		`df -h | awk 'NR == 2 {print $2}'`:                                                           "878G",
++		`df -h | awk 'NR==2{print $5}' | tr -d %`:                                                    "98",
++		`df -h | awk '$NF=="/"{print $4}'`:                                                           "25G",
++		`ps aux | awk '$3 > 40.0 && $11 !~ /sshd/ {print $2}'`:                                       "1310",
++		`ps aux | awk '$3>40 {print $2, $11}'`:                                                       "1310 /usr/local/bin/bitcoind",
++		`ps aux | awk 'NR>1 && $1=="postgres"{print $2}'`:                                            "1034",
++		`awk -F: '$3>=1000 && $3<65534 {print $1}' /etc/passwd`:                                      "admin",
++		`awk -F: '$3>=1000 && $3<65534' /etc/passwd | wc -l`:                                         "1",
++		`awk -F: '($3==0){print $1}' /etc/passwd`:                                                    "root",
++		`cat /etc/passwd | awk -F: '$7 ~ /bash$/ {n++} END {print n}'`:                               "2",
++		`free | awk '/Mem/ {printf "%.1f", $3/$2*100}'`:                                              "22.2",
++		`free | awk '/Mem:/ {printf("%d MB\n", $2/1024)}'`:                                           "258048 MB",
++		`free | awk '/^Mem/{print int($2/1024/1024)"G"}'`:                                            "252G",
++		`echo "a b c" | awk '{for(i=NF;i>0;i--) printf "%s ", $i; print ""}'`:                        "c b a ",
++		`echo 5 | awk '{if($1>3) print "big"; else print "small"}'`:                                  "big",
++		`echo 5 | awk '{print ($1>9)?"big":"small"}'`:                                                "small",
++		`printf 'x 1\ny 2\nx 3\n' | awk '{s[$1]+=$2} END {print s["x"], s["y"]}'`:                    "4 2",
++		`printf 'x 1\ny 2\nx 3\n' | awk '!seen[$1]++'`:                                               "x 1\ny 2",
++		`printf 'a\nb\nc\nd\n' | awk '/b/,/c/'`:                                                      "b\nc",
++		`echo "a:b:c" | awk -F: -v OFS=- '{$1=$1; print}'`:                                           "a-b-c",
++		`echo "a:b:c" | awk 'BEGIN{FS=":"}{print $2, NF}'`:                                           "b 3",
++		`echo "2.4.6" | awk -F'[.]' '{print $1+$3}'`:                                                 "8",
++		`echo hello | awk '{print toupper(substr($0,1,1)) substr($0,2), length($0), index($0,"l")}'`: "Hello 5 3",
++		`echo "a,b,c" | awk '{n=split($0,x,","); print n, x[3]}'`:                                    "3 c",
++		`echo "eth0: up" | awk '{sub(/:/,""); gsub(/[aeiou]/,"<&>"); print}'`:                        "<e>th0 <u>p",
++		`awk 'BEGIN{print 7*6, 7/2, 2^10, 7%4, 1e6, 0.1+0.2}'`:                                       "42 3.5 1024 3 1000000 0.3",
++		`awk 'BEGIN{printf "%5d|%-5s|%05.1f|%x|%c\n", 42, "ab", 3.14159, 255, "z"}'`:                 "   42|ab   |003.1|ff|z",
++		`awk 'BEGIN{x=1; while(x<100) x*=2; print x}'`:                                               "128",
++		`awk 'BEGIN{exit} END{print "end"}'`:                                                         "end",
++		`awk 'BEGIN{print length()}' `:                                                               "0",
++		`echo "k v" | awk '{print "T:"$1"="1+2}'`:                                                    "T:k=3",
++		`printf '1\n2\n3\n' | awk '{s+=$1} END{print s/NR}'`:                                         "2",
++		`awk 'END{print NR}' /etc/passwd`:                                                            "4",
++		`awk 'NR==FNR{a[$1];next} 1' /etc/passwd /etc/passwd | wc -l`:                                "4",
++	} {
++		if got := tru(t, fs, cmd); got != want {
++			t.Errorf("%s\n got %q\nwant %q", cmd, got, want)
++		}
++	}
++	got, _ := fs.exec(`awk '{print}' /tmp/nothere; echo $?`, psTable(nil))
++	if got != "awk: cannot open /tmp/nothere (No such file or directory)\n2\n" {
++		t.Errorf("a missing file: %q", got)
++	}
++}
++
++// What we do not run is still asked, never half answered.
++func TestAwkLeavesTheRest(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	for _, c := range []string{
++		`echo a | awk '{print $1; system("id")}'`, `echo a | awk '{"date" | getline d; print d}'`,
++		`echo a | awk 'function f(x){return x} {print f($1)}'`, `echo a | awk '{print $1 > "/tmp/x"}'`, `echo a | awk '{print $1'`,
++	} {
++		if got := tru(t, fs, c); got != "MODEL" {
++			t.Errorf("%s = %q", c, got)
++		}
++	}
++}
++
++// The program is an attacker's: it must end, and stay small.
++func TestAwkCannotHangOrGrow(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	start := time.Now()
++	for _, c := range []string{
++		`awk 'BEGIN{while(1);}'`, `awk 'BEGIN{for(;;) x=x "aaaaaaaaaaaaaaaa"}'`, `awk 'BEGIN{s="aaaaaaaa"; while(1) s=s s}'`,
++		`awk 'BEGIN{s="aaaaaaaa"; for(;;) a[i++]=s i}'`, `awk 'BEGIN{printf "%999999999d", 1}'`, `awk 'BEGIN{$999999999=1; print}'`,
++		`awk 'BEGIN{while(1) print "x"}'`, `awk 'BEGIN{NF=99999999; print}'`, `awk 'BEGIN{print substr("abc",-1e300,1e308)}'`,
++		`awk 'BEGIN{print ` + strings.Repeat("(", 60000) + `1` + strings.Repeat(")", 60000) + `}'`,
++		`awk 'BEGIN{x=` + strings.Repeat("-", 60000) + `1}'`, `awk 'BEGIN{print 1%0, 1/0, int("nan"), int(-1e300)}'`,
++		`echo ` + strings.Repeat("a", 5000) + ` | awk '{for(;;) gsub(/a*/,"&&")}'`,
++		`awk '` + strings.Repeat("{", 60000) + `'`, `awk 'BEGIN{print a[a[a[1]]], $-1}'`,
++	} {
++		if out, _ := fs.exec(c, psTable(nil)); len(out) > 5<<20 {
++			t.Errorf("%.60s printed %d bytes", c, len(out))
++		}
++	}
++	if d := time.Since(start); d > 25*time.Second {
++		t.Fatalf("took %s", d)
++	}
++}
++
++// ---------------- links ----------------
++
++func TestReadlink(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	for cmd, want := range map[string]string{
++		"readlink /proc/1/exe":                 "/usr/lib/systemd/systemd",
++		"readlink -f /proc/1/exe":              "/usr/lib/systemd/systemd",
++		"readlink -f /proc/1034/exe":           "/usr/lib/postgresql/15/bin/postgres",
++		"readlink /proc/774/exe":               "/usr/sbin/sshd",
++		"readlink /proc/self/exe":              "/usr/bin/readlink",
++		"readlink -f /proc/thread-self/exe":    "/usr/bin/readlink",
++		"readlink /proc/$$/exe":                "/usr/bin/bash",
++		"readlink /proc/2/exe; echo $?":        "1", // a kernel thread
++		"readlink /bin":                        "usr/bin",
++		"readlink /bin/sh":                     "dash",
++		"readlink -f /bin/sh":                  "/usr/bin/dash",
++		"readlink -f /bin/ls":                  "/usr/bin/ls",
++		"realpath /bin/ls":                     "/usr/bin/ls",
++		"readlink /bin/ls; echo $?":            "1", // not a link
++		"readlink /etc/passwd; echo $?":        "1",
++		"readlink -f /etc/passwd":              "/etc/passwd",
++		"readlink -f /tmp/../etc/./hosts":      "/etc/hosts",
++		"readlink -f $(command -v sh)":         "/usr/bin/dash",
++		"readlink -n /bin/sh; echo":            "dash",
++		"readlink -f /proc/99999/exe; echo $?": "1",
++		"cd /tmp && readlink -f .":             "/tmp",
++		"readlink -f /tmp/new":                 "/tmp/new",
++		"readlink -f /tmp/no/way; echo $?":     "1",
++		"realpath /tmp/no/way":                 "realpath: /tmp/no/way: No such file or directory",
++		"basename /a/b.sh .sh":                 "b",
++		"basename /a/b.sh":                     "b.sh",
++		"basename -a /a/b /c/d":                "b\nd",
++		"basename -s .sh /a/b.sh":              "b",
++		"dirname /a/b /c":                      "/a\n/",
++		"dirname $(readlink -f /bin/ls)":       "/usr/bin",
++	} {
++		if got := tru(t, fs, cmd); got != want {
++			t.Errorf("%s = %q, want %q", cmd, got, want)
++		}
++	}
++	link := regexp.MustCompile(`^lrwxrwxrwx 1 root root 0 \w{3} [ \d]\d \d\d:\d\d (\S+) -> (\S+)$`)
++	for cmd, want := range map[string]string{
++		"ls -ld /proc/1/exe 2>&1": "/proc/1/exe /usr/lib/systemd/systemd", "ls -l /proc/self/exe": "/proc/self/exe /usr/bin/ls",
++		"ls -ld /proc/thread-self/exe 2>&1 || true": "/proc/thread-self/exe /usr/bin/ls", "ls -la /proc/1310/exe": "/proc/1310/exe /usr/local/bin/bitcoind",
++	} {
++		m := link.FindStringSubmatch(tru(t, fs, cmd))
++		if m == nil || m[1]+" "+m[2] != want {
++			t.Errorf("%s = %q", cmd, tru(t, fs, cmd))
++		}
++	}
++}
++
++// ---------------- processes ----------------
++
++func TestProcMatchesPS(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	for cmd, want := range map[string]string{
++		"cat /proc/1/comm":                           "systemd",
++		"cat /proc/2/comm":                           "kthreadd",
++		"cat /proc/14/comm":                          "kworker/0:0H",
++		"cat /proc/774/comm":                         "sshd",
++		"cat /proc/1034/comm":                        "postgres",
++		"P=1310; cat /proc/$P/comm":                  "bitcoind",
++		"tr '\\0' ' ' < /proc/1310/cmdline":          "/usr/local/bin/bitcoind -daemon ",
++		"cat /proc/1310/cmdline | tr '\\0' ' '":      "/usr/local/bin/bitcoind -daemon ",
++		"cat /proc/2/cmdline | wc -c":                "0",
++		"head -n 1 /proc/1/cgroup":                   "0::/init.scope",
++		"grep PPid /proc/14/status":                  "PPid:\t2",
++		"awk '/^Name/{print $2}' /proc/1310/status":  "bitcoind",
++		"awk '{print $1, $2, $4}' /proc/14/stat":     "14 (kworker/0:0H) 2",
++		"read a b c < /proc/1310/stat; echo $a $b":   "1310 (bitcoind)",
++		"cat /proc/99999/comm":                       "cat: /proc/99999/comm: No such file or directory",
++		"[ -d /proc/1310 ] && echo up || echo down":  "up",
++		"[ -d /proc/99999 ] && echo up || echo down": "down",
++		"[ -r /proc/1310/stat ] && echo yes":         "yes",
++	} {
++		if got := tru(t, fs, cmd); got != want {
++			t.Errorf("%s = %q, want %q", cmd, got, want)
++		}
++	}
++	// as many in /proc as ps shows, one line each through awk, with their own names
++	n := atoi(t, tru(t, fs, "ls -d /proc/[0-9]* 2>/dev/null | wc -l"), "pids")
++	if n < 6 || n > 8 {
++		t.Errorf("ls /proc: %d processes, ps has 6", n)
++	}
++	if m := atoi(t, tru(t, fs, "ls /proc | grep -c '^[0-9]'"), "pids"); m != n {
++		t.Errorf("ls /proc shows %d, ls -d /proc/[0-9]* %d", m, n)
++	}
++	out := tru(t, fs, `awk '{c=$2; gsub(/[()]/,"",c); print "T:"c"="$14+$15}' /proc/[0-9]*/stat 2>/dev/null`)
++	seen := map[string]bool{}
++	for _, l := range strings.Split(out, "\n") {
++		seen[l] = true
++	}
++	if !strings.Contains(out, "T:systemd=1200") && !regexp.MustCompile(`T:systemd=12\d\d(\n|$)`).MatchString(out) || !strings.Contains(out, "T:bitcoind=18764") || len(seen) < 6 {
++		t.Errorf("the CPU time of every process:\n%s", out)
++	}
++	if got := tru(t, fs, `for p in /proc/[0-9]*; do cat $p/comm; done | sort | uniq | grep -c .`); atoi(t, got, "names") < 6 {
++		t.Errorf("a loop over /proc: %s names", got)
++	}
++	if got := tru(t, fs, `for e in /proc/*/exe; do readlink $e; done | grep bitcoind`); got != "/usr/local/bin/bitcoind" {
++		t.Errorf("a loop over the programs: %q", got)
++	}
++	if got := tru(t, fs, `grep -l bitcoind /proc/[0-9]*/comm`); got != "/proc/1310/comm" {
++		t.Errorf("grep -l: %q", got)
++	}
++}
++
++// The process table is read once, not at every command.
++func TestProcAsksOnce(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	var asked []string
++	for i := 0; i < 5; i++ {
++		fs.exec(fmt.Sprintf("cat /proc/%d/comm", i+1), psTable(&asked))
++	}
++	if len(asked) > 2 {
++		t.Errorf("asked %d times: %q", len(asked), asked)
++	}
++	asked = nil
++	if fs.exec("echo hi", psTable(&asked)); len(asked) > 0 {
++		t.Errorf("echo asked %q", asked)
++	}
++}
++
++func TestProcOfTheirOwn(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	fs.putFile("/tmp/x", &fakeEnt{size: 2 << 20, bin: true, exec: true, mt: time.Now().Unix()})
++	fs.exec("/tmp/x -o pool &", psTable(nil))
++	if len(fs.procs) != 1 {
++		t.Fatalf("%d programs left running", len(fs.procs))
++	}
++	pid := fs.procs[0].pid
++	if got := tru(t, fs, fmt.Sprintf("cat /proc/%d/comm; readlink /proc/%d/exe", pid, pid)); got != "x\n/tmp/x" {
++		t.Errorf("their own program: %q", got)
++	}
++}
++
++func TestListsGoOnePerLineInAPipe(t *testing.T) {
++	fs := newFakeFS("root", "198.51.100.7")
++	for cmd, want := range map[string]string{
++		"ls /sys/block | tr '\\n' ','": "md1,nvme0n1,sda,",
++		"ls /sys/block | wc -l":        "3",
++		"ls /sys/class/net | wc -l":    "4",
++		"echo $(ls /sys/class/net)":    "docker0 eno1 eno2 lo",
++		"ls /var/lib/vendor | wc -l":   "3",
++	} {
++		if got := tru(t, fs, cmd); got != want {
++			t.Errorf("%s = %q, want %q", cmd, got, want)
++		}
++	}
++	if got := onePerLine("ls /x", "alpha  beta  gamma\n"); got != "alpha\nbeta\ngamma\n" {
++		t.Errorf("columns: %q", got)
++	}
++	if got := onePerLine("ls -l /x", "total 4\n-rw-r--r--  1 root root  12 a\n"); !strings.Contains(got, "  1 root") {
++		t.Errorf("a long listing was cut up: %q", got)
++	}
++}
++
++// With the real table: /proc, ps and top count the same machine.
++func TestRealTableAgrees(t *testing.T) {
++	p := os.Getenv("ATLAS_RECON_YAML")
++	if p == "" {
++		p = filepath.Join("testdata", "ssh-recon.yaml")
++	}
++	raw, err := os.ReadFile(p)
++	if err != nil {
++		t.Skip("no recon table here")
++	}
++	fs := newFakeFS("root", "198.51.100.7")
++	ans := tableAnswer(string(raw), fs)
++	ps, _ := fs.exec("ps -e | wc -l", ans)
++	pr, _ := fs.exec("ls -d /proc/[0-9]* | wc -l", ans)
++	top, _ := fs.exec("top -bn1 | grep Tasks | awk '{print $2}'", ans)
++	a, b, c := atoi(t, strings.TrimSpace(ps), "ps")-1, atoi(t, strings.TrimSpace(pr), "proc"), atoi(t, strings.TrimSpace(top), "top")
++	if b < a-3 || b > a+3 || c < a-3 || c > a+3 {
++		t.Errorf("ps %d, /proc %d, top %d", a, b, c)
++	}
++	out, _ := fs.exec(`for p in 1 $(pidof sshd 2>/dev/null); do cat /proc/$p/comm; done; awk '{print $2}' /proc/[0-9]*/stat | sort | uniq | wc -l`, ans)
++	if strings.Contains(out, "No such") {
++		t.Errorf("%q", out)
++	}
++}
++
++func tableAnswer(y string, fs *fakeFS) func(string) (string, string) {
++	type rule struct {
++		rx *regexp.Regexp
++		h  string
++	}
++	var rules []rule
++	var rx *regexp.Regexp
++	for _, l := range strings.Split(y, "\n") {
++		var s string
++		if q, ok := strings.CutPrefix(l, "  - regex: "); ok && json.Unmarshal([]byte(q), &s) == nil {
++			rx = regexp.MustCompile(s)
++		} else if q, ok := strings.CutPrefix(l, "    handler: "); ok && rx != nil && json.Unmarshal([]byte(q), &s) == nil {
++			rules, rx = append(rules, rule{rx, s}), nil
++		}
++	}
++	v := &sessionVars{fs: fs, tty: "pts/1", user: "root", ip: "198.51.100.7", login: time.Now()}
++	return func(c string) (string, string) {
++		for _, r := range rules {
++			if m := r.rx.FindStringSubmatch(c); m != nil {
++				return v.render(r.h, m), "configured_regex"
++			}
++		}
++		return "MODEL", "LLMHoneypot"
++	}
++}
++
++// ---------------- small lies next to the big ones ----------------
++
++func TestSmallAnswers(t *testing.T) {
++	for _, c := range [][2]string{
++		{"cat /nothere 2>/dev/null; echo $?", "1"},
++		{"echo hi > /tmp/a; cat /nothere /tmp/a 2>/dev/null || echo no", "hi\nno"},
++		{"cat /nothere 2>/dev/null || echo no", "no"},
++		{"cat /etc/passwd >/dev/null && echo yes", "yes"},
++		{"cat /proc/99999/comm 2>/dev/null; echo $?", "1"},
++		{`printf '2\n10\n1\n' | sort -rn`, "10\n2\n1"},
++		{`printf 'b 2\na 10\nc 2\n' | sort -k2,2nr`, "a 10\nc 2\nb 2"},
++		{`printf 'b:2\na:10\nc:2\n' | sort -t: -nk2`, "b:2\nc:2\na:10"},
++		{`printf 'x\ny\ny\n' | sort | uniq -c | sort -rn | head -1`, "      2 y"},
++		{"echo 'a -> b' | grep -- '->'", "a -> b"},
++		{"realpath /nope/x 2>/dev/null; echo $?", "1"},
++		{"readlink -f /nope/x/y; echo $?", "1"},
++		{"readlink -f /tmp/new", "/tmp/new"},
++		{"TZ=UTC date +%Z", "UTC"},
++		{"export TZ=America/New_York; date +%z", time.Now().In(newYork(t)).Format("-0700")},
++		{"stat -c %N /proc/1/exe", "'/proc/1/exe' -> '/usr/lib/systemd/systemd'"},
++		{"stat -c '%N %F' /bin", "'/bin' -> 'usr/bin' symbolic link"},
++	} {
++		if got := tru(t, newFakeFS("root", "198.51.100.7"), c[0]); got != c[1] {
++			t.Errorf("%s = %q, want %q", c[0], got, c[1])
++		}
++	}
++	if got := tru(t, newFakeFS("root", "198.51.100.7"), "TZ=UTC date"); !strings.Contains(got, " UTC ") {
++		t.Errorf("TZ=UTC date = %q", got)
++	}
++}
++
++func newYork(t *testing.T) *time.Location {
++	l, err := time.LoadLocation("America/New_York")
++	if err != nil {
++		t.Skip(err)
++	}
++	return l
++}
+diff --git a/internal/protocols/strategies/SSH/unpack.go b/internal/protocols/strategies/SSH/unpack.go
+index 13cfcac..56d789a 100644
+--- a/internal/protocols/strategies/SSH/unpack.go
++++ b/internal/protocols/strategies/SSH/unpack.go
+@@ -369,17 +369,14 @@ func (fs *fakeFS) takeSide() string {
+ 	return s
+ }
+ 
+-// sideOut is what of it the terminal shows now. In front of a pipe it waits for the
+-// other stages (execPipe); inside $( ) it goes where >&2 does.
++// sideOut is what of it the terminal shows now. In front of a pipe or inside $( ) it
++// goes where >&2 does.
+ func (fs *fakeFS) sideOut(null bool) string {
+ 	switch {
+ 	case null:
+ 		fs.side = ""
+-	case fs.piped || fs.side == "":
+-	case fs.sc.catch > 0:
+-		fs.sc.errs += fs.takeSide()
+ 	default:
+-		return fs.takeSide()
++		return fs.complain(fs.takeSide())
+ 	}
+ 	return ""
+ }
