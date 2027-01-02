@@ -60,6 +60,7 @@ FIELDS = {
     "BAIT_AWS_KEY_ID": ("secrets", r"^AKIA[A-Z0-9]{16}$"),
     "BAIT_AWS_SECRET": ("secrets", r"^[A-Za-z0-9/+]{40}$"),
     "BAIT_AI_KEY": ("secrets", r"^[A-Za-z0-9_-]{20,200}$"),
+    "PUBLIC_URL": ("conf", r"^(https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._/-]{0,200})?)?$"),
     "TRACK_DOMAIN": ("conf", r"^([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)?$"),
 }
 DEFAULTS = {"AI_PROVIDER": "deepseek", "BAN_AFTER_CMDS": "6", "SHELL_ADMIT_AFTER": "3", "BAN_ON_SESSION_END": "true",

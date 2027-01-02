@@ -59,6 +59,7 @@ The installer and every update keep your values, and the keys you add by hand.
 | `READ_TOKEN_SHA256` | none | hash of the [read-only token](api.md#read-only-token), in `secrets.env`; create it with `sudo atlas-ice token new` |
 | `BAIT_SEED` | made by the installer | the secret behind [every visitor's own bait passwords](traps.md#passwords-that-come-back), in `secrets.env`. Leave it alone: with a new one, the passwords already taken are no longer recognized. Empty = everybody finds the same passwords and none is followed |
 | `ABUSEIPDB_AUTO` / `ABUSEIPDB_DAILY` | `false` / `200` | report every banned attacker automatically, at most this many a day |
+| `PUBLIC_URL` | empty | where the internet reaches the dashboard, such as `https://ice.example.com`: **Stolen keys** uses it for the [live alarms](traps.md#canary-keys). Empty = the address you opened the dashboard with, if it is a public one |
 | `SPAMHAUS_KEY` | empty | Spamhaus submission key (secrets file), for the lab's second report |
 | `NETCRAFT_EMAIL` | empty | Goes with every report to Netcraft, which answers there; empty = no reports to Netcraft |
 | `URLHAUS_KEY` / `URLHAUS_DAILY` | empty / `100` | URLhaus Auth-Key (secrets file), needed to check and report URLs from a dossier; at most this many URLs sent a day |

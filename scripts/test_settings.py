@@ -57,6 +57,14 @@ class Env(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings.check("SIEM_EXPORT", v)
 
+    def test_public_url_is_a_plain_web_address(self):
+        for v in ("", "https://ice.example.com", "https://ice.example.com/", "http://203.0.113.7:8090/atlas-ice/"):
+            self.assertEqual(settings.check("PUBLIC_URL", v), v)
+        for v in ("ice.example.com", "ftp://ice.example.com", "https://user:pw@ice.example.com", "https://ice.example.com/?a=b",
+                  "https://ice.example.com/#x", "https://ice.example.com/$(id)", "https://ice.example.com\nDASH_PASS=x", "https://"):
+            with self.assertRaises(ValueError, msg=v):
+                settings.check("PUBLIC_URL", v)
+
     def test_the_defaults_are_accepted(self):
         for k, v in settings.DEFAULTS.items():
             self.assertEqual(settings.check(k, v), v, k)

@@ -84,6 +84,7 @@ type config struct {
 	AbuseDaily                                    int
 	URLhausKey                                    string
 	SpamhausKey, NetcraftEmail                    string
+	PublicURL                                     string // where the internet reaches the canary hook; "" = the address of the page
 	URLhausDaily                                  int
 	ReportToken                                   string
 	ReadTokenHash                                 string // SHA-256 of the read-only token, see bridge.go
@@ -165,6 +166,7 @@ func loadConfig() config {
 		URLhausDaily:    envInt("URLHAUS_DAILY", 100),
 		SpamhausKey:     env("SPAMHAUS_KEY", ""),
 		NetcraftEmail:   env("NETCRAFT_EMAIL", ""),
+		PublicURL:       env("PUBLIC_URL", ""),
 		ReportToken:     env("REPORT_TOKEN", ""),
 		ReadTokenHash:   env("READ_TOKEN_SHA256", ""),
 		Siem:            siemFormat(env("SIEM_EXPORT", "")),

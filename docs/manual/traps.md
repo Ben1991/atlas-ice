@@ -85,6 +85,19 @@ By default the bait files hold keys that look real and open nothing. For an emai
 
 To see the alarm on the dashboard too, open **Stolen keys** there and copy its address: it goes in the token's webhook, **while you make the token** (one that exists already cannot get it), so make a new key and put that one in the bait files. When somebody tries it, the private page tells you at once, with where from and what they asked AWS for, and puts it next to whoever read the file with the key in it: *probably*, when more than one address had it. Alerts that came by email can be added by hand.
 
+**If you open the dashboard from your own network** (`192.168.x.x`, `localhost`, an SSH tunnel), there is no address to copy: Canarytokens calls from the internet and could never reach it. Forwarding port 8090 on your router does not help, because the dashboard refuses connections from public addresses. Without the live alarm you still get the emails. To have it:
+
+1. On the same machine, put a web server with HTTPS, or a tunnel, in front of the dashboard. Let it pass only `/hook/canary/` to `http://127.0.0.1:8090`, so the rest stays closed to the internet. With nginx:
+
+   ```nginx
+   location /hook/canary/ { proxy_pass http://127.0.0.1:8090; }
+   ```
+
+2. At home, forward that web server's port (443) on your router, and allow it in the firewall. A tunnel does not need this.
+3. Write its address, such as `https://ice.example.com`, in Settings under **Public address of the dashboard** (`PUBLIC_URL`), then copy the address from **Stolen keys**.
+
+Canarytokens tries the address when you make the token: if it gets through, **Stolen keys** says *Live alarm on*.
+
 The address is a long secret and works one way: the dashboard listens and answers *ok*. It never contacts AWS, Canarytokens or the thief, bans nobody by itself, and keeps nothing that could manage your token. None of this appears on the public page.
 
 ### Passwords that come back

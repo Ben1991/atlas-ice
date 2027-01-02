@@ -458,7 +458,7 @@ func (b *brain) canaryView() map[string]any {
 			reads = append(reads, c.Reads[i])
 		}
 	}
-	return map[string]any{"path": strings.TrimPrefix(canaryHook, "/") + c.Secret, "made": c.Made, "heard": c.Heard, "since": c.Since,
+	return map[string]any{"path": strings.TrimPrefix(canaryHook, "/") + c.Secret, "base": b.cfg.PublicURL, "made": c.Made, "heard": c.Heard, "since": c.Since,
 		"uses": uses, "used": len(c.Uses), "reads": reads, "takers": len(ips)}
 }
 
