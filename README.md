@@ -16,7 +16,7 @@ Bots break into the wrong machine, lose their time, leave their tools behind and
 </div>
 
 > [!WARNING]
-> **Run ATLAS//ICE on a separate, expendable server.** It is a honeypot exposed to attackers. A separate Raspberry Pi or another machine with no important services or data is a safer choice than a production server; keep it physically separate and restrict its network access. The traps run without root on a read-only system, and nothing attackers send is executed. These safeguards reduce risk but do not eliminate it. ATLAS//ICE has not had an independent external security assessment.
+> **Run ATLAS//ICE on a separate server.** It is a honeypot exposed to attackers. A small rented VPS is a good first choice. A Raspberry Pi can also work if it runs Ubuntu and is on a separate network. Choose a server with no important services or data, keep it physically separate, and make sure it cannot reach your other machines. The traps must remain reachable by attackers. They run without root on a read-only system, and nothing attackers send is executed. These safeguards reduce risk but do not eliminate it. ATLAS//ICE has not had an independent external security assessment.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh | sudo bash
