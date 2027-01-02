@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ATLAS//ICE - Perimeter deck</title>
+<title>ATLAS//ICE — Perimeter deck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -34,7 +34,7 @@ body{counter-reset:sec}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
 .box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
-.box h2::before{counter-increment:sec;content:"� //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
+.box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
 .box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
   .k,.read{border-radius:0 0 var(--cut-m) 0;corner-shape:bevel}.read{border-radius:0 0 var(--cut-xs) 0}
@@ -155,7 +155,7 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
     <h1 class="logo glitch"><b>ATLAS</b><span>//ICE</span></h1>
   </div>
   <div class="me">
-    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node.</span></div>
+    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
   </div>
   <nav class="decks" aria-label="Pages">
     <a href="index.html">Main<span>deck</span></a>
@@ -171,7 +171,7 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
 
 <main id="main-content" tabindex="-1">
 <section class="wrap" id="hero">
-  <div class="sys" id="sys" role="status"><b id="sysT">Checking the perimeter.</b><ul id="sysL"></ul><span class="facts" id="facts"></span></div>
+  <div class="sys" id="sys" role="status"><b id="sysT">Checking the perimeter…</b><ul id="sysL"></ul><span class="facts" id="facts"></span></div>
   <p class="note" id="note" style="margin:10px 2px 0">The other pages are about the fake services. This one is about your real server: who logged in, what was blocked, and what changed. If the line above is green, there is nothing to do.</p>
 </section>
 
@@ -192,7 +192,7 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
 
 <section class="wrap"><div class="grid">
   <div class="box g7 cwrap fill">
-    <div class="sub"><h2>Shield <em>wall</em></h2><span class="small">Attacks on your real services that were blocked over the last 7 days. Each lit brick is one hour with at least one block. This is your protection working. Act only if a tool below says "stopped" or "not blocking".</span></div>
+    <div class="sub"><h2>Shield <em>wall</em></h2><span class="small">Attacks on your real services that were blocked over the last 7 days. Each lit brick is one hour with at least one block. This is your protection working. Act only if a tool below says “stopped” or “not blocking”.</span></div>
     <canvas class="chart" role="img" id="wall" style="--h:250px" aria-label="Attacks blocked on each real service"></canvas>
     <div class="read" id="wallRead"></div>
     <div class="chips" id="tools"></div>
@@ -227,7 +227,7 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
 </div>
 
 </main>
-<footer class="wrap"><div class="credit mono" id="credit" hidden>ATLAS//ICE perimeter deck � simulated data � real numbers appear on a live node</div></footer>
+<footer class="wrap"><div class="credit mono" id="credit" hidden>ATLAS//ICE perimeter deck · simulated data · real numbers appear on a live node</div></footer>
 
 <script>
 'use strict';
@@ -317,7 +317,7 @@ const fit=cv=>{
   const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);
   return{x,w:r.width,h:r.height};
 };
-/* animate a draw: fn(x,w,h,p) is called with p 01 */
+/* animate a draw: fn(x,w,h,p) is called with p 0→1 */
 const animate=(cv,fn)=>{
   const go=p=>{const{x,w,h}=fit(cv);x.clearRect(0,0,w,h);try{fn(x,w,h,p)}catch(e){cv._busy=false;throw e}};
   if(cv._busy)return; // still playing: it reads the new data as it goes
@@ -401,10 +401,10 @@ const drawDoor=()=>animate($('door'),(x,w,h,p)=>{
   say('door',`Real SSH in 7 days: ${num(s.ok7)} logins and ${num(s.fail7)} failed attempts`);
 });
 const drawLogins=()=>{
-  const s=S.ssh,facts=[s.port?`port ${esc(s.port)}`:'',s.password==null?'':`password login ${s.password?'on':'off'}`].filter(Boolean).join(' � ');
+  const s=S.ssh,facts=[s.port?`port ${esc(s.port)}`:'',s.password==null?'':`password login ${s.password?'on':'off'}`].filter(Boolean).join(' · ');
   flat('doorLeg',!s.ok&&!s.ok7&&!s.fail7?`<span>${facts}</span>`:`<span><i style="color:${GRN};background:${GRN}"></i>${num(s.ok7)} logins in 7 days</span><span><i style="color:${RD};background:${RD}"></i>${num(s.fail7)} turned away, ${num(s.fail24)} in 24 h</span><span>${facts}</span>`);
   flat('logins',s.logins.map(o=>{const c=o.mark==='new'?RD:o.mark==='net'?AMBER:GRN;
-    return`<div style="--c:${c}"><b>${esc(o.user)}</b><span>${o.label==='password'?'with a password':'key '+esc(o.label)}</span><span>${esc(o.ip)}</span><span class="r">${num(o.n)}�</span><span class="r">${o.mark?`<em>${o.mark==='new'?'NEVER SEEN':'NEW NETWORK'}</em> � `:''}${ago(o.last)}</span></div>`}).join('')||`<div class="all">${s.ok?'Nobody logged in on the real SSH in 7 days.':'Unknown: the log of the real SSH cannot be read.'}</div>`);
+    return`<div style="--c:${c}"><b>${esc(o.user)}</b><span>${o.label==='password'?'with a password':'key '+esc(o.label)}</span><span>${esc(o.ip)}</span><span class="r">${num(o.n)}×</span><span class="r">${o.mark?`<em>${o.mark==='new'?'NEVER SEEN':'NEW NETWORK'}</em> · `:''}${ago(o.last)}</span></div>`}).join('')||`<div class="all">${s.ok?'Nobody logged in on the real SSH in 7 days.':'Unknown: the log of the real SSH cannot be read.'}</div>`);
 };
 
 /* who was refused; the dossier opens on the main deck */
@@ -413,7 +413,7 @@ const BEFORE={shell:'<em>FAKE SHELL FIRST</em>',back:'<em>BACK FROM THE FAKE SHE
 let ALLREF=false;
 const drawRefused=()=>{
   const s=S.ssh,R=S.refused||[],all=S.refusedAll||R.length;
-  flat('refused',(ALLREF?R:R.slice(0,FEW)).map(o=>`<div style="--c:${hot(o)?AMBER:o.own||o.allowed?GRN:LINE}"><span>${card(o.ip)}</span><span>${o.who?(o.scan?'scanner: ':'')+esc(o.who):o.own||o.allowed?'most likely you':'network not known'}${o.cc&&o.cc!=='??'?' � '+esc(o.cc):''}</span><span>${o.allowed?'on your allowlist':o.own&&!hot(o)?'also logged in':BEFORE[o.order]||''}</span><span class="r n">${num(o.n)}�</span><span class="r">${ago(o.last)}</span></div>`).join('')
+  flat('refused',(ALLREF?R:R.slice(0,FEW)).map(o=>`<div style="--c:${hot(o)?AMBER:o.own||o.allowed?GRN:LINE}"><span>${card(o.ip)}</span><span>${o.who?(o.scan?'scanner: ':'')+esc(o.who):o.own||o.allowed?'most likely you':'network not known'}${o.cc&&o.cc!=='??'?' · '+esc(o.cc):''}</span><span>${o.allowed?'on your allowlist':o.own&&!hot(o)?'also logged in':BEFORE[o.order]||''}</span><span class="r n">${num(o.n)}×</span><span class="r">${ago(o.last)}</span></div>`).join('')
     ||`<div class="all">${!s.ok?'Unknown: the log of the real SSH cannot be read.':s.fail7?'The list arrives with the next reading, within a minute.':'Nobody was turned away in 7 days.'}</div>`);
   const b=$('refMore');b.hidden=R.length<=FEW;
   const t=ALLREF?`Show only ${FEW}`:all>R.length?`Show the latest ${R.length} of ${num(all)}`:`Show all ${R.length}`;
@@ -434,7 +434,7 @@ const drawWall=()=>animate($('wall'),(x,w,h,p)=>{
       const c=i/3|0,k=i%3,X=l+c*cw+(k%2?cw/2:0),y=Y+k*ch,on=v>0&&i/N<=p*1.05;
       x.fillStyle=on?BLOCK:TRACK;x.globalAlpha=on?.45+.55*lg(v,mx):.55;if(on&&v>=mx*.5)glow(x,BLOCK,8);
       x.fillRect(X+.7,y+.7,cw-1.4,ch-1.4);x.shadowBlur=0;
-      if(v)hit.push({x:X,y,w:cw,h:ch,html:`${esc(r.name)} � ${hourName(S.ssh.first+i*3600)}\n${val(v,BLOCK)} blocked`});
+      if(v)hit.push({x:X,y,w:cw,h:ch,html:`${esc(r.name)} · ${hourName(S.ssh.first+i*3600)}\n${val(v,BLOCK)} blocked`});
     });
     x.globalAlpha=1;x.textAlign='right';x.font='600 13px '+MONO;x.fillStyle=r.total?BLOCK:DIM;x.fillText(num(Math.round(r.total*p)),w,Y+rh/2);
     hit.push({x:0,y:Y,w,h:rh,html:`${esc(r.name)}: ${num(r.total)} blocked in 7 days${Object.entries(r.by).map(([k,v])=>`\n${esc({waf:'ModSecurity',crowdsec:'CrowdSec',fail2ban:'fail2ban'}[k]||k)} ${num(v)}`).join('')}`});
@@ -443,7 +443,7 @@ const drawWall=()=>animate($('wall'),(x,w,h,p)=>{
   $('wall')._hit=hit;
   say('wall','Blocked in 7 days: '+R.map(r=>`${r.name} ${num(r.total)}`).join(', '));
 });
-const drawTools=()=>flat('tools',S.shield.tools.map(t=>`<span style="--c:${t.state==='on'?GRN:t.state==='off'?RD:LINE}"><b>${esc(t.name)}</b> ${t.state==='on'?'on'+(t.banned==null?'':` � ${num(t.banned)} banned now`):t.state==='off'?(t.id==='waf'?'not blocking':'stopped'):'not installed'}</span>`).join(''));
+const drawTools=()=>flat('tools',S.shield.tools.map(t=>`<span style="--c:${t.state==='on'?GRN:t.state==='off'?RD:LINE}"><b>${esc(t.name)}</b> ${t.state==='on'?'on'+(t.banned==null?'':` · ${num(t.banned)} banned now`):t.state==='off'?(t.id==='waf'?'not blocking':'stopped'):'not installed'}</span>`).join(''));
 
 const drawMix=()=>animate($('mix'),(x,w,h,p)=>{
   const N=S.real,k=S.both;if(!N){nothing(x,w,h,'no address touched a real service');$('mix')._hit=[];return}
@@ -455,7 +455,7 @@ const drawMix=()=>animate($('mix'),(x,w,h,p)=>{
   say('mix',`${num(k)} of ${num(N)} addresses that touched a real service also met a trap`);
 });
 const SVC={ssh:'SSH',web:'websites',mail:'mail',panel:'server panel',ftp:'FTP',other:'other'};
-const drawCross=()=>flat('cross',S.cross.slice(0,6).map(o=>`<div style="--c:${PINK}"><b>${esc(o.name||'Card no longer kept')}</b><span class="r">${ago(o.last)}</span><span>${card(o.ip)}${o.cc?' � '+esc(o.cc):''}</span><span class="r">${o.trapFirst?'trap first':'real first'}  ${o.services.map(v=>esc(SVC[v.id]||v.id)).join(', ')}</span></div>`).join('')||'<div>Nobody has crossed from the traps to the real services.</div>');
+const drawCross=()=>flat('cross',S.cross.slice(0,6).map(o=>`<div style="--c:${PINK}"><b>${esc(o.name||'Card no longer kept')}</b><span class="r">${ago(o.last)}</span><span>${card(o.ip)}${o.cc?' · '+esc(o.cc):''}</span><span class="r">${o.trapFirst?'trap first':'real first'} → ${o.services.map(v=>esc(SVC[v.id]||v.id)).join(', ')}</span></div>`).join('')||'<div>Nobody has crossed from the traps to the real services.</div>');
 
 const drawAv=()=>animate($('av'),(x,w,h,p)=>{
   const a=S.av;$('av')._hit=[];
@@ -532,11 +532,11 @@ const poll=async()=>{
     const r=await fetch('api/perimeter',{cache:'no-store'});
     if(r.status===404&&!S)throw 'demo';
     if(!r.ok)throw 'down';
-    const s=await r.json();LAST=Date.now();link(s.state==='ok',s.state==='ok'?'LIVE � every minute':s.state==='stale'?'Collector silent':'No readings');decks(true,true);got(s);
+    const s=await r.json();LAST=Date.now();link(s.state==='ok',s.state==='ok'?'LIVE · every minute':s.state==='stale'?'Collector silent':'No readings');decks(true,true);got(s);
   }catch(e){
     // a monitor must never show made-up or old numbers as if they were live
-    if(e==='demo'||location.protocol==='file:'){DEMO=true;decks(true,false);link(true,'Demo mode � no node connected');$('note').textContent='Simulated data generated in the page: install ATLAS//ICE on your server to see the real perimeter.';$('credit').hidden=false;got(demo())}
-    else{link(false,LAST?`Signal lost � last reading ${span((Date.now()-LAST)/1000)} ago`:'No answer from the node � retrying');
+    if(e==='demo'||location.protocol==='file:'){DEMO=true;decks(true,false);link(true,'Demo mode · no node connected');$('note').textContent='Simulated data generated in the page: install ATLAS//ICE on your server to see the real perimeter.';$('credit').hidden=false;got(demo())}
+    else{link(false,LAST?`Signal lost · last reading ${span((Date.now()-LAST)/1000)} ago`:'No answer from the node · retrying');
       $('sys').style.setProperty('--c',RD);$('sysT').textContent=LAST?'Signal lost: these numbers are old':'No answer from the node'}
   }
 };
@@ -564,4 +564,3 @@ tick();setInterval(tick,30000);
 </script>
 </body>
 </html>
-
