@@ -285,6 +285,10 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 | **[Dashboard API](docs/manual/api.md)** | Read the numbers from a small display, a script or another program |
 | **[Settings and rules](docs/manual/settings.md)** | Commands, every setting, security notes |
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing, and pull request guidance, [SECURITY.md](SECURITY.md) for vulnerability reporting and project security boundaries, and [AGENTS.md](AGENTS.md) for repository instructions used by coding agents.
+
 ## Thank you
 
 - **[MJ94](https://github.com/MJ94)** made the Signal deck charts usable with a keyboard and a screen reader: the [heatmap](https://github.com/canardu1/atlas-ice/pull/141) and the [scope chart](https://github.com/canardu1/atlas-ice/pull/155).
