@@ -917,9 +917,11 @@ option{background:var(--tile);color:var(--ink)}
   <form id="setForm">
   <fieldset><legend>AI behind the fake shell</legend>
     <div class="row2"><label for="s_AI_PROVIDER">Provider</label><select id="s_AI_PROVIDER" data-k="AI_PROVIDER"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="ollama">Ollama (local, install it at the terminal)</option><option value="none">None (canned answers)</option></select>
+    <label for="s_AI_BASE_URL" class="aiUrl">Address of another service</label><input type="text" inputmode="url" class="aiUrl" id="s_AI_BASE_URL" data-k="AI_BASE_URL" placeholder="empty = OpenAI itself" autocomplete="off" spellcheck="false">
     <label for="s_AI_MODEL">Model</label><input type="text" id="s_AI_MODEL" data-k="AI_MODEL" placeholder="the provider's default" autocomplete="off" spellcheck="false">
     <label for="s_OPEN_AI_SECRET_KEY">API key</label><div data-sec="OPEN_AI_SECRET_KEY"></div></div>
     <p class="help">Each provider has its own key. If you change provider, enter its key too.</p>
+    <p class="help aiUrl">Many services speak the same language as OpenAI, such as Hetzner, OpenRouter or a server of your own. Write the address here, like <code>https://llm.example.com/v1</code>, with the model and the key that service gave you. The key, and what attackers type, go to that address.</p>
   </fieldset>
   <fieldset><legend>Bans</legend>
     <p class="help" style="margin-top:0">A ban blocks an address on every port of this server. The defaults are fine for most servers. Do add your own address under <b>Never ban</b>, so you cannot lock yourself out.</p>
@@ -2343,6 +2345,7 @@ const setFill=d=>{
     const st=box.querySelector('.st');st.textContent=on?'● set':'○ not set';st.className='mono st '+(on?'on':'off');
     const inp=box.querySelector('input[type=password]');inp.value='';inp.placeholder=on?'paste to replace':'paste to set';
     const rm=box.querySelector('.rm');rm.checked=false;rm.parentElement.hidden=!on}
+  aiUrl();
 };
 const setStatus=d=>{const m=$('setMsg');
   if(!d.available){m.textContent='Read-only: update ATLAS//ICE on the server to change settings here.';$('setSave').disabled=true;return}
@@ -2373,6 +2376,8 @@ const saveSet=async()=>{
     loadSet(true)}
   catch(err){m.style.color='var(--red)';m.textContent='Not sent: '+err.message;$('setSave').disabled=false}
 };
+const aiUrl=()=>{const on=$('s_AI_PROVIDER').value==='openai';for(const el of document.querySelectorAll('#setForm .aiUrl'))el.style.display=on?'':'none'};
+$('s_AI_PROVIDER').addEventListener('change',aiUrl);
 $('setBtn').addEventListener('click',openSet);
 $('setX').addEventListener('click',closeSet);
 $('setSave').addEventListener('click',saveSet);

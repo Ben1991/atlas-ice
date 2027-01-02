@@ -1,0 +1,107 @@
+diff --git a/internal/plugins/llm-integration.go b/internal/plugins/llm-integration.go
+index 3404dad..4cb0d8a 100644
+--- a/internal/plugins/llm-integration.go
++++ b/internal/plugins/llm-integration.go
+@@ -76,6 +76,8 @@ type Request struct {
+ 	Model     string    `json:"model"`
+ 	Messages  []Message `json:"messages"`
+ 	Stream    bool      `json:"stream"`
++	// ATLAS//ICE: "none" tells a model that reasons first to answer at once.
++	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+ }
+ 
+ type Message struct {
+@@ -277,10 +279,11 @@ func (llmHoneypot *LLMHoneypot) openAICaller(messages []Message) (string, error)
+ 	var err error
+ 
+ 	requestJSON, err := json.Marshal(Request{
+-		Model:     llmHoneypot.Model,
+-		Messages:  messages,
+-		Stream:    false,
+-		MaxTokens: shellMaxTokens,
++		Model:           llmHoneypot.Model,
++		Messages:        messages,
++		Stream:          false,
++		MaxTokens:       shellMaxTokens,
++		ReasoningEffort: os.Getenv("AI_REASONING"),
+ 	})
+ 	if err != nil {
+ 		return "", err
+@@ -312,7 +315,17 @@ func (llmHoneypot *LLMHoneypot) openAICaller(messages []Message) (string, error)
+ 	}
+ 
+ 	ch := response.Result().(*Response).Choices[0]
+-	return tidyAnswer(removeQuotes(ch.Message.Content), ch.FinishReason), nil
++	return tidyAnswer(removeQuotes(dropReasoning(ch.Message.Content)), ch.FinishReason), nil
++}
++
++// ATLAS//ICE: dropReasoning removes the reasoning some servers leave at the start of the answer.
++func dropReasoning(content string) string {
++	rest, found := strings.CutPrefix(strings.TrimLeft(content, " \n"), "<think>")
++	if !found {
++		return content
++	}
++	_, answer, _ := strings.Cut(rest, "</think>")
++	return strings.TrimLeft(answer, "\n")
+ }
+ 
+ // ATLAS//ICE: shellMaxTokens is the answer budget asked for explicitly, the
+diff --git a/internal/plugins/llm_reasoning_test.go b/internal/plugins/llm_reasoning_test.go
+new file mode 100644
+index 0000000..bb4eebc
+--- /dev/null
++++ b/internal/plugins/llm_reasoning_test.go
+@@ -0,0 +1,53 @@
++// ATLAS//ICE addition, not part of upstream Beelzebub.
++package plugins
++
++import (
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++)
++
++// A service that reasons before answering is told not to when setup found it can, and
++// reasoning left inside the answer never reaches the visitor.
++func TestReasoningStaysOut(t *testing.T) {
++	var body string
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		b, _ := io.ReadAll(r.Body)
++		body = string(b)
++		w.Header().Set("Content-Type", "application/json")
++		io.WriteString(w, `{"choices":[{"message":{"content":"<think>\nthe user types id\n</think>\n\nuid=0(root)"},"finish_reason":"stop"}]}`)
++	}))
++	defer srv.Close()
++	ask := func() string {
++		h := InitLLMHoneypot(LLMHoneypot{Provider: OpenAI, OpenAIKey: "k", Model: "m", Host: srv.URL})
++		out, err := h.openAICaller([]Message{{Role: "user", Content: "id"}})
++		if err != nil {
++			t.Fatal(err)
++		}
++		return out
++	}
++	t.Setenv("AI_REASONING", "")
++	if got := ask(); got != "uid=0(root)" {
++		t.Fatalf("answer: %q", got)
++	}
++	if strings.Contains(body, "reasoning_effort") {
++		t.Fatalf("sent without being asked: %s", body)
++	}
++	t.Setenv("AI_REASONING", "none")
++	ask()
++	if !strings.Contains(body, `"reasoning_effort":"none"`) {
++		t.Fatalf("not sent: %s", body)
++	}
++}
++
++// An answer cut inside the reasoning has no answer in it.
++func TestCutReasoningIsNoAnswer(t *testing.T) {
++	if got := dropReasoning("<think>\nstill going"); got != "" {
++		t.Fatalf("got %q", got)
++	}
++	if got := dropReasoning("cat: <think>: No such file"); got != "cat: <think>: No such file" {
++		t.Fatalf("plain text changed: %q", got)
++	}
++}

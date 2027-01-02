@@ -13,7 +13,7 @@ The fake shell only has to play an Ubuntu terminal, so a small, cheap model is e
 | `AI_PROVIDER` | Cost | Notes |
 |---------------|------|-------|
 | `deepseek` (default) | very low per command | OpenAI-compatible API; default model `deepseek-chat` |
-| `openai` | low with `gpt-4o-mini` | default model `gpt-4o-mini` |
+| `openai` | low with `gpt-4o-mini` | default model `gpt-4o-mini`. Also for any [OpenAI-compatible service](#another-openai-compatible-service) |
 | `claude` | low with `claude-haiku-5-5` | Anthropic's API, with a key from the [Claude Console](https://platform.claude.com); default model `claude-haiku-5-5`. A claude.ai subscription is not an API key |
 | `ollama` | free | runs on the server. The installer can install Ollama on `127.0.0.1` only, capped at half a CPU and 4 GB of RAM so your websites stay fast. Default model `qwen2.5:1.5b`; `llama3.2:3b` is more convincing but heavier |
 | `none` | free | canned answers for a few common commands, `command not found` for the rest |
@@ -21,6 +21,24 @@ The fake shell only has to play an Ubuntu terminal, so a small, cheap model is e
 With a cloud model, a second call checks every command for prompt injection before the model sees it (`AI_VALIDATE=true`). It is off by default with Ollama, to spare the CPU. Model names change over time: check your provider's current one.
 
 To switch later, open **Settings** on the dashboard or run `sudo atlas-ice reconfigure`. Each provider needs its own key. Only the commands typed by attackers reach the provider: nothing from your server or your sites.
+
+### Another OpenAI-compatible service
+
+Many services speak the same language as OpenAI: Hetzner, OpenRouter, LiteLLM, or a vLLM server of your own. Choose `openai` as the provider, then give three things: the address, the model and the key of that service. In **Settings** the address field appears when the provider is OpenAI. At the terminal, run `sudo atlas-ice reconfigure`. For example, for Hetzner:
+
+```
+AI_PROVIDER=openai
+AI_BASE_URL=https://inference.hetzner.com/v1
+AI_MODEL=Qwen/Qwen4-35B-A3B
+```
+
+Addresses and model names change: check them in the service's own documentation.
+
+- **Where things go.** The key, and everything attackers type in the fake shell, go to that address. With [Galah](traps.md) on, so do the web requests it answers. The address must be `https`; plain `http` works only for `localhost` or a private IP address.
+- **One key, one address.** When you change the address, you are asked for the key again: the old key is never sent to the new service. If your own server needs no key, write any word of at least 8 letters.
+- **A real question.** The installer asks the service one short question, also at every update, and tells you if the address, the key or the model does not work. The rest is installed anyway.
+- **Reasoning.** Some models think before they answer, which makes a terminal slow and costs more. If the service can turn that off, the installer does it for you.
+- **How convincing it is** depends on the model. Try a few commands in the shell yourself before you trust it.
 
 ### The machine they find
 

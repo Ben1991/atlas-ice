@@ -10,8 +10,12 @@ the result of the last apply.
 
     settings.py apply    consume the request, apply it, write the status
     settings.py status   write the status from the current files
+    settings.py ai-url URL   print the tidied address of an AI service, or say why it cannot be used
+    settings.py ai-check     one real question to that service (AI_BASE_URL, AI_MODEL and the key
+                             from the environment); prints the AI_REASONING value to use
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -19,6 +23,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 
 REQUEST = "settings-request.json"
@@ -30,6 +37,7 @@ BOOL = r"^(true|false)$"
 FIELDS = {
     "AI_PROVIDER": ("conf", r"^(deepseek|openai|claude|ollama|none)$"),
     "AI_MODEL": ("conf", r"^[A-Za-z0-9._:/-]{0,64}$"),
+    "AI_BASE_URL": ("conf", r"^(https?://(\[[0-9A-Fa-f:]{2,39}\]|[A-Za-z0-9.-]{1,253})(:[0-9]{1,5})?(/[A-Za-z0-9._/-]{0,200})?)?$"),
     "ALLOWLIST": ("conf", r"^[A-Za-z0-9.:/,-]{0,500}$"),
     "BAN_AFTER_CMDS": ("conf", (1, 100)),
     "SHELL_ADMIT_AFTER": ("conf", (0, 20)),
@@ -150,7 +158,77 @@ def check(name, value):
         value = str(int(value))
     elif not re.fullmatch(rule, value):
         raise ValueError(f"{name}: invalid value")
+    return ai_url(value) if name == "AI_BASE_URL" else value
+
+
+PRIVATE = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7")]
+
+
+def ai_url(value):
+    """The address of an OpenAI-compatible service, without the path of the single call. The key
+    travels there, so it is https, or plain http to this machine or a private address."""
+    if not value:
+        return ""
+    if not re.fullmatch(FIELDS["AI_BASE_URL"][1], value):
+        raise ValueError("AI_BASE_URL: write an address like https://llm.example.com/v1")
+    value = re.sub(r"/chat/completions/?$", "", value).rstrip("/")
+    u = urllib.parse.urlsplit(value)
+    try:
+        u.port
+    except ValueError:
+        raise ValueError("AI_BASE_URL: the port is not valid")
+    if u.scheme == "http" and u.hostname != "localhost":
+        try:
+            private = any(ipaddress.ip_address(u.hostname) in n for n in PRIVATE)
+        except ValueError:
+            private = False
+        if not private:
+            raise ValueError("AI_BASE_URL: the API key goes there, so use https (http only for localhost or a private IP address)")
     return value
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None  # the key goes to the address the owner wrote and nowhere else
+
+
+def ai_check(url, model, key, timeout=25):
+    """Ask the service one question, as the fake shell does. Returns the AI_REASONING to use: "none" when
+    the service can skip reasoning (quicker and cheaper answers), "" when it does not know the option."""
+    opener = urllib.request.build_opener(NoRedirect)
+
+    def ask(extra):
+        body = {"model": model, "max_tokens": 8192, "stream": False,
+                "messages": [{"role": "user", "content": "Reply with the single word: ready"}], **extra}
+        req = urllib.request.Request(url + "/chat/completions", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "Authorization": "Bearer " + key,
+                                      "User-Agent": "atlas-ice"})
+        with opener.open(req, timeout=timeout) as r:
+            return json.loads(r.read(1 << 20))["choices"][0]["message"]["content"]
+
+    try:
+        effort = "none"
+        try:
+            text = ask({"reasoning_effort": effort})
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 422):
+                raise
+            effort = ""
+            text = ask({})
+    except urllib.error.HTTPError as e:
+        why = {401: "the service refused the key, or does not know the model", 403: "the service refused the key",
+               404: "no such address or model", 400: "the service refused the request: check the model",
+               422: "the service refused the request: check the model", 429: "too many requests, or no credit left"}.get(e.code)
+        if 300 <= e.code < 400:
+            why = "it sends to another address: write the final one"
+        raise ValueError(f"{why or 'the service has a problem'} (HTTP {e.code})")
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise ValueError("the answer is not in the OpenAI format: check the address")
+    except OSError:
+        raise ValueError("the service cannot be reached: check the address")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("the model sent an empty answer: try another one")
+    return effort
 
 
 def read_request(p):
@@ -226,9 +304,22 @@ def apply(p):
             if (prov == "claude") != key.startswith("sk-ant-"):
                 raise ValueError("The API key belongs to another AI provider: enter the key of the one you chose "
                                  "(a Claude key starts with sk-ant-)")
+        old_url = conf.get("AI_BASE_URL", "")
+        # "none" and "ollama" use no key: they leave the address as it is, so the saved key stays tied to it
+        url = "" if prov in ("deepseek", "claude") else clean.get("AI_BASE_URL", old_url)
+        if url != old_url:
+            if key and not clean.get("OPEN_AI_SECRET_KEY"):
+                raise ValueError("The saved API key belongs to another address: enter the key for the new one")
+            clean["AI_BASE_URL"] = url
+            if not url and "AI_MODEL" not in clean:
+                clean["AI_MODEL"] = ""
+        elif "AI_BASE_URL" in clean:
+            clean["AI_BASE_URL"] = url
         if "AI_PROVIDER" in clean and clean["AI_PROVIDER"] != conf.get("AI_PROVIDER", "deepseek") and "AI_MODEL" not in clean:
             clean["AI_MODEL"] = ""  # the installer picks the new provider's default model
             clean["AI_VALIDATE"] = ""  # and recomputes the injection check for it
+        if prov == "openai" and url and not clean.get("AI_MODEL", conf.get("AI_MODEL", "")):
+            raise ValueError("Write the model too: another service has no default one")
     except ValueError as e:
         write_status(p, result="error", message=str(e))
         return
@@ -251,7 +342,10 @@ def apply(p):
     except subprocess.TimeoutExpired:
         rc = "timeout"
     if rc == 0:
-        write_status(p, result="ok", message="Applied: " + ", ".join(sorted(k for k in clean if k in FIELDS)))
+        done = "Applied: " + ", ".join(sorted(k for k in clean if k in FIELDS))
+        with open(p.log, errors="replace") as log:
+            bad = re.search(r"AI check failed: ([^\n]{1,300})", log.read())
+        write_status(p, result="ok", message=f"{done}. But the AI did not answer: {bad.group(1)}" if bad else done)
     else:
         write_status(p, result="error", message=f"The installer failed (exit {rc}): see {p.log}")
 
@@ -267,8 +361,15 @@ def main():
             write_status(p, state="applying")
         else:
             write_status(p)
+    elif cmd in ("ai-url", "ai-check"):
+        env = os.environ.get
+        try:
+            print(ai_url(sys.argv[2] if len(sys.argv) > 2 else "") if cmd == "ai-url"
+                  else ai_check(env("AI_BASE_URL", ""), env("AI_MODEL", ""), env("OPEN_AI_SECRET_KEY", "")))
+        except ValueError as e:
+            sys.exit(str(e))
     else:
-        sys.exit("usage: settings.py apply|status")
+        sys.exit("usage: settings.py apply|status|ai-url|ai-check")
 
 
 if __name__ == "__main__":

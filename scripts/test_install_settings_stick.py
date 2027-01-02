@@ -27,6 +27,7 @@ CONF = {
     "GALAH_LOG": "/srv/galah.jsonl", "GOPOT_LOG": "/srv/gopot.log", "ABUSEIPDB_AUTO": "true", "ABUSEIPDB_DAILY": "30",
     "NETCRAFT_EMAIL": "ops@example.com", "URLHAUS_DAILY": "40", "QUICKSAND": "false", "SHELL_ADMIT_AFTER": "0",
     "SHELL_PASSWORD_REALISM": "false", "TARPIT_BAN": "true", "TARPIT_STEPS": "5s,6s,7s", "AI_PROVIDER": "openai", "AI_MODEL": "some-model",
+    "AI_BASE_URL": "http://127.0.0.1:9/v1", "AI_REASONING": "none",
     "DASH_LAN": "true", "PUBLIC_PAGE": "true", "AI_VALIDATE": "false", "TRACK_DOMAIN": "mail.example.org",
     "PUBLIC_URL": "https://ice.example.com/atlas-ice",
 }
