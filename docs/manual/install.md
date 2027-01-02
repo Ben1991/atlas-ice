@@ -19,7 +19,7 @@ Install it, keep yourself out of the ban list, take it out again.
 ## Install
 
 > [!WARNING]
-> **Install ATLAS//ICE on a separate machine with nothing important on it.** A honeypot is deliberately exposed to attackers. A Raspberry Pi or another expendable system is a better choice than a production server; keep it physically separate from systems and data you care about, and restrict its network access. The traps run without root on a read-only system, and attacker input is recorded rather than executed. These safeguards lower the risk but cannot remove it. ATLAS//ICE has not had an independent external security assessment.
+> **Install ATLAS//ICE on a separate server with no important services or data.** A honeypot is deliberately exposed to attackers. A small rented VPS is a good first choice. A Raspberry Pi can also work if it runs Ubuntu and is on a separate network. Keep the server physically separate and make sure it cannot reach your other machines; the traps must remain reachable by attackers. They run without root on a read-only system, and attacker input is recorded rather than executed. These safeguards lower the risk but cannot remove it. ATLAS//ICE has not had an independent external security assessment.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/canardu1/atlas-ice/main/install.sh | sudo bash
