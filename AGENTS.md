@@ -18,6 +18,7 @@ See the README [House Rules](README.md#house-rules), [security notes](docs/manua
 
 - Understand the existing implementation, tests, and conventions before editing. Fix the cause with the smallest focused change that meets the requirement.
 - Avoid unrelated refactors, generated files, and new dependencies unless they are needed and their value is explained.
+- For every change, check whether `README.md` needs an update and update it when user-facing behavior, setup, configuration, security, or operating guidance changes. Update `AGENTS.md` when repository instructions, workflow expectations, or safety/security guidance change. Explain in the PR when an update to either file is not applicable.
 - Keep documentation and behavior consistent across `AGENTS.md`, `SECURITY.md`, `CONTRIBUTING.md`, the README, and the manual.
 
 ## Tests and verification
