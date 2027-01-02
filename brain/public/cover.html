@@ -322,7 +322,7 @@ const reveal=el=>{
   setTimeout(()=>{el.classList.add('in');el.querySelectorAll('h2').forEach(scramble);},at-now);
 };
 const SEEN='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){SEEN.unobserve(e.target);reveal(e.target)}}),{rootMargin:'0px 0px -8%'}):null;
-document.querySelectorAll('body>section.wrap').forEach((el,i)=>{
+  document.querySelectorAll('main>section.wrap').forEach((el,i)=>{
   if(i===0)return;
   el.classList.add('rv');
   [...el.children].forEach((c,j)=>c.style.setProperty('--i',Math.min(j,8)));

@@ -78,6 +78,7 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
 #scrub::-webkit-slider-thumb{-webkit-appearance:none;width:1px;height:46px;background:#fff}
 #scrub::-moz-range-thumb{width:1px;height:46px;border:0;border-radius:0;background:var(--ink)}
 #card{position:fixed;right:20px;top:76px;width:300px;padding:16px;background:var(--panel);border:1px solid var(--line);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+#card,#tower{z-index:4}
 #card h2{margin:0 40px 2px 0;font-size:21px;line-height:1.1;overflow-wrap:anywhere}
 #card .ip{color:var(--dim);font-size:14px}
 #card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:12px 0 0;font-size:15px}
@@ -230,7 +231,14 @@ function take(w){const[x,y,l,cc,door,sp,first,last,hits,bn,ip,name]=w,k=x+','+y+
  const big=Math.min(.3,Math.log2(hits)*.045);b.w=b.w0+big;b.d=b.d0+big;return byLot.get(k)}
 D.homes.sort((a,b)=>a[6]-b[6]).forEach(w=>{const i=take(w);if(i>=0)B[i].prev=B[i].hits});
 const buildingPick=$('buildingPick');
-for(const[i,b]of B.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=`${b.name}${b.cc?`, ${cname(b.cc)}`:''} · ${b.ip||'attacker'} · ${fmt(b.hits)} hits`;buildingPick.append(o)}
+const BUILDING_PICK_LIMIT=100;let buildingPickFrame=0;
+const queueBuildingPickSync=()=>{if(buildingPickFrame)return;buildingPickFrame=requestAnimationFrame(()=>{
+ buildingPickFrame=0;const selected=buildingPick.value,ranked=B.map((b,i)=>({b,i})).sort((a,b)=>b.b.hits-a.b.hits).slice(0,BUILDING_PICK_LIMIT);
+ if(sel>=0&&!ranked.some(x=>x.i===sel))ranked.push({b:B[sel],i:sel});
+ const options=[new Option('Choose a building…',''),...ranked.map(({b,i})=>new Option(`${b.name}${b.cc?`, ${cname(b.cc)}`:''} · ${b.ip||'attacker'} · ${fmt(b.hits)} hits`,String(i)))];
+ buildingPick.replaceChildren(...options);buildingPick.value=selected!==''&&B[Number(selected)]?selected:sel>=0?String(sel):'';
+})};
+queueBuildingPickSync();
 buildingPick.addEventListener('change',()=>{if(buildingPick.value!=='')choose(Number(buildingPick.value),true)});
 
 const tall=h=>h<=0?0:Math.min(h,1)*(.32+.16*Math.max(0,Math.log2(Math.max(h,1)))**1.9);
@@ -666,14 +674,14 @@ const N=110;function timeline(){$('scrub').max=END;$('d0').textContent=dayName(0
  $('bars').innerHTML=n.map(v=>`<i style="height:${v?6+v/m*94:2}%"></i>`).join('');bars=[...$('bars').children]}
 let bars=[],came=[],cameUsual=0;timeline();setInterval(timeline,6e4);
 /* ---------- live hits: one row from the server for each ---------- */
-function attack(w){const known=B.length,had=byLot.get(w[0]+','+w[1]+','+w[2]),o=B[had]||{},was=o.first,out=o.ban>0,hits=o.hits,nb=blocks.length,i=take(w);if(i<0)return;const b=B[i],fresh=B.length>known||was!=b.first;
+function attack(w){const known=B.length,had=byLot.get(w[0]+','+w[1]+','+w[2]),o=B[had]||{},was=o.first,out=o.ban>0,hits=o.hits,nb=blocks.length,i=take(w);if(i<0)return;queueBuildingPickSync();const b=B[i],fresh=B.length>known||was!=b.first;
  say('');END=today();if(live)day=END;if(!fresh&&b.ban>0!=out){b.ban?banned(i):backHome(i);if(i==sel)card();return}if(!fresh&&b.hits==hits){push(i);return}
  b.pulse=calm?-99:U.uTime.value;push(i);if(out)ghosts();geo.instanceCount=B.length*3;for(let k=nb;k<blocks.length;k++)pad(blocks[k],k);
  if(live)sound(fresh?'fresh':'hit',b.door);if(!calm&&!document.hidden&&live)shoot(b,tall(b.hits)+.1);
  if(i==sel)card();if(performance.now()-newsAt<4500)return;const f=$('feed'),s=document.createElement('b');s.textContent=b.name;f.replaceChildren(s,(fresh?' just moved in':' is building higher')+(b.cc=='??'?'':', from '+cname(b.cc))+(fresh?', through '+DOORS[b.door][0].toLowerCase():''))}
 let WX=D.weather||{now:0};
 {const es=new EventSource('api/events');let lost=false;es.addEventListener('city',m=>attack(JSON.parse(m.data)));es.addEventListener('weather',m=>{WX=JSON.parse(m.data)});es.addEventListener('ice',m=>setIce(JSON.parse(m.data)));es.addEventListener('floors',m=>{FLOORS=JSON.parse(m.data);if(!$('tower').hidden)floors()});es.onerror=()=>{lost=true};
- es.onopen=async()=>{if(!lost)return;lost=false;try{const n=await load();for(const w of n.homes){const i=take(w);if(i>=0){B[i].prev=B[i].hits;B[i].kick=0;put(i)}}ghosts();setIce(n.ice);WX=n.weather||WX;if(n.floors){FLOORS=n.floors;if(!$('tower').hidden)floors()}for(const a of[aP,aD,aT,aM]){a.updateRange={offset:0,count:-1};a.needsUpdate=true}geo.instanceCount=B.length*3;blocks.forEach(pad)}catch{lost=true}}}
+ es.onopen=async()=>{if(!lost)return;lost=false;try{const n=await load();for(const w of n.homes){const i=take(w);if(i>=0){B[i].prev=B[i].hits;B[i].kick=0;put(i)}}queueBuildingPickSync();ghosts();setIce(n.ice);WX=n.weather||WX;if(n.floors){FLOORS=n.floors;if(!$('tower').hidden)floors()}for(const a of[aP,aD,aT,aM]){a.updateRange={offset:0,count:-1};a.needsUpdate=true}geo.instanceCount=B.length*3;blocks.forEach(pad)}catch{lost=true}}}
 
 /* ---------- labels ---------- */
 const tags={};const core3=new THREE.Vector3();
