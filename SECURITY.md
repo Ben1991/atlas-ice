@@ -32,4 +32,4 @@ A honeypot is deliberately exposed to hostile traffic. Follow the README's advic
 
 The README states that ATLAS//ICE has not had an independent external security assessment. This policy and the project's safeguards do not constitute a security guarantee.
 
-For additional context, see the README [House Rules](README.md#house-rules), the manual's [security notes](docs/manual/settings.md#security-notes), and [installation requirements](docs/manual/install.md#requirements).
+For additional context, see the README [House Rules](README.md#house-rules), the manual's [security notes](docs/manual/settings.md#security-notes), [installation requirements](docs/manual/install.md#requirements), and [Dashboard API documentation, including authentication and the read-only token](docs/manual/api.md).
