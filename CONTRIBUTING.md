@@ -14,7 +14,28 @@ The main areas are:
 - `docs/manual/`: user and operator documentation.
 - `patches/`, `config/`, and `systemd/`: upstream patches and runtime configuration.
 
-Keep code changes minimal and focused on the cause. Avoid unrelated refactors and new dependencies unless the need and benefit are clear. Update user-facing documentation when behavior, configuration, or operational guidance changes.
+Keep code changes minimal and focused on the cause. Avoid unrelated refactors and new dependencies unless the need and benefit are clear. For every change, check whether the README needs updating; update it when user-facing behavior, setup, configuration, security, or operating guidance changes. Update `AGENTS.md` when repository instructions, workflow expectations, or safety/security guidance change, and explain in the PR when either update is not applicable. Keep user-facing documentation current when behavior, configuration, or operational guidance changes.
+
+## Local setup and verification
+
+The release workflow uses the stable Go toolchain (`GOTOOLCHAIN=auto`) and Python 3. It installs no separate project dependencies for the repository's Go and Python checks. Use the repository root as the working directory. For Go source changes, format the changed files with `gofmt -w path/to/file.go`; the workflow does not define a separate formatting command. `go vet` is the configured Go static-analysis check.
+
+Run the project checks from the release workflow:
+
+```sh
+(cd brain && go vet ./... && go test ./...)
+(cd lures && go vet ./... && go test ./...)
+python3 -m unittest discover -s scripts -p 'test_*.py'
+```
+
+The release workflow also tests pinned upstream components after checking out the exact versions in `versions.env` and applying repository patches:
+
+```sh
+(cd upstream/beelzebub && go test ./internal/plugins/ ./internal/protocols/strategies/SSH/ ./internal/protocols/strategies/TELNET/)
+(cd upstream/galah && CGO_ENABLED=1 go test -run Atlas ./internal/server/ ./pkg/llm/)
+```
+
+There is no separate integration-test target in the repository. These pinned upstream tests and the release workflow's cross-platform build/package checks are the current broader CI verification. Reproduce their setup and full build steps from [.github/workflows/release.yml](.github/workflows/release.yml); the Galah package build needs a C compiler and, for arm64 cross-builds, `gcc-aarch64-linux-gnu`. No standalone formatter or lint command is configured beyond `gofmt` and `go vet`.
 
 ## Tests
 
