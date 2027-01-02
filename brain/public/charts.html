@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ATLAS//ICE — Signal deck</title>
+<title>ATLAS//ICE - Signal deck</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -34,7 +34,7 @@ body{counter-reset:sec}
 .box.box>h2,.box.box>.sub>h2{font-size:16px;line-height:1;text-shadow:none!important}
 .box.box>h2::after,.box.box>.sub>h2::after{content:"";margin:0 -14px 0 auto;flex:0 1 124px;min-width:0;align-self:stretch;background:linear-gradient(90deg,#07060b 0 4px,var(--accent) 4px 10px,#07060b 10px 14px,#0000 14px),repeating-linear-gradient(135deg,#07060b 0 8px,#0000 8px 16px)}
 .box.box:has(>h2,>.sub),.rv.in .box.box:has(>h2,>.sub){border-color:var(--accent)}
-.box h2::before{counter-increment:sec;content:"■ //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
+.box h2::before{counter-increment:sec;content:"� //" counter(sec,decimal-leading-zero) " ";font:600 13px "JetBrains Mono",monospace;color:var(--on-accent);margin-right:4px}
 .box h2 em{flex:none;font-style:normal}
 @supports (corner-shape:bevel){
   #heatTableToggle,#waveTableToggle{border-radius:0 0 var(--cut-s) 0;corner-shape:bevel}
@@ -158,15 +158,21 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
 @media (prefers-reduced-motion:reduce){#fxgrid{animation:none}}
 /* end effects */
 </style>
+
+<style>
+.skip-link{position:fixed;left:8px;top:8px;z-index:10000;transform:translateY(calc(-100% - 12px));padding:10px 14px;background:#07060b;color:#f6ff3a;border:2px solid #f6ff3a;font:700 14px/1.3 system-ui,sans-serif;text-decoration:none}
+.skip-link:focus{transform:none}
+</style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header><div class="wrap">
   <div>
     <div class="deck">Signal deck</div>
     <h1 class="logo glitch"><b>ATLAS</b><span>//ICE</span></h1>
   </div>
   <div class="me">
-    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node…</span></div>
+    <div class="status"><i class="dot" id="dot"></i><span id="stat">Connecting to node.</span></div>
   </div>
   <nav class="decks" aria-label="Pages">
     <a href="index.html">Main<span>deck</span></a>
@@ -180,14 +186,15 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
   </nav>
 </div></header>
 
+<main id="main-content" tabindex="-1">
 <section class="wrap" id="hero">
   <div class="kstrip" id="kstrip">
-    <div class="k" style="--c:var(--yellow)"><p>Trapped now</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kNow">—</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-    <div class="k"><p>Time wasted</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kTime">—</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-    <div class="k" style="--c:var(--red)"><p>IPs banned</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kBan">—</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-    <div class="k" style="--c:var(--violet)"><p>AI shell</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kAi">—</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-    <div class="k" style="--c:var(--accent)"><p>Community</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kComm">—</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
-    <div class="k" style="--c:var(--accent)"><p>Attacks, 7 days</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kAtk">—</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+    <div class="k" style="--c:var(--yellow)"><p>Trapped now</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kNow">-</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+    <div class="k"><p>Time wasted</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kTime">-</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+    <div class="k" style="--c:var(--red)"><p>IPs banned</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kBan">-</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+    <div class="k" style="--c:var(--violet)"><p>AI shell</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kAi">-</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+    <div class="k" style="--c:var(--accent)"><p>Community</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kComm">-</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
+    <div class="k" style="--c:var(--accent)"><p>Attacks, 7 days</p><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"></svg><div id="kAtk">-</div></div><div class="sc" aria-hidden="true"><i>0</i><i class="nx"></i></div></div>
   </div>
   <p class="note" id="note" style="margin:10px 2px 0"></p>
 </section>
@@ -215,7 +222,7 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
     <button type="button" id="heatTableToggle" aria-expanded="false" aria-controls="heatTableView" disabled>Show as table</button>
     <div id="heatTableView" role="region" aria-label="Weekly attack counts" tabindex="0" hidden>
       <table id="heatTable">
-        <caption>Attack counts this week, by day and local hour. Hours that have not started are marked “Not yet”.</caption>
+        <caption>Attack counts this week, by day and local hour. Hours that have not started are marked "Not yet".</caption>
         <thead><tr><th scope="col">Day</th></tr></thead>
         <tbody></tbody>
       </table>
@@ -254,7 +261,8 @@ body.fx-bloom .k>div,body.fx-bloom .big{text-shadow:0 0 12px currentColor,0 0 28
   </div>
 </div></section>
 
-<footer class="wrap"><div class="credit mono" id="credit" hidden>ATLAS//ICE signal deck · simulated data · real numbers appear on a live node</div></footer>
+</main>
+<footer class="wrap"><div class="credit mono" id="credit" hidden>ATLAS//ICE signal deck � simulated data � real numbers appear on a live node</div></footer>
 
 <script>
 'use strict';
@@ -344,7 +352,7 @@ const fit=cv=>{
   const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);
   return{x,w:r.width,h:r.height};
 };
-/* animate a draw: fn(x,w,h,p) is called with p 0→1 */
+/* animate a draw: fn(x,w,h,p) is called with p 01 */
 const animate=(cv,fn)=>{
   const go=p=>{const{x,w,h}=fit(cv);x.clearRect(0,0,w,h);try{fn(x,w,h,p)}catch(e){cv._busy=false;throw e}};
   if(cv._busy)return; // still playing: it reads the new data as it goes
@@ -469,13 +477,13 @@ const drawWave=()=>animate($('wave'),(x,w,h,p)=>{
     x.globalAlpha=1;
     if(b3[i]){const H=Math.max(4,dn*lg(b3[i],m3)*q);x.fillStyle=RD;glow(x,RD,6);x.fillRect(X+g/2,y0+6,cw-g,H);x.shadowBlur=0}
     const t=new Date((now-(N-1-i)*3600)*1000);
-    hit.push({x:X,y:0,w:cw,h,html:`${val(b[i],CY)} attacks · ${DOW[t.getDay()]} ${String(t.getHours()).padStart(2,'0')}h\n${val(b2[i],PU)} on a decoy (${Math.round(ins*100)}%)\n${val(b3[i],RD)} banned`});
+    hit.push({x:X,y:0,w:cw,h,html:`${val(b[i],CY)} attacks � ${DOW[t.getDay()]} ${String(t.getHours()).padStart(2,'0')}h\n${val(b2[i],PU)} on a decoy (${Math.round(ins*100)}%)\n${val(b3[i],RD)} banned`});
   }
   x.fillStyle=CY;x.fillRect(pad.l,y0+2,iw*p,1.5);
   x.fillStyle=RD;x.textAlign='right';x.fillText('ban',pad.l-7,y0+18);
   if(!b[pk])nothing(x,w,y0,'No attacks yet.','Give the traps a few hours.');
   if(p===1&&b[pk]>3*(b.reduce((a,v)=>a+v,0)/N)){ // the burst, called out
-    const X=pad.l+(pk+.5)*cw,left=X>w/2,Y=pad.t-4,t=new Date((now-(N-1-pk)*3600)*1000),s=`${w<500?'':'BURST '}${num(b[pk])} · ${DOW[t.getDay()]} ${String(t.getHours()).padStart(2,'0')}h`;
+    const X=pad.l+(pk+.5)*cw,left=X>w/2,Y=pad.t-4,t=new Date((now-(N-1-pk)*3600)*1000),s=`${w<500?'':'BURST '}${num(b[pk])} � ${DOW[t.getDay()]} ${String(t.getHours()).padStart(2,'0')}h`;
     x.font='600 11px '+MONO;const tw=x.measureText(s).width+14,bx=left?X-tw-12:X+12;
     x.strokeStyle=YL;x.lineWidth=1;x.beginPath();x.moveTo(X,pad.t+2);x.lineTo(X,Y);x.lineTo(left?X-12:X+12,Y);x.stroke();
     x.fillStyle=YL;cutBox(x,bx,Y-10,tw,18,5);x.fill();x.fillStyle='#07060b';x.textAlign='left';x.fillText(s,bx+6,Y+3);
@@ -534,7 +542,7 @@ const drawHeat=()=>animate($('heat'),(x,w,h,p)=>{
       if(v){const f=L(v);
         x.globalAlpha=(.08+.92*f**1.8)*q;x.fillStyle=f>.96?INK:CY;if(f>.96)glow(x,CY,12);x.fill();x.shadowBlur=0}
       x.globalAlpha=1;
-      hit.push({x:X,y:Y,w:cw,h:ch,html:`${later?'Still to come':val(v,CY)+' attacks'} · ${d} ${String(hh).padStart(2,'0')}:00`});
+      hit.push({x:X,y:Y,w:cw,h:ch,html:`${later?'Still to come':val(v,CY)+' attacks'} � ${d} ${String(hh).padStart(2,'0')}:00`});
     }
     x.fillStyle=r===cd?YL:DIM;x.font=(r===cd?'600 ':'')+'11px '+MONO;x.textAlign='right';x.fillText(d,pad.l-8,Y+ch/2+4);
   }
@@ -669,11 +677,11 @@ const drawCtry=()=>animate($('ctry'),(x,w,h,p)=>{
     const Y=i*rh,H=Math.min(15,rh*.62),y=Y+(rh-H)/2,q=Math.max(0,Math.min(1,p*1.5-i*.05)),col=i?CY:YL;
     x.fillStyle=col;x.globalAlpha=i?.16:1;cutBox(x,0,y-1,28,H+2,5);x.fill();x.globalAlpha=1;
     x.font='600 11px '+MONO;x.textAlign='center';x.fillStyle=i?CY:'#07060b';x.fillText(c.cc,13,y+H/2+4);
-    if(!sm){x.textAlign='left';x.fillStyle=INK;x.font='12px '+MONO;x.fillText(c.name.length>15?c.name.slice(0,14)+'…':c.name,37,y+H/2+4)}
+    if(!sm){x.textAlign='left';x.fillStyle=INK;x.font='12px '+MONO;x.fillText(c.name.length>15?c.name.slice(0,14)+'.':c.name,37,y+H/2+4)}
     cells(x,GUT,y,W,H,n,lit(c.n/mx,n,q),col,'h');
     x.textAlign='right';x.font='600 12px '+MONO;x.fillStyle=INK;x.fillText(num(c.n),w-42,y+H/2+4);
     x.font='11px '+MONO;x.fillStyle=DIM;x.fillText((c.n/tot*100).toFixed(c.n/tot<.0995?1:0)+'%',w,y+H/2+4);
-    hit.push({x:0,y:Y,w,h:rh,html:`${esc(c.name)}\n${val(c.n,col)} attacks · ${(c.n/tot*100).toFixed(1)}%`});
+    hit.push({x:0,y:Y,w,h:rh,html:`${esc(c.name)}\n${val(c.n,col)} attacks � ${(c.n/tot*100).toFixed(1)}%`});
   });
   $('ctry')._hit=hit;
   say('ctry','Attacks by country: '+cs.map(c=>`${c.name} ${num(c.n)}`).join(', '));
@@ -691,7 +699,7 @@ const drawSpec=()=>animate($('spec'),(x,w,h,p)=>{
     cells(x,X+17,top,bw,H,n,lit(lg(s.count,mx),n,q),c,'v');
     x.save();x.translate(X+13,h-5);x.rotate(-Math.PI/2);x.font='600 11px '+MONO;x.textAlign='left';x.fillStyle=INK;x.fillText(s.name.toUpperCase(),0,0);x.restore();
     x.font=`600 ${cw<34?10:12}px `+MONO;x.textAlign='center';x.fillStyle=c;x.fillText(cw<34&&s.count>999?(s.count/1000).toFixed(1)+'k':num(s.count),X+17+bw/2,12);
-    hit.push({x:X,y:0,w:cw,h,html:`${esc(s.name)}\n${val(s.count,c)} caught · ${esc(s.rarity)}`});
+    hit.push({x:X,y:0,w:cw,h,html:`${esc(s.name)}\n${val(s.count,c)} caught � ${esc(s.rarity)}`});
   });
   $('spec')._hit=hit;
   say('spec','Species caught: '+sp.map(s=>`${s.name} ${num(s.count)}, ${s.rarity}`).join('; '));
@@ -706,9 +714,9 @@ const drawFam=()=>{
   $('fam').innerHTML=fs.map(f=>{
     const by={};(f.traits||[]).forEach(t=>{const k=by[t.kind]=by[t.kind]||{n:0,label:t.label||t.kind,max:0};k.n++;k.max=Math.max(k.max,t.n||0)});
     const ks=Object.entries(by).sort((a,b)=>b[1].max-a[1].max),c=TRAIT_C[ks[0]?.[0]]||DIM,N=Math.min(f.size,14);
-    return`<div class="fam" style="--c:${c}"><div class="fhead"><b class="fname">${esc(f.name)}</b><span class="fmeta">${num(f.size)} IPs · ${num(f.countries)} ${f.countries===1?'country':'countries'}</span></div>
+    return`<div class="fam" style="--c:${c}"><div class="fhead"><b class="fname">${esc(f.name)}</b><span class="fmeta">${num(f.size)} IPs � ${num(f.countries)} ${f.countries===1?'country':'countries'}</span></div>
       <div class="crew" aria-hidden="true">${'<i></i>'.repeat(N)}${f.size>N?`<span>+${f.size-N}</span>`:''}</div>
-      <div class="links">${ks.slice(0,3).map(([k,t])=>`<span style="--c:${TRAIT_C[k]||DIM}" title="shared by up to ${t.max} of ${f.size} addresses">${esc(t.label)}${t.n>1?` <b>×${t.n}</b>`:''}</span>`).join('')}</div></div>`}).join('');
+      <div class="links">${ks.slice(0,3).map(([k,t])=>`<span style="--c:${TRAIT_C[k]||DIM}" title="shared by up to ${t.max} of ${f.size} addresses">${esc(t.label)}${t.n>1?` <b>�${t.n}</b>`:''}</span>`).join('')}</div></div>`}).join('');
 };
 
 /* ---------- counters: dials to the next milestone, as on the main deck ---------- */
@@ -719,7 +727,7 @@ document.querySelectorAll('.k .ring svg').forEach(sv=>{
   sv.innerHTML=h});
 const nextMile=v=>{let m=1;for(;;){for(const k of [1,2,5])if(k*m>v)return k*m;m*=10}};
 const dial=(el,v,unit)=>{const k=el.closest('.k'),nx=nextMile(v),on=Math.round(RT*v/nx);
-  k.querySelectorAll('line').forEach((l,i)=>l.classList.toggle('on',i<on));k.querySelector('.nx').textContent='→ '+num(nx)+unit};
+  k.querySelectorAll('line').forEach((l,i)=>l.classList.toggle('on',i<on));k.querySelector('.nx').textContent=' '+num(nx)+unit};
 const ngl=(el,v,fmt)=>{
   v=+v||0;const s=(fmt||num)(v);dial(el,fmt?Math.floor(v/3600):v,fmt?' h':'');
   if(el.textContent!==s){el.textContent=s;if(!STILL){el.classList.remove('gl');void el.offsetWidth;el.classList.add('gl')}}
@@ -751,7 +759,7 @@ const start=async()=>{
   try{await load()}catch{LIVE=false}
   if(!LIVE){demo()}
   $('dot').className=LIVE?'dot on':'dot';decks(!PUBLIC&&!location.pathname.includes('/public/'),LIVE); // the state of the server is private
-  $('stat').textContent=LIVE?(PUBLIC?'LIVE · public view':'LIVE · signal deck'):'Demo mode · no node connected';
+  $('stat').textContent=LIVE?(PUBLIC?'LIVE � public view':'LIVE � signal deck'):'Demo mode � no node connected';
   $('note').textContent=LIVE?'':'Simulated data generated in the page: install ATLAS//ICE on your server to see real traffic.';
   if(!LIVE)$('credit').hidden=false;
   redraw();
@@ -787,3 +795,4 @@ start();
 </script>
 </body>
 </html>
+
