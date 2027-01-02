@@ -24,6 +24,18 @@ func TestDossierLinksToTheAbuseIPDBPage(t *testing.T) {
 	}
 }
 
+// The Report section is hidden for an address that never touched a trap, and that
+// is where the link helps most: it goes next to the address, in the heading.
+func TestAbuseIPDBLinkShowsForEveryAddress(t *testing.T) {
+	page := string(indexHTML)
+	if n := strings.Count(page, "${abuseLink(d.ip)}"); n != 1 {
+		t.Fatalf("the dossier builds the link %d times, want 1", n)
+	}
+	if !strings.Contains(page, `<span class="mono">${esc(d.ip)}</span> ${abuseLink(d.ip)}</div>`) {
+		t.Error("the link is not next to the address in the heading of the dossier")
+	}
+}
+
 // The public page must not show an address, so the link is built for the
 // private dashboard only.
 func TestAbuseIPDBLinkOnlyOnThePrivateDashboard(t *testing.T) {
