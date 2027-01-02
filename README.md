@@ -288,9 +288,10 @@ More in the [security notes](docs/manual/settings.md#security-notes).
 ## Thank you
 
 - **[MJ94](https://github.com/MJ94)** made the Signal deck charts usable with a keyboard and a screen reader: the [heatmap](https://github.com/canardu1/atlas-ice/pull/141) and the [scope chart](https://github.com/canardu1/atlas-ice/pull/155).
-- **[Ben1991](https://github.com/Ben1991)** built the [Home Assistant Bridge](#home-assistant), [documented the dashboard state API](https://github.com/canardu1/atlas-ice/pull/151) and [fixed a false Galah port warning](https://github.com/canardu1/atlas-ice/pull/157) during updates.
+- **[Ben1991](https://github.com/Ben1991)** built the [Home Assistant Bridge](#home-assistant), [documented the dashboard state API](https://github.com/canardu1/atlas-ice/pull/151) and [fixed a false Galah port warning](https://github.com/canardu1/atlas-ice/pull/157) during updates. Then came [better accessibility on every deck](https://github.com/canardu1/atlas-ice/pull/211), [an event feed you can scroll sideways on a phone](https://github.com/canardu1/atlas-ice/pull/209), [the advice to use a separate server](https://github.com/canardu1/atlas-ice/pull/208) and the report of [a wrong address in the Canarytokens setup](https://github.com/canardu1/atlas-ice/issues/207).
 - **[sakshamzip2-sys](https://github.com/sakshamzip2-sys)** fixed [seven rough edges in the installer and the `atlas-ice` command](https://github.com/canardu1/atlas-ice/pull/189): settings you can empty, full status and restart, a cleaner uninstall and more.
 - **[Shoushudou](https://github.com/Shoushudou)** linked the dossier of an address to [its page on AbuseIPDB](https://github.com/canardu1/atlas-ice/pull/203).
+- **[CookieCr2nk](https://github.com/CookieCr2nk)** had the idea of [using any OpenAI-compatible service](https://github.com/canardu1/atlas-ice/issues/205) behind the fake shell.
 
 ## Credits and license
 
