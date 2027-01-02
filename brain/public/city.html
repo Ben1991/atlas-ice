@@ -27,22 +27,24 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:gr
 canvas:active{cursor:grabbing}
 canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--focus)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;min-height:44px}
-:where(a,button,input):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+:where(a,button,input,select):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .num{font-family:"JetBrains Mono",monospace;font-weight:600;font-variant-numeric:tabular-nums}
 #labels{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 #labels span{opacity:0;position:absolute;left:0;top:0;white-space:nowrap;font:400 12px/1.2 "JetBrains Mono",monospace;color:var(--ink);background:linear-gradient(#07060be0,#07060be0) 0 0/100% calc(100% - 24px) no-repeat;will-change:transform;transition:opacity .25s;padding:3px 7px 27px}
 #labels span::after{content:"";position:absolute;left:50%;bottom:0;height:22px;border-left:1px dotted #18f0ff99}
 #labels b{font-weight:400;color:var(--accent);margin-left:6px}
 #labels .core{color:var(--accent)}
-header{position:fixed;left:20px;top:16px;pointer-events:none;text-shadow:0 0 12px #000}
+header{position:fixed;z-index:1;left:20px;top:16px;pointer-events:none;text-shadow:0 0 12px #000}
 header::before{content:"";position:absolute;z-index:-1;inset:-40px -90px -50px -40px;background:radial-gradient(closest-side,#07060bd9 45%,#07060b00)}
 h1{font-size:clamp(30px,5vw,46px);line-height:1;margin:0;font-weight:700}
 header p{margin:8px 0 0;font-size:16px}
 header .num{font-size:20px}
 header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-width:34ch}
-#views{position:fixed;right:20px;top:16px;display:flex;gap:8px}
+#views{position:fixed;z-index:3;right:20px;top:16px;display:flex;gap:8px}
 #opts{display:contents}#opt{display:none} /* on a phone they fold behind one button */
 .link{display:flex;align-items:center;min-height:44px;padding:0 14px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:15px;text-decoration:none}
+#buildingPick{width:220px;min-height:44px;padding:0 10px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font:500 14px "Chakra Petch",sans-serif}
 .seg{display:flex;background:var(--panel);border:1px solid var(--line)}
 .seg button{padding:0 14px;color:var(--dim);font-size:15px}
 .seg button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
@@ -97,13 +99,15 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
 #fw a:hover{background:#18f0ff14}#fw span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fw span:last-child{flex:none;color:var(--dim)}#fw .in span:last-child{color:var(--accent)}
 #msg{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;pointer-events:none}
 #msg.low{inset:auto auto 176px 50%;translate:-50%;width:max-content;max-width:calc(100% - 24px);padding:10px 16px;background:var(--panel);border:1px solid var(--line)} /* clear of the tower */
+@media (max-width:960px){ /* with the list of buildings the row would run over the title */
+ #opt{display:flex}#opt[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
+ #opts{position:absolute;right:0;width:min(320px,calc(100vw - 24px));top:calc(100% + 6px);display:none;gap:8px;padding:8px;background:#100d18;border:1px solid var(--line-control)}
+ #opt[aria-expanded=true]+#opts{display:grid}#opts .seg{display:grid;grid-template-columns:1fr 1fr;background:none;border:0}
+ #opts .seg::before{content:attr(aria-label);grid-column:1/-1;padding:0 2px 4px;font-size:13px;color:var(--dim)}#opts .seg button{justify-content:center;white-space:nowrap;border:1px solid var(--line)}#opts .link{justify-content:center}#buildingPick{width:100%}
+}
 @media (max-width:720px){
  header{left:14px;top:12px}header small{max-width:26ch}
  #views{right:12px;top:8px}
- #opt{display:flex}#opt[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
- #opts{position:absolute;right:0;width:236px;top:calc(100% + 6px);display:none;gap:8px;padding:8px;background:#100d18;border:1px solid var(--line-control)}
- #opt[aria-expanded=true]+#opts{display:grid}#opts .seg{display:grid;grid-template-columns:1fr 1fr;background:none;border:0}
- #opts .seg::before{content:attr(aria-label);grid-column:1/-1;padding:0 2px 4px;font-size:13px;color:var(--dim)}#opts .seg button{justify-content:center;white-space:nowrap;border:1px solid var(--line)}#opts .link{justify-content:center}
  #msg.low{bottom:160px;width:calc(100% - 24px)}
  .seg button{padding:0 11px;font-size:14px}
  #dock{padding:0 12px 10px}
@@ -123,14 +127,21 @@ header small{display:block;margin-top:4px;font-size:13px;color:var(--dim);max-wi
 #alert{position:fixed;left:0;right:0;top:57%;padding:12px 16px 14px;text-align:center;pointer-events:none;background:#0b0307e8;border-block:1px solid var(--red)}
 #alert b{display:block;font-weight:700;font-size:clamp(26px,4.6vw,52px);line-height:1.05;color:#ff4a72}#alert span{font-size:16px}
 body.sel #alert{display:none}
+/* the scene comes after the title in the page: title, then cards, then the menu, all above it */
+#card,#tower,#alert{z-index:2}
 @keyframes tear{0%,100%{transform:none;filter:none}15%{transform:translateX(-9px) skewX(1.2deg);filter:saturate(1.8) hue-rotate(-14deg)}40%{transform:translateX(7px)}65%{transform:translateX(-3px) skewX(-.6deg)}}
 body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
 @media (max-width:720px){#far{display:none}#alert{top:50%}}
 </style>
+
+<style>
+.skip-link{position:fixed;left:8px;top:8px;z-index:10000;transform:translateY(calc(-100% - 12px));padding:10px 14px;background:#07060b;color:#f6ff3a;border:2px solid #f6ff3a;font:700 14px/1.3 system-ui,sans-serif;text-decoration:none}
+.skip-link:focus{transform:none}
+main:focus{outline:none} /* the skip link moves here: no frame around the whole page */
+</style>
 </head>
 <body>
-<canvas id="c" tabindex="0" aria-label="3D city. Drag to turn, pinch or scroll to zoom, tap a building for its details. Arrow keys turn, plus and minus zoom."></canvas>
-<div id="labels" aria-hidden="true"></div>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header>
  <h1>ICE City</h1>
  <p><span class="num" id="nb">0</span> buildings, <span class="num" id="nh">0</span> hits</p>
@@ -141,6 +152,7 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
 <div id="views">
  <button class="link" id="opt" aria-expanded="false" aria-controls="opts">View</button>
  <div id="opts">
+ <label class="vh" for="buildingPick">Choose a building to inspect</label><select id="buildingPick"><option value="">Choose a building…</option></select>
  <div class="seg" role="group" aria-label="Sound"><button class="sw" id="mus" aria-pressed="false">Music</button><button class="sw" id="sfx" aria-pressed="false">Sounds</button></div>
  <div class="seg" id="by" role="group" aria-label="Color the city by"><button data-mode="0" aria-pressed="true">Door</button><button data-mode="1" aria-pressed="false">Type</button></div>
  <button class="link" id="tw" hidden>Tower</button>
@@ -157,6 +169,9 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
     <a id="bdNav" href="braindance" hidden>Braindance</a>
   </nav></details>
 </div>
+<main id="main-content" tabindex="-1">
+<canvas id="c" tabindex="0" aria-label="3D city. Drag to turn, pinch or scroll to zoom, tap a building for its details. Arrow keys turn, plus and minus zoom."></canvas>
+<div id="labels" aria-hidden="true"></div>
 <section id="card" hidden aria-live="polite">
  <button id="close" aria-label="Close card">×</button>
  <h2 id="cn"></h2><div class="ip num" id="ci"></div>
@@ -182,6 +197,7 @@ body.glitch canvas,body.glitch header{animation:tear .85s ease-out}
  </div>
 </div>
 <div id="msg" role="status">Loading the city…</div>
+</main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous"></script>
 <script>
 (async()=>{
@@ -612,7 +628,7 @@ function tap(x,y){ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam
 const at_=d=>new Date((SINCE+d*86400)*1000),dayName=d=>at_(d).toLocaleDateString('en-GB',{day:'numeric',month:'short'}),date=d=>dayName(d)+' '+at_(d).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 function card(){const b=B[sel];if(!b)return;const n=hitsAt(b,day);$('cn').textContent=b.name;$('ci').textContent=b.ip||'';$('ci').hidden=!b.ip;
  $('cd').replaceChildren(...[...(gone(b,day)?[['Banned',date(b.ban)]]:[]),['From',cname(b.cc)],['Door',DOORS[b.door][0]],['Type',D.types[b.sp][0]],['Hits',fmt(n)],['Floors',fmt(Math.max(1,tall(n)/.21))],['First',date(b.first)],['Last',date(Math.max(b.first,Math.min(day,b.last)))]].flatMap(([k,v])=>{const t=document.createElement('dt'),d=document.createElement('dd');t.textContent=k;d.textContent=v;return[t,d]}))}
-function choose(i,fly){if(i>=0)sound('pick',B[i].door);shutTower();sel=i;U.uSel.value=i;$('card').hidden=i<0;document.body.classList.toggle('sel',i>=0);pin.visible=i>=0;fit();if(i<0)return;card();
+function choose(i,fly){if(i>=0)sound('pick',B[i].door);shutTower();sel=i;U.uSel.value=i;$('card').hidden=i<0;document.body.classList.toggle('sel',i>=0);pin.visible=i>=0;fit();fillPick();if(i<0)return;card();
  if(fly){touch();const b=spot(B[i]),h=tall(hitsAt(B[i],day));Object.assign(G,{x:b.x,z:b.z,y:h*.5,r:Math.max(13,h*2.4),ph:1.22,th:Math.atan2(b.x,b.z)+.5})}}
 /* the floors of the tower: the data comes to the private page only */
 let FLOORS=D.floors||null,flo=0;
@@ -632,7 +648,12 @@ $('tw').hidden=!FLOORS;$('tw').onclick=()=>{choose(-1);openTower();$('shut').foc
 $('shut').onclick=()=>{shutTower();cv.focus()};
 $('fl').onclick=e=>{const b=e.target.closest('button');if(!b)return;flo=flo==b.dataset.f?0:+b.dataset.f;floors()};
 $('close').onclick=()=>{choose(-1);G.y=9;G.r=Math.max(G.r,40)};
-$('next').onclick=()=>{if(!B.length)return;ranked=B.map((b,i)=>[hitsAt(b,day),i]).filter(a=>a[0]&&!gone(B[a[1]],day)).sort((a,b)=>b[0]-a[0]).slice(0,25).map(a=>a[1]);choose(ranked[(ranked.indexOf(sel)+1)%ranked.length],true)};
+const tallest=n=>B.map((b,i)=>[hitsAt(b,day),i]).filter(a=>a[0]&&!gone(B[a[1]],day)).sort((a,b)=>b[0]-a[0]).slice(0,n).map(a=>a[1]);
+/* the same choice without a mouse: the tallest buildings, plus the one in use. Never redrawn while someone is in it */
+const pick=$('buildingPick');let picks='',pickAt=0;
+const fillPick=()=>{pickAt=performance.now();if(document.activeElement!==pick){const l=tallest(100);if(sel>=0&&!l.includes(sel))l.unshift(sel);const t=l.map(i=>{const b=B[i];return[[b.name,cname(b.cc),b.ip,fmt(hitsAt(b,day))+' hits'].filter(Boolean).join(' · '),i]}),k=JSON.stringify(t);if(k!==picks){picks=k;pick.replaceChildren(pick.options[0],...t.map(o=>new Option(...o)))}}pick.value=sel<0?'':sel};
+pick.onchange=()=>choose(pick.value===''?-1:+pick.value,true);pick.onblur=fillPick;
+$('next').onclick=()=>{if(!B.length)return;ranked=tallest(25);choose(ranked[(ranked.indexOf(sel)+1)%ranked.length],true)};
 
 /* ---------- controls ---------- */
 let mode=0,day=0,playing=false;
@@ -671,7 +692,7 @@ function stats(){let n=0,h=0,far=9,out=0;const by={};for(const b of B){const k=h
  $('nb').textContent=fmt(n);$('nh').textContent=fmt(h);$('no').textContent=fmt(out);$('wl').hidden=!out&&!ICE.community;if(shown!=fmt(h)){shown=fmt(h);count.forEach(q=>q.paint())}$('now').textContent=live?'':dayName(day);if(document.activeElement!=$('scrub')||playing||live)$('scrub').value=day;
  bars.forEach((b,i)=>b.className=i<=day/END*N?'on':'');order=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,innerWidth<720?6:12);{const n=DOORS.map(()=>0);for(const b of B)if(hitsAt(b,day)&&!gone(b,day))n[b.door]++;const m=Math.max(...n);boardsNow((order.find(o=>cname(o[0])!='Unknown')||order[0]||[])[0],m?DOORS[n.indexOf(m)][0].toUpperCase():'')}
  for(const k in tags)if(k!='ICE'&&!order.some(o=>o[0]==k))tags[k].el.style.opacity=0;
- for(const[k,c]of order){const t=tag(k),s=fmt(c);if(t.n!=s){t.n=s;t.el.lastChild.textContent=s;t.w=0}}measure();legendSoft();if(sel>=0){if(hitsAt(B[sel],day))card();else choose(-1)}}
+ for(const[k,c]of order){const t=tag(k),s=fmt(c);if(t.n!=s){t.n=s;t.el.lastChild.textContent=s;t.w=0}}measure();legendSoft();if(sel>=0){if(hitsAt(B[sel],day))card();else choose(-1)}if(performance.now()-pickAt>2e3)fillPick()}
 const head={r:330,b:118},measure=()=>{const q=document.querySelector('header').getBoundingClientRect();head.r=q.right+8;head.b=Math.max(70,q.bottom+4)};
 let rT=20,legN=0;const legendSoft=()=>{const s=$('legend').children;if(!s.length)return legend();const L=mode?GROUPS:DOORS,n=L.map(()=>0);for(const b of B)if(day>=b.first&&!gone(b,day))n[mode?b.type:b.door]++;n.forEach((v,i)=>s[i].lastChild.textContent=fmt(v))};
 const bx=new THREE.Box3(new THREE.Vector3(-7,0,-7),new THREE.Vector3(7,MH,7)),lr=new THREE.Ray(),lq=new THREE.Vector3();
