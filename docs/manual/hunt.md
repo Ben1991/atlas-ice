@@ -37,7 +37,7 @@ Click any card, any line of the live feed or any family member to open its **dos
 2. Run `sudo atlas-ice reconfigure` and paste the key when asked. It is kept in `/etc/atlas-ice/secrets.env`.
 3. Open a dossier and press **Report to AbuseIPDB**.
 
-The **AbuseIPDB page** link next to that heading opens `abuseipdb.com/check/<address>` for the same IPv4 or IPv6 address, so you can read what is already known about it before reporting. It is a plain link with `rel="noopener noreferrer"`: nothing is sent, no key is needed, and the public page never shows it because the public page shows no address.
+The **AbuseIPDB page** link next to the address, at the top of the dossier, shows what is already known about it. It is there for every address, also one that never touched a trap. It is only a link: you need no key, nothing is reported, and it does not tell AbuseIPDB which dashboard you came from. The public page does not have it, because it shows no address.
 
 Reporting is not banning: a report only tells AbuseIPDB, it does not block the address on your server (that is what **Ban now** does). In the feed, reports get their own green `[Report]` label — and `[Unban]`, `[Error]` have theirs — never mixed up with red `[Ban]` attacks. After every ban the brain checks the decision really exists in CrowdSec: if it does not, an `[Error]` event says so instead of a fake success.
 
