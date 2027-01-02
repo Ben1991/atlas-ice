@@ -23,7 +23,7 @@ const (
 
 // settingsKeys are the settings the dashboard may send; the helper checks the values.
 var settingsKeys = map[string]bool{
-	"AI_PROVIDER": true, "AI_MODEL": true, "ALLOWLIST": true, "BAN_AFTER_CMDS": true,
+	"AI_PROVIDER": true, "AI_MODEL": true, "AI_BASE_URL": true, "ALLOWLIST": true, "BAN_AFTER_CMDS": true,
 	"SHELL_ADMIT_AFTER": true, "SHELL_PASSWORD_REALISM": true, "BAN_ON_SESSION_END": true, "LURE_BAN": true, "TARPIT_BAN": true,
 	"ICE_COMMENTS": true, "HUMAN_BAN": true, "SESSION_IDLE_MIN": true, "OUT_MAX": true, "SESSION_OUT_MAX": true,
 	"PUBLIC_PAGE": true, "ABUSEIPDB_AUTO": true, "ABUSEIPDB_DAILY": true,

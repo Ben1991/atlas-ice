@@ -68,6 +68,8 @@ The installer and every update keep your values, and the keys you add by hand.
 | `SHELL_PASSWORD_REALISM` | `true` | after an attacker changes a user's password, that password opens the shell and its older ones are refused; the addresses that changed it get nothing else in. Other bots keep the `SHELL_ADMIT_AFTER` rules. `false`: changed passwords never decide a login. Trade-off: on, a crew sees its takeover stick and comes back with its own password (best for linking); off, it may notice its old password still works |
 | `TARPIT_BAN` | `false` | also ban IPs that scan the tarpit (see Quicksand) |
 | `AI_PROVIDER` / `AI_MODEL` | `deepseek` / `deepseek-chat` | the model behind the fake shell: `deepseek`, `openai`, `claude`, `ollama` or `none`; change it in Settings or with `sudo atlas-ice reconfigure` |
+| `AI_BASE_URL` | empty | with `AI_PROVIDER=openai`, the address of [another OpenAI-compatible service](fake-shell.md#another-openai-compatible-service), such as `https://llm.example.com/v1`; empty means OpenAI itself |
+| `AI_REASONING` | empty | written by the installer, nothing to do: `none` when the service above can answer without reasoning first |
 | `DASH_LAN` | `false` | `true` opens the dashboard to the devices on your local network; see [The dashboard](dashboard.md#the-dashboard) |
 | `PUBLIC_PAGE` | `false` | anonymized public page at `/atlas-ice/public/` |
 | `AI_VALIDATE` | `true` (`false` with Ollama) | the anti prompt-injection check |

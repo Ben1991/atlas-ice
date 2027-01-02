@@ -1,0 +1,114 @@
+diff --git a/pkg/llm/llm.go b/pkg/llm/llm.go
+index f464b38..75d699e 100644
+--- a/pkg/llm/llm.go
++++ b/pkg/llm/llm.go
+@@ -112,6 +112,8 @@ func CreateMessageContent(r *http.Request, cfg *config.Config, provider string)
+ 
+ func cleanResponse(input string) string {
+ 	// Remove markdown code block backticks and json specifier.
++	// ATLAS//ICE: some servers leave the model's reasoning at the start of the answer.
++	input = regexp.MustCompile(`(?s)^\s*<think>.*?</think>\s*`).ReplaceAllString(input, "")
+ 	re := regexp.MustCompile("^```(?:json)?|```")
+ 	cleaned := re.ReplaceAllString(input, "")
+ 
+diff --git a/pkg/llm/openai.go b/pkg/llm/openai.go
+index 3dd9b4e..7ccf37c 100644
+--- a/pkg/llm/openai.go
++++ b/pkg/llm/openai.go
+@@ -1,7 +1,12 @@
+ package llm
+ 
+ import (
++	"bytes"
++	"encoding/json"
+ 	"fmt"
++	"io"
++	"net/http"
++	"os"
+ 
+ 	"github.com/tmc/langchaingo/llms"
+ 	"github.com/tmc/langchaingo/llms/openai"
+@@ -16,9 +21,34 @@ func initOpenAIClient(config Config) (llms.Model, error) {
+ 		openai.WithToken(config.APIKey),
+ 		openai.WithBaseURL(config.ServerURL),
+ 	}
++	if effort := os.Getenv("LLM_REASONING"); effort != "" {
++		opts = append(opts, openai.WithHTTPClient(reasoningClient{effort}))
++	}
+ 	m, err := openai.New(opts...)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	return m, nil
+ }
++
++// ATLAS//ICE: reasoningClient adds reasoning_effort to each request, which this langchaingo cannot
++// send: with "none" a model that reasons first answers at once.
++type reasoningClient struct{ effort string }
++
++func (c reasoningClient) Do(req *http.Request) (*http.Response, error) {
++	raw, err := io.ReadAll(req.Body)
++	if err != nil {
++		return nil, err
++	}
++	req.Body.Close()
++	var body map[string]json.RawMessage
++	if json.Unmarshal(raw, &body) == nil && body != nil {
++		body["reasoning_effort"], _ = json.Marshal(c.effort)
++		if raw, err = json.Marshal(body); err != nil {
++			return nil, err
++		}
++	}
++	req.Body = io.NopCloser(bytes.NewReader(raw))
++	req.ContentLength = int64(len(raw))
++	return http.DefaultClient.Do(req)
++}
+diff --git a/pkg/llm/openai_reasoning_test.go b/pkg/llm/openai_reasoning_test.go
+new file mode 100644
+index 0000000..559bdd2
+--- /dev/null
++++ b/pkg/llm/openai_reasoning_test.go
+@@ -0,0 +1,43 @@
++package llm
++
++import (
++	"context"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"github.com/tmc/langchaingo/llms"
++)
++
++func TestOpenAIReasoningOff(t *testing.T) {
++	var path, body string
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		b, _ := io.ReadAll(r.Body)
++		path, body = r.URL.Path, string(b)
++		w.Header().Set("Content-Type", "application/json")
++		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"<think>hm</think>{\"headers\":{\"Server\":\"nginx\"},\"body\":\"ok\"}"}}]}`)
++	}))
++	defer srv.Close()
++	ask := func() {
++		m, err := New(context.Background(), Config{Provider: "openai", Model: "m", APIKey: "k", ServerURL: srv.URL + "/v1"})
++		if err != nil {
++			t.Fatal(err)
++		}
++		out, err := GenerateLLMResponse(context.Background(), m, 1, []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "GET /")})
++		if err != nil || !strings.HasPrefix(out, "{") {
++			t.Fatalf("%q %v", out, err)
++		}
++	}
++	t.Setenv("LLM_REASONING", "")
++	ask()
++	if path != "/v1/chat/completions" || strings.Contains(body, "reasoning_effort") {
++		t.Fatalf("%s %s", path, body)
++	}
++	t.Setenv("LLM_REASONING", "none")
++	ask()
++	if !strings.Contains(body, `"reasoning_effort":"none"`) || !strings.Contains(body, `"model":"m"`) {
++		t.Fatalf("not sent: %s", body)
++	}
++}

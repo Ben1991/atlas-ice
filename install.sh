@@ -13,7 +13,8 @@
 #   LURES (comma list of maze,wp,bait,es,eth,redis,telnet,mcp,ollama,vector,agentbait,docker,weblogic,pulsar,btc,smtp,pop3,imap,ftp,adb or none) BAIT_DOMAINS LURE_BAN
 #   HUMAN_BAN (true|false: ban humans on sight instead of letting them play) SESSION_IDLE_MIN (idle shell timeout)
 #   ABUSEIPDB_KEY (optional) ABUSEIPDB_AUTO (true|false)
-#   AI_PROVIDER (deepseek|openai|claude|ollama|none) AI_MODEL OPEN_AI_SECRET_KEY (API key) OLLAMA_INSTALL (yes|no)
+#   AI_PROVIDER (deepseek|openai|claude|ollama|none) AI_MODEL OPEN_AI_SECRET_KEY (API key)
+#   AI_BASE_URL (another OpenAI-compatible service, with AI_PROVIDER=openai; "none" goes back to OpenAI) OLLAMA_INSTALL (yes|no)
 set -Eeuo pipefail
 
 REPO="${ATLAS_REPO:-canardu1/atlas-ice}"
@@ -143,9 +144,11 @@ D_DOMAIN="${DASH_DOMAIN:-$(getv DASH_DOMAIN "$CONF")}"
 OLD_DOMAIN="$(getv DASH_DOMAIN "$CONF")"; OLD_BAITD="$(getv BAIT_DOMAINS "$CONF")"
 D_NODE="${NODE_NAME:-$(getv NODE_NAME "$CONF")}";      D_NODE="${D_NODE:-$(hostname -s)}"
 D_AUTO="${AUTO_UPDATE:-$(getv AUTO_UPDATE "$CONF")}";  D_AUTO="${D_AUTO:-true}"
-D_KEY="${OPEN_AI_SECRET_KEY:-$(getv OPEN_AI_SECRET_KEY "$SECRETS")}"
+GIVEN_KEY="${OPEN_AI_SECRET_KEY:-}"
+D_KEY="${GIVEN_KEY:-$(getv OPEN_AI_SECRET_KEY "$SECRETS")}"
 D_PROV="${AI_PROVIDER:-$(getv AI_PROVIDER "$CONF")}"; D_PROV="${D_PROV:-deepseek}"
 D_MODEL="${AI_MODEL:-$(getv AI_MODEL "$CONF")}"
+OLD_BASE="$(getv AI_BASE_URL "$CONF")"; D_BASE="${AI_BASE_URL:-$OLD_BASE}"
 
 if [ "$UPGRADE" -eq 0 ] && [ "$TTY" -eq 1 ]; then
   cat >/dev/tty <<'EOF'
@@ -193,9 +196,28 @@ while :; do
   [ "$TTY" -eq 1 ] || die "AI_PROVIDER must be deepseek, openai, claude, ollama or none."
 done
 [ "$AI_PROVIDER" != "$D_PROV" ] && D_MODEL=""   # provider changed: suggest its own model
+# another OpenAI-compatible service. ollama and none use no key: they keep the address, so the saved key stays tied to it
+AI_BASE_URL="$OLD_BASE"
+case "$AI_PROVIDER" in
+  deepseek|claude) AI_BASE_URL="" ;;
+  openai)
+    while :; do
+      ask AI_BASE_URL "Address of another OpenAI-compatible service, like https://llm.example.com/v1 (none = OpenAI itself)" "${D_BASE:-none}"
+      clear_none AI_BASE_URL
+      if url="$(python3 -I "$SRC/scripts/settings.py" ai-url "$AI_BASE_URL" 2>&1)"; then AI_BASE_URL="$url"; break; fi
+      [ "$TTY" -eq 1 ] || die "$url"
+      warn "$url"
+    done ;;
+esac
+if [ "$AI_BASE_URL" != "$OLD_BASE" ]; then
+  # a key saved for one address is never sent to another
+  [ -n "${GIVEN_KEY:-}" ] || D_KEY=""
+  [ -n "$AI_BASE_URL" ] || D_MODEL=""
+fi
 case "$AI_PROVIDER" in
   openai|deepseek|claude)
     case "$AI_PROVIDER" in deepseek) KEYNAME=DeepSeek ;; claude) KEYNAME=Claude ;; *) KEYNAME=OpenAI ;; esac
+    [ -z "$AI_BASE_URL" ] || KEYNAME="The service's"
     # a key saved for another provider is never offered, nor sent, to this one
     case "$AI_PROVIDER:$D_KEY" in claude:|claude:sk-ant-*) ;; claude:*|*:sk-ant-*) D_KEY="" ;; esac
     ask_secret OPEN_AI_SECRET_KEY "$KEYNAME API key" "$D_KEY"
@@ -203,12 +225,34 @@ case "$AI_PROVIDER" in
   *) OPEN_AI_SECRET_KEY="$D_KEY" ;;
 esac
 AI_MODEL=""
-[ "$AI_PROVIDER" != none ] && ask AI_MODEL "Model" "${D_MODEL:-$(default_model "$AI_PROVIDER")}"
+CUSTOM_AI=false; [ "$AI_PROVIDER" = openai ] && [ -n "$AI_BASE_URL" ] && CUSTOM_AI=true
+if [ "$CUSTOM_AI" = true ]; then
+  while [ -z "$AI_MODEL" ]; do
+    ask AI_MODEL "Model, as the service names it" "$D_MODEL"
+    [ -n "$AI_MODEL" ] || [ "$TTY" -eq 1 ] || die "AI_BASE_URL needs AI_MODEL: another service has no default model."
+  done
+elif [ "$AI_PROVIDER" != none ]; then
+  ask AI_MODEL "Model" "${D_MODEL:-$(default_model "$AI_PROVIDER")}"
+fi
 case "$AI_PROVIDER" in
   deepseek) AI_HOST="https://api.deepseek.com/chat/completions" ;;
   ollama)   AI_HOST="http://127.0.0.1:11434/api/chat" ;;
+  openai)   AI_HOST="${AI_BASE_URL:+$AI_BASE_URL/chat/completions}" ;;
   *)        AI_HOST="" ;;
 esac
+# One real question to another service: it says whether address, key and model work, and whether the
+# model can skip its reasoning. If nobody answers, the last known value stays and the install goes on.
+AI_REASONING=""
+if [ "$CUSTOM_AI" = true ] && [ -n "$OPEN_AI_SECRET_KEY" ]; then
+  info "Asking the AI service one question"
+  if ans="$(AI_BASE_URL="$AI_BASE_URL" AI_MODEL="$AI_MODEL" OPEN_AI_SECRET_KEY="$OPEN_AI_SECRET_KEY" \
+      python3 -I "$SRC/scripts/settings.py" ai-check 2>&1)"; then
+    AI_REASONING="$ans"
+  else
+    AI_REASONING="$(getv AI_REASONING "$CONF")"
+    warn "AI check failed: $ans"
+  fi
+fi
 # The anti prompt-injection check costs a second call per command: on for cloud models, off for local ones.
 AI_VALIDATE="$(getv AI_VALIDATE "$CONF")"
 if [ -z "$AI_VALIDATE" ] || [ "$AI_PROVIDER" != "$D_PROV" ]; then
@@ -545,9 +589,9 @@ if [ "$GALAH_ON" = true ]; then
     ollama)   G_PROV=ollama;  G_URL="http://127.0.0.1:11434" ;;
     deepseek) G_PROV=openai;  G_URL="https://api.deepseek.com/v1" ;;
     claude)   G_PROV=anthropic; G_URL="" ;;
-    *)        G_PROV=openai;  G_URL="" ;;
+    *)        G_PROV=openai;  G_URL="$AI_BASE_URL" ;;
   esac
-  printf '%s\n' "LLM_PROVIDER=$G_PROV" "LLM_MODEL=$AI_MODEL" "LLM_API_KEY=$OPEN_AI_SECRET_KEY" "LLM_SERVER_URL=$G_URL" > "$ETC/galah.env"
+  printf '%s\n' "LLM_PROVIDER=$G_PROV" "LLM_MODEL=$AI_MODEL" "LLM_API_KEY=$OPEN_AI_SECRET_KEY" "LLM_SERVER_URL=$G_URL" "LLM_REASONING=$AI_REASONING" > "$ETC/galah.env"
   chmod 640 "$ETC/galah.env"; chgrp "$SVC_USER" "$ETC/galah.env"
 fi
 GOPOT_ON=false
@@ -642,6 +686,8 @@ TARPIT_STEPS=$TARPIT_STEPS
 TARPIT_BAN=$TARPIT_BAN
 AI_PROVIDER=$AI_PROVIDER
 AI_MODEL=$AI_MODEL
+AI_BASE_URL=$AI_BASE_URL
+AI_REASONING=$AI_REASONING
 AI_VALIDATE=$AI_VALIDATE
 PUBLIC_PAGE=$PUBLIC_PAGE
 LISTEN=127.0.0.1:$DASH_PORT
