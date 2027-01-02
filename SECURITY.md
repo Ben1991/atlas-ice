@@ -8,7 +8,7 @@ The latest published ATLAS//ICE release is the supported version for security fi
 
 Do not publish unpatched vulnerability details, proof-of-concept payloads, credentials, or real honeypot logs in a public issue or pull request.
 
-If GitHub private vulnerability reporting is available, use **Report a vulnerability** from the repository's [Security tab](https://github.com/canardu1/atlas-ice/security). If that option is unavailable, contact the maintainer through GitHub and ask for a private reporting channel before sharing technical details.
+GitHub private vulnerability reporting is currently disabled for this repository. Do not post technical details in a public issue. Contact the maintainer through GitHub with a non-sensitive request for a private reporting channel, and share the report only after the maintainer provides one. If private reporting is enabled later, use **Report a vulnerability** from the repository's [Security tab](https://github.com/canardu1/atlas-ice/security).
 
 Include, where safe:
 
