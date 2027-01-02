@@ -824,6 +824,8 @@ textarea{width:100%;height:120px;background:var(--well);color:var(--ink);border:
 .dabuse p{margin:6px 0;font-size:14px}
 .dabuse .cm{font:13px "JetBrains Mono",monospace;color:var(--code);background:var(--well);padding:8px 10px}
 .dabuse .rhead{margin:12px 0 2px;font:600 12px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.dabuse .rhead a{margin-left:8px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--dim);text-decoration:underline;text-underline-offset:2px}
+.dabuse .rhead a:hover,.dabuse .rhead a:focus-visible{color:var(--accent)}
 .dacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 /* fields in the theme: square, dark, cyan chevron and glow (dossier ban row, settings, log filters) */
 .dacts select,.dacts input,.sets select,.logbar select,.logbar input{appearance:none;-webkit-appearance:none;border-radius:0;font:13px "JetBrains Mono",monospace;background-color:var(--well);color:var(--ink);border:1px solid var(--line-control);padding:8px 10px;min-height:var(--control-md);box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
@@ -1489,6 +1491,9 @@ const outNode=(key,out,trunc)=>{
   w.append(document.createTextNode(p.head));outRest(w,key,p.rest,trunc,p.nl);
   return w;
 };
+// What AbuseIPDB already knows about an address: a plain link, nothing is sent and no key is needed.
+// Private only: the public page never shows an address, so it gets no link.
+const abuseLink=ip=>PUBLIC?'':`<a class="abuselink" href="https://www.abuseipdb.com/check/${encodeURIComponent(ip)}" target="_blank" rel="noopener noreferrer" title="What AbuseIPDB already knows about this address">AbuseIPDB page</a>`;
 const ipBtn=ip=>{if(PUBLIC)return span('ip',ip);const e=document.createElement('button');e.type='button';e.dataset.ip=ip;e.textContent=ip;e.title='Open the dossier';return e};
 const LABEL={data:'Customer data',aikeys:'AI API keys',dbcreds:'Database credentials',syspass:'System passwords and SSH keys',persist:'Persistence',payload:'Download and run',miner:'Crypto mining',botnet:'Botnet',tracks:'Covering tracks',recon:'Reconnaissance',hpcheck:'Checking for a honeypot'};
 const goals=ids=>(ids||[]).length?[span('goal','after: '+ids.slice(0,3).map(i=>LABEL[i]||i).join(', '))]:[];
@@ -2252,7 +2257,7 @@ const drawDossier=d=>{
       ${d.family&&d.family.peers.length?`<h4 style="margin-top:10px">Same family</h4><div class="tchips">${d.family.peers.map(p=>`<button type="button" class="tchip" data-ip="${esc(p)}">${esc(p)}</button>`).join('')}</div>`:''}</section>
     </div>
     <div class="dabuse"${d.seenOnly?' hidden':''}><h4 style="margin:0 0 4px;font-size:14px;color:var(--dim)">Report</h4>
-      <h5 class="rhead">AbuseIPDB</h5>
+      <h5 class="rhead">AbuseIPDB ${abuseLink(d.ip)}</h5>
       <div class="tchips" style="align-items:center"><span style="font-size:14px">Categories:</span>${(ab.categories||[]).map(c=>`<span class="tchip">${esc(c)}</span>`).join('')}</div>
       <p class="cm">${esc(ab.comment||'')}</p>
       <div class="dacts"><button type="button" class="pri" id="dosRep" ${!ab.enabled||d.reported&&Date.now()-Date.parse(d.reported)<16*60000?'disabled':''}>${d.reported?'Report again':'Report to AbuseIPDB'}</button>
