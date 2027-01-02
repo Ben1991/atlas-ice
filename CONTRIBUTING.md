@@ -14,19 +14,13 @@ The main areas are:
 - `docs/manual/`: user and operator documentation.
 - `patches/`, `config/`, and `systemd/`: upstream patches and runtime configuration.
 
-Keep code changes minimal and focused on the cause. Avoid unrelated refactors and new dependencies unless the need and benefit are clear. For every change, check whether the README needs updating; update it when user-facing behavior, setup, configuration, security, or operating guidance changes. Update `AGENTS.md` when repository instructions, workflow expectations, or safety/security guidance change. Explain in the PR when an update to either file is not applicable.
+Keep code changes minimal and focused on the cause. Avoid unrelated refactors and new dependencies unless the need and benefit are clear. Update `README.md` when a change affects user-facing behavior, setup, configuration, security, or operating guidance. Update `AGENTS.md` when repository instructions, workflow expectations, or safety/security guidance change.
 
 ## Local setup and verification
 
-Run commands from the repository root. The release workflow uses the stable Go toolchain (`GOTOOLCHAIN=auto`) and Python 3; Go resolves module dependencies through the modules' `go.mod` files, and the script tests use Python's standard library. The repository does not define a separate dependency-install or integration-test target.
+Run commands from the repository root. CI uses the stable Go toolchain (`GOTOOLCHAIN=auto`) and Python 3. Go resolves module dependencies from each module's `go.mod`; the script tests use Python's standard library. The repository has no separate dependency-install or integration-test target.
 
-For Go changes, format the changed files with:
-
-```sh
-gofmt -w path/to/changed.go
-```
-
-The workflow does not define a standalone formatting check; `go vet` is the configured Go static-analysis check. The following local build commands compile the main Go modules for your host platform:
+For Go changes, format the changed files with `gofmt -w path/to/changed.go`. CI does not define a standalone formatting check; `go vet` is the configured Go static-analysis check. Build the main Go modules for your host platform with:
 
 ```sh
 (cd brain && go build ./...)
@@ -34,7 +28,7 @@ The workflow does not define a standalone formatting check; `go vet` is the conf
 (cd tarpit && go build ./...)
 ```
 
-Run the repository checks used by the release workflow:
+Run the project checks used by the release workflow:
 
 ```sh
 (cd brain && go vet ./... && go test ./...)
@@ -42,16 +36,9 @@ Run the repository checks used by the release workflow:
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-The release workflow also tests pinned upstream components after checking out the exact versions in `versions.env` and applying repository patches:
+CI also runs tests for pinned upstream components and cross-platform package/build checks. See [.github/workflows/release.yml](.github/workflows/release.yml) for the exact setup and commands; the broader build needs a C compiler and `gcc-aarch64-linux-gnu` for the arm64 Galah cross-build. There is no separate linter or integration-test suite beyond the checks described above. If a relevant check cannot run locally, say why, identify any alternative verification, and state what remains unrun. Report exact commands and actual results.
 
-```sh
-(cd upstream/beelzebub && go test ./internal/plugins/ ./internal/protocols/strategies/SSH/ ./internal/protocols/strategies/TELNET/)
-(cd upstream/galah && CGO_ENABLED=1 go test -run Atlas ./internal/server/ ./pkg/llm/)
-```
-
-Those upstream directories are created by the workflow's “Fetch upstream sources” step. The workflow's broader build/package checks compile amd64 and arm64 binaries; the Galah build uses cgo, a C compiler, and `gcc-aarch64-linux-gnu` for the arm64 cross-build. See [.github/workflows/release.yml](.github/workflows/release.yml) for the exact setup and full CI commands. There is no separate linter or integration-test suite; use `go vet`, the tests above, and CI's pinned upstream tests and package/build checks. If a relevant check cannot run locally, say why, identify any alternative verification, and state what remains unrun. Report exact commands and actual results.
-
-Every code change needs relevant automated test coverage. Prefer the smallest suitable update to an existing test; add a new test only when no existing test can reasonably cover the behavior. For documentation-only changes, verify changed relative links and anchors. For security-sensitive changes, document the risk review as well as test results.
+Every code change needs relevant automated test coverage. Prefer the smallest suitable update to an existing test; add a new test only when no existing test can reasonably cover the behavior. For documentation-only changes, verify changed relative links and anchors. For security-sensitive changes, document the risk review; for other changes, briefly state whether security-relevant boundaries changed.
 
 ## User interface and accessibility
 
